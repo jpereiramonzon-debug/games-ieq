@@ -8,4 +8,4 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 - [Noé](04-noe.md) — 30 falas em 11 blocos
 - [José do Egito](05-jose-do-egito.md) — 71 falas em 25 blocos
 - [Ester](06-ester.md) — 110 falas em 29 blocos
-- [Jesus: o caminho](07-jesus-o-caminho.md) — 83 falas em 30 blocos
+- [Jesus: o caminho](07-jesus-o-caminho.md) — 83 falas em blocos de até 1000 caracteres
