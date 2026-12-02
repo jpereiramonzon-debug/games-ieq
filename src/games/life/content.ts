@@ -80,7 +80,7 @@ export const JCHAPTERS: SChapter[] = [
     mid: [
       { who: 'tentador', text: 'Estás fraco... Se és Filho de Deus, ouve o que tenho a oferecer.', mood: 'stern' },
       { who: 'jesus', text: 'Está escrito.' },
-      { who: 'narrator', text: 'As tentações voam até Jesus. Toque na Palavra certa para cada uma: PÃO → “Nem só de pão”, ALTURA → “Não tentarás”, GLÓRIA → “Só a Deus adorarás”.' },
+      { who: 'narrator', text: 'As tentações voam até Jesus. Toque na Palavra certa para cada uma: para o pão, “Nem só de pão”; para a altura, “Não tentarás”; para a glória, “Só a Deus adorarás”.' },
     ],
     outro: [
       { who: 'jesus', text: 'Retira-te, Satanás! Ao Senhor teu Deus adorarás, e só a ele servirás.', mood: 'stern' },
@@ -96,7 +96,7 @@ export const JCHAPTERS: SChapter[] = [
       { who: 'jesus', text: 'Mulher, que tenho eu contigo? Ainda não é chegada a minha hora.' },
       { who: 'maria', text: 'Fazei tudo quanto ele vos disser.', mood: 'happy' },
       { who: 'jesus', text: 'Enchei de água essas talhas.' },
-      { who: 'narrator', text: 'Puzzle: só há dois cântaros (de 5 e de 3 medidas) e o poço. Cada talha precisa receber EXATAMENTE a medida marcada. Encha, despeje, passe de um cântaro ao outro... e pense!' },
+      { who: 'narrator', text: 'Desafio: só há dois cântaros, de cinco e de três medidas, e o poço. Cada talha precisa receber EXATAMENTE a medida marcada. Encha, despeje, passe de um cântaro ao outro... e pense!' },
     ],
     outro: [
       { who: 'mestre', text: 'Todo homem serve primeiro o vinho bom... mas tu guardaste o bom vinho até agora!', mood: 'happy' },
@@ -110,7 +110,7 @@ export const JCHAPTERS: SChapter[] = [
     intro: [
       { who: 'narrator', text: 'Em Cafarnaum, a casa está tão cheia que ninguém passa nem pela porta.' },
       { who: 'amigo', text: 'Não vamos desistir! Vamos subir no telhado e descer a maca pela abertura!' },
-      { who: 'narrator', text: 'Puzzle: deslize as cargas, barris e telhas para abrir caminho. Cada peça só anda na direção em que está deitada. Leve a MACA até a abertura.' },
+      { who: 'narrator', text: 'Desafio: deslize as cargas, barris e telhas para abrir caminho. Cada peça só anda na direção em que está deitada. Leve a MACA até a abertura.' },
     ],
     outro: [
       { who: 'jesus', text: 'Filho, os teus pecados estão perdoados.' },
@@ -173,7 +173,7 @@ export const JCHAPTERS: SChapter[] = [
       { who: 'jesus', text: 'Enquanto estou no mundo, sou a luz do mundo.' },
       { who: 'narrator', text: 'Jesus cuspiu na terra, fez lodo e o pôs nos olhos do cego.' },
       { who: 'jesus', text: 'Vai, lava-te no tanque de Siloé.' },
-      { who: 'narrator', text: 'Puzzle: o cego não vê o caminho. Monte a sequência de passos (↑ ↓ ← →) e toque GUIAR: ele seguirá tudo à risca. Desvie das paredes, das bancas e da água funda.' },
+      { who: 'narrator', text: 'Desafio: o cego não vê o caminho. Monte a sequência de passos com as setas e toque GUIAR: ele seguirá tudo à risca. Desvie das paredes, das bancas e da água funda.' },
     ],
     outro: [
       { who: 'cego', text: 'Fui, lavei-me e vejo! Uma coisa sei: eu era cego, e agora vejo!', mood: 'happy' },
@@ -190,7 +190,7 @@ export const JCHAPTERS: SChapter[] = [
       { who: 'jesus', text: 'Eu sou a ressurreição e a vida. Quem crê em mim, ainda que morra, viverá. Crês isto?' },
       { who: 'marta', text: 'Sim, Senhor. Creio que tu és o Cristo, o Filho de Deus.' },
       { who: 'jesus', text: 'Tirai a pedra.' },
-      { who: 'narrator', text: 'Puzzle: empurre as pedras do jardim até as marcas para abrir o caminho. Cuidado: pedra encostada na parede não sai mais! Use “Desfazer” se errar.' },
+      { who: 'narrator', text: 'Desafio: empurre as pedras do jardim até as marcas para abrir o caminho. Cuidado: pedra encostada na parede não sai mais! Use “Desfazer” se errar.' },
     ],
     outro: [
       { who: 'jesus', text: 'Lázaro, vem para fora!' },

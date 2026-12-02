@@ -4,37 +4,37 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 
 ## Narrador (27 falas · 8 blocos)
 
-**Bloco 1** (490 caracteres)
+**Bloco 1** (491 caracteres)
 
 ```
 <warm storytelling> Às margens do Jordão, uma multidão desce às águas para ser batizada por João.
-<warm storytelling> Leve Jesus até João, no meio do rio. O povo anda de um lado para o outro: esbarrar faz você voltar um pouco. Encontre as brechas!
+<clear, instructive> Leve Jesus até João, no meio do rio. O povo anda de um lado para o outro: esbarrar faz você voltar um pouco. Encontre as brechas!
 <warm storytelling> Jesus foi levado pelo Espírito ao deserto. Quarenta dias de jejum, sol de dia e frio de noite.
 <clear, instructive> Primeiro, resista: busque sombra de dia e o abrigo das pedras à noite, e ore para manter o espírito firme.
 ```
 
-**Bloco 2** (431 caracteres)
+**Bloco 2** (458 caracteres)
 
 ```
-<warm storytelling> As tentações voam até Jesus. Toque na Palavra certa para cada uma: PÃO → “Nem só de pão”, ALTURA → “Não tentarás”, GLÓRIA → “Só a Deus adorarás”.
+<warm storytelling> As tentações voam até Jesus. Toque na Palavra certa para cada uma: para o pão, “Nem só de pão”; para a altura, “Não tentarás”; para a glória, “Só a Deus adorarás”.
 <warm storytelling> Então o diabo o deixou, e anjos vieram e o serviram.
-<warm storytelling> Puzzle: só há dois cântaros (de 5 e de 3 medidas) e o poço. Cada talha precisa receber EXATAMENTE a medida marcada. Encha, despeje, passe de um cântaro ao outro... e pense!
+<clear, instructive> Desafio: só há dois cântaros, de cinco e de três medidas, e o poço. Cada talha precisa receber EXATAMENTE a medida marcada. Encha, despeje, passe de um cântaro ao outro... e pense!
 ```
 
-**Bloco 3** (436 caracteres)
+**Bloco 3** (438 caracteres)
 
 ```
 <warm storytelling> Este foi o primeiro dos sinais de Jesus, e os seus discípulos creram nele.
 <warm storytelling> Em Cafarnaum, a casa está tão cheia que ninguém passa nem pela porta.
-<warm storytelling> Puzzle: deslize as cargas, barris e telhas para abrir caminho. Cada peça só anda na direção em que está deitada. Leve a MACA até a abertura.
+<clear, instructive> Desafio: deslize as cargas, barris e telhas para abrir caminho. Cada peça só anda na direção em que está deitada. Leve a MACA até a abertura.
 <warm storytelling> Vendo a multidão, Jesus subiu ao monte, sentou-se e começou a ensinar.
 ```
 
-**Bloco 4** (340 caracteres)
+**Bloco 4** (341 caracteres)
 
 ```
 <clear, instructive> Primeiro desafio: as Bem-aventuranças se embaralharam! Ligue cada começo ao seu final. Cada erro custa fé.
-<warm storytelling> Agora, viva a parábola: mova o semeador e solte sementes só na BOA TERRA. Pedras, espinhos e pássaros desperdiçam a semente.
+<clear, instructive> Agora, viva a parábola: mova o semeador e solte sementes só na BOA TERRA. Pedras, espinhos e pássaros desperdiçam a semente.
 <warm storytelling> E as multidões se maravilhavam da sua doutrina.
 ```
 
@@ -46,13 +46,13 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 <clear, instructive> Gire o barco para enfrentar cada onda de frente (a seta mostra de onde ela vem). Onda de lado enche o barco de água!
 ```
 
-**Bloco 6** (488 caracteres)
+**Bloco 6** (495 caracteres)
 
 ```
 <warm storytelling> O vento se aquietou e houve grande bonança.
 <warm storytelling> Jesus cuspiu na terra, fez lodo e o pôs nos olhos do cego.
-<warm storytelling> Puzzle: o cego não vê o caminho. Monte a sequência de passos (↑ ↓ ← →) e toque GUIAR: ele seguirá tudo à risca. Desvie das paredes, das bancas e da água funda.
-<warm storytelling> Puzzle: empurre as pedras do jardim até as marcas para abrir o caminho. Cuidado: pedra encostada na parede não sai mais! Use “Desfazer” se errar.
+<clear, instructive> Desafio: o cego não vê o caminho. Monte a sequência de passos com as setas e toque GUIAR: ele seguirá tudo à risca. Desvie das paredes, das bancas e da água funda.
+<clear, instructive> Desafio: empurre as pedras do jardim até as marcas para abrir o caminho. Cuidado: pedra encostada na parede não sai mais! Use “Desfazer” se errar.
 ```
 
 **Bloco 7** (491 caracteres)
@@ -64,10 +64,10 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 <warm storytelling> Jesus foi crucificado, morreu e foi sepultado. No primeiro dia da semana, bem cedo, as mulheres foram ao sepulcro.
 ```
 
-**Bloco 8** (239 caracteres)
+**Bloco 8** (240 caracteres)
 
 ```
-<warm storytelling> Corra com Maria Madalena até os discípulos! Pule as pedras, abaixe sob os toldos e não deixe os guardas te pararem.
+<clear, instructive> Corra com Maria Madalena até os discípulos! Pule as pedras, abaixe sob os toldos e não deixe os guardas te pararem.
 <warm storytelling> Fim da história. Do Jordão ao túmulo vazio: o caminho de Jesus é o caminho da vida.
 ```
 
@@ -227,10 +227,10 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 
 ## Lázaro (1 fala · 1 bloco)
 
-**Bloco 1** (54 caracteres)
+**Bloco 1** (70 caracteres)
 
 ```
-<cheerful, hesitant> ...Marta? Maria? O que aconteceu?
+<cheerful, weak, confused, hesitant> ...Marta? Maria? O que aconteceu?
 ```
 
 ## Maria Madalena (1 fala · 1 bloco)
@@ -267,9 +267,9 @@ Falas agrupadas por personagem, em blocos de no máximo 500 caracteres (contando
 
 ## Voz do céu (1 fala · 1 bloco)
 
-**Bloco 1** (53 caracteres)
+**Bloco 1** (61 caracteres)
 
 ```
-<calm> Este é o meu Filho amado, em quem me comprazo.
+<deep, solemn> Este é o meu Filho amado, em quem me comprazo.
 ```
 
