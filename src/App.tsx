@@ -6,11 +6,16 @@ import { useT } from './i18n';
 import { offlineState, useOffline } from './offline';
 import { get, set, useStore, type Lang } from './store';
 import { Segmented, Sheet, Slider, Toggle } from './ui/kit';
+import { Intro } from './intro/Intro';
+import { Mosaic } from './intro/Mosaic';
 
 export default function App() {
   const t = useT();
   const [game, setGame] = useState<GameId | null>(null);
   const [settings, setSettings] = useState(false);
+  // Opening screen on every visit (skipped when following a two-player invite).
+  const [intro, setIntro] = useState(() => !new URLSearchParams(location.search).get('sala'));
+  const [reveal, setReveal] = useState(false);
   const lang = useStore((s) => s.lang);
   const volume = useStore((s) => s.volume);
   const bgm = useStore((s) => s.bgm);
@@ -37,18 +42,17 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-bg text-ink">
-      {game === null && (
-        <header className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
-          <h1 className="font-pixel text-2xl">
-            Jogos <span className="text-[#e8b830]">IEQ</span>
-          </h1>
-          <button onClick={() => setSettings(true)} aria-label={t('settings.title')} className="grid h-11 w-11 place-items-center rounded-full bg-surface hover:bg-raised">
-            <Settings size={20} />
-          </button>
-        </header>
+      {intro && (
+        <Intro
+          onDone={() => {
+            setIntro(false);
+            setReveal(true);
+          }}
+        />
       )}
-      <main className="px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <GamesHub game={game} setGame={setGame} />
+      {reveal && <Mosaic mode="in" onEnd={() => setReveal(false)} />}
+      <main className="px-3 pb-[max(1rem,env(safe-area-inset-bottom))]" inert={intro}>
+        <GamesHub game={game} setGame={setGame} onSettings={() => setSettings(true)} />
       </main>
       {settings && (
         <Sheet title={t('settings.title')} onClose={() => setSettings(false)}>

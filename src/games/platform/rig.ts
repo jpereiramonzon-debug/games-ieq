@@ -12,6 +12,8 @@ export const FW = 36;
 export const FH = 44;
 export const PIVOT_X = 18;
 export const PIVOT_Y = 42;
+/** Saturation boost applied to every rendered frame. */
+const SAT = 1.3;
 
 type RGB = [number, number, number];
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -312,13 +314,25 @@ class Frame {
               best = c;
             }
           }
-        if (best) add.push([x, y, dark(best, 0.72)]);
+        if (best) add.push([x, y, dark(best, 0.86)]);
       }
     for (const [x, y, c] of add) this.put(x, y, c);
   }
   toImageData() {
     const d = new ImageData(FW, FH);
     for (let i = 0; i < FW * FH * 4; i++) d.data[i] = this.px[i];
+    // Brighter 16-bit palette: push saturation up around each pixel's grey value.
+    for (let i = 0; i < FW * FH * 4; i += 4) {
+      if (!d.data[i + 3]) continue;
+      const r = d.data[i];
+      const g = d.data[i + 1];
+      const b = d.data[i + 2];
+      const grey = (r + g + b) / 3;
+      if (grey < 40) continue;
+      d.data[i] = Math.max(0, Math.min(255, grey + (r - grey) * SAT));
+      d.data[i + 1] = Math.max(0, Math.min(255, grey + (g - grey) * SAT));
+      d.data[i + 2] = Math.max(0, Math.min(255, grey + (b - grey) * SAT));
+    }
     for (const [x, y, c, a] of this.fx) {
       if (x < 0 || y < 0 || x >= FW || y >= FH) continue;
       const i = (y * FW + x) * 4;

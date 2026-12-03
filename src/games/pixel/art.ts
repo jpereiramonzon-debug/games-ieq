@@ -490,3 +490,58 @@ export function chest(ctx: Ctx, x: number, groundY: number, t: number, k = 1) {
   sparkle(ctx, x - 6 * k + Math.round(Math.sin(t * 2) * 3), groundY - (H - 4) * k, 1 + ((t * 2) % 2 > 1 ? 1 : 0), t * 5);
   sparkle(ctx, x + 8 * k, groundY - (H + 2) * k, 2, t * 4 + 1);
 }
+
+/** White dove in flight (wings up or down). */
+export function dove(ctx: Ctx, x: number, y: number, flap: number) {
+  const up = flap % 2 === 0;
+  const img = cached(`dove|${up ? 1 : 0}`, 18, 12, (c) => {
+    const p = (px: number, py: number, w: number, h: number, col: string) => {
+      c.fillStyle = col;
+      c.fillRect(px, py, w, h);
+    };
+    const ol = '#3a4a6a';
+    // Body and head.
+    p(4, 6, 9, 3, ol);
+    p(5, 5, 7, 4, ol);
+    p(12, 4, 3, 3, ol);
+    p(5, 6, 7, 2, '#ffffff');
+    p(6, 5, 5, 1, '#eef4ff');
+    p(12, 5, 2, 1, '#ffffff');
+    p(15, 5, 2, 1, '#f0a020');
+    p(13, 5, 1, 1, '#1a1a2a');
+    p(2, 7, 3, 1, ol);
+    p(1, 6, 2, 1, '#dde8f8');
+    // Wings.
+    if (up) {
+      p(6, 0, 4, 6, ol);
+      p(7, 1, 2, 5, '#ffffff');
+      p(9, 2, 1, 3, '#c8d8f0');
+    } else {
+      p(6, 8, 5, 4, ol);
+      p(7, 8, 3, 3, '#ffffff');
+      p(9, 9, 1, 2, '#c8d8f0');
+    }
+  });
+  ctx.drawImage(img, Math.round(x) - 9, Math.round(y) - 6);
+}
+
+/** Checkered floor in perspective, from `top` to the bottom of a `w`×`h` view. */
+export function checkerFloor(ctx: Ctx, w: number, h: number, top: number, a = '#e8f2ff', b = '#5a8ee0') {
+  const img = cached(`chk2|${w}|${h}|${top}|${a}|${b}`, w, h - top, (c) => {
+    const cx = w / 2;
+    const hy = -18; // horizon above the floor's top edge
+    const K = 170;
+    for (let y = 0; y < h - top; y++) {
+      const d = y - hy;
+      const row = Math.floor(K / d);
+      for (let x = 0; x < w; x++) {
+        const col = Math.floor(((x - cx) * 2.2) / d);
+        c.fillStyle = (row + col) & 1 ? a : b;
+        c.fillRect(x, y, 1, 1);
+      }
+    }
+    c.fillStyle = '#2a4a8a';
+    c.fillRect(0, 0, w, 1);
+  });
+  ctx.drawImage(img, 0, top);
+}

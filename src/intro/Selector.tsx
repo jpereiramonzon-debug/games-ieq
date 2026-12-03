@@ -1,0 +1,164 @@
+/**
+ * Game selector: one cover per game in a horizontal strip. Swipe (or use the arrows / keyboard)
+ * to bring a cover to the middle; tap it or "Jogar" to play. Native scroll-snap does the
+ * swiping, so it stays smooth on phones.
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Settings, Trophy } from 'lucide-react';
+import { cx } from '../ui/kit';
+
+export interface Cover {
+  id: string;
+  title: string;
+  tag: string;
+  blurb: string;
+  art: ReactNode;
+  progress: string | null;
+  wip?: boolean;
+  onPlay: () => void;
+}
+
+const KEY = 'gp-cover';
+
+export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSettings: () => void; footer?: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(() => {
+    try {
+      const i = Number(sessionStorage.getItem(KEY));
+      return Number.isFinite(i) && i >= 0 && i < covers.length ? i : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  const itemAt = (i: number) => strip.current?.children[i] as HTMLElement | undefined;
+  const goTo = (i: number, smooth = true) => {
+    const el = itemAt(Math.max(0, Math.min(covers.length - 1, i)));
+    const s = strip.current;
+    if (!el || !s) return;
+    s.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - s.clientWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+  };
+
+  // Start on the last cover viewed.
+  useEffect(() => {
+    goTo(active, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(KEY, String(active));
+    } catch {
+      /* private mode */
+    }
+  }, [active]);
+
+  // Which cover is in the middle (updated once per frame while scrolling).
+  useEffect(() => {
+    const s = strip.current!;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const mid = s.scrollLeft + s.clientWidth / 2;
+        let best = 0;
+        let dist = Infinity;
+        for (let i = 0; i < s.children.length; i++) {
+          const el = s.children[i] as HTMLElement;
+          const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+          if (d < dist) {
+            dist = d;
+            best = i;
+          }
+        }
+        if (best !== activeRef.current) setActive(best);
+      });
+    };
+    s.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      s.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') goTo(activeRef.current + 1);
+      else if (e.key === 'ArrowLeft') goTo(activeRef.current - 1);
+      else if (e.key === 'Enter' && !covers[activeRef.current].wip && document.activeElement === document.body) covers[activeRef.current].onPlay();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
+
+  const cur = covers[active];
+  return (
+    <div className="selector fixed inset-0 flex flex-col overflow-hidden text-white">
+      <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <h1 className="intro-logo intro-logo-lit selector-logo leading-none">
+          <span className="intro-big block">GUARDIÕES</span>
+          <span className="intro-small block">DA PALAVRA</span>
+        </h1>
+        <button onClick={onSettings} aria-label="Configurações" className="rpg-wood grid h-11 w-11 shrink-0 place-items-center">
+          <Settings size={20} />
+        </button>
+      </header>
+
+      <div className="relative min-h-0 flex-1">
+        <div ref={strip} className="no-scrollbar flex h-full snap-x snap-mandatory items-center overflow-x-auto overscroll-x-contain px-[calc(50%-var(--cover-w)/2)]" role="listbox" aria-label="Jogos">
+          {covers.map((c, i) => (
+            <div key={c.id} className="flex h-full shrink-0 snap-center items-center justify-center px-[2vmin]">
+              <button
+                role="option"
+                aria-selected={i === active}
+                aria-label={c.wip ? `${c.title}: em desenvolvimento` : c.title}
+                onClick={() => (i === active ? !c.wip && c.onPlay() : goTo(i))}
+                className={cx('cover', i === active ? 'cover-on' : 'cover-off', c.wip && 'cursor-not-allowed')}
+              >
+                <span className="cover-art">{c.art}</span>
+                <span className="cover-tag rpg-text">{c.tag}</span>
+                {c.wip && (
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55">
+                    <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#e8b830] border-t-transparent" aria-hidden />
+                    <span className="rpg-text rounded-sm bg-[#2a1a10]/90 px-2 py-0.5 text-center text-sm leading-tight text-[#ffe08a]">Em desenvolvimento</span>
+                  </span>
+                )}
+                <span className="cover-title">{c.title}</span>
+              </button>
+            </div>
+          ))}
+        </div>
+        <button onClick={() => goTo(active - 1)} disabled={active === 0} aria-label="Jogo anterior" className="selector-arrow left-[max(0.5rem,env(safe-area-inset-left))]">
+          <ChevronLeft size={28} />
+        </button>
+        <button onClick={() => goTo(active + 1)} disabled={active === covers.length - 1} aria-label="Próximo jogo" className="selector-arrow right-[max(0.5rem,env(safe-area-inset-right))]">
+          <ChevronRight size={28} />
+        </button>
+      </div>
+
+      <div className="mx-auto flex w-full max-w-xl shrink-0 flex-col items-center gap-1.5 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center landscape:flex-row landscape:gap-3 landscape:text-left">
+        <div className="min-w-0 flex-1">
+          <p className="rpg-text text-sm leading-snug text-white/85 landscape:line-clamp-2">{cur.blurb}</p>
+          <div className="mt-1 flex items-center justify-center gap-1 landscape:justify-start" aria-hidden>
+            {covers.map((c, i) => (
+              <span key={c.id} className={cx('h-2 rounded-full transition-all', i === active ? 'w-5 bg-[#ffd23a]' : 'w-2 bg-white/35')} />
+            ))}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {cur.progress && (
+            <span className="rpg-text flex items-center gap-1 text-sm tabular-nums text-white/85">
+              <Trophy size={15} /> {cur.progress}
+            </span>
+          )}
+          <button onClick={cur.onPlay} disabled={cur.wip} className="rpg-wood rpg-text min-h-12 px-6 text-xl disabled:opacity-50">
+            {cur.wip ? 'Em breve' : 'Jogar'}
+          </button>
+        </div>
+      </div>
+      {footer}
+    </div>
+  );
+}

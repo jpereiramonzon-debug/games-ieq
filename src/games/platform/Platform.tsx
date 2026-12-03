@@ -45,18 +45,18 @@ export interface Theme {
   sand?: boolean;
 }
 export const THEMES: Record<ThemeId, Theme> = {
-  egypt: { block: '#d8a84a', mortar: '#a8782a', band: ['#2a5aa8', '#3a9a6a', '#c8503a', '#f0d080'], wall: '#8a6424', plat: '#e8c060' },
-  palace: { block: '#9a8aa6', mortar: '#5a4e66', band: ['#e8d8b0', '#c8b088', '#6a5a7a', '#f4e8c8'], wall: '#3a2e4c', plat: '#d8a868' },
+  egypt: { block: '#e8b44a', mortar: '#8a5a1a', band: ['#2a5aa8', '#3a9a6a', '#c8503a', '#f0d080'], wall: '#8a6424', plat: '#e8c060' },
+  palace: { block: '#a890c8', mortar: '#4a3a66', band: ['#e8d8b0', '#c8b088', '#6a5a7a', '#f4e8c8'], wall: '#3a2a5a', plat: '#e8b060' },
   desert: { block: '#c8a070', mortar: '#9a7848', band: null, wall: null, plat: '#a87a44', sand: true },
-  cave: { block: '#6a5a4a', mortar: '#4a3e32', band: null, wall: '#2e261e', plat: '#8a6a44' },
+  cave: { block: '#8a6a4e', mortar: '#3a2a1e', band: null, wall: '#2a1e18', plat: '#8a6a44' },
   village: { block: '#b89468', mortar: '#8a6a44', band: null, wall: null, plat: '#9a6234', grass: '#5aa03a' },
-  temple: { block: '#e4dccb', mortar: '#b8ac96', band: ['#e8b830', '#c8902a', '#3a6ab8', '#fff0b0'], wall: '#9a8e7a', plat: '#c8a060' },
+  temple: { block: '#f0e2c0', mortar: '#a8946a', band: ['#e8b830', '#c8902a', '#3a6ab8', '#fff0b0'], wall: '#9a8e7a', plat: '#c8a060' },
   shore: { block: '#b89a6a', mortar: '#8a7048', band: null, wall: null, plat: '#8a5a30', grass: '#6aa848' },
   night: { block: '#6a6a7e', mortar: '#3a3a4a', band: null, wall: null, plat: '#6a5a4a', grass: '#3a6a3a' },
   // Susa: glazed-brick bands (blue and gold rosettes), royal gardens and the palace halls.
   persia: { block: '#c8a878', mortar: '#9a7a52', band: ['#2a5ab0', '#e8b830', '#3a8ac8', '#f4e0a0'], wall: null, plat: '#b87a3a' },
   garden: { block: '#d8ccb0', mortar: '#a89a80', band: null, wall: null, plat: '#c89a5a', grass: '#4a9a3a' },
-  susa: { block: '#c8b498', mortar: '#8a7458', band: ['#3a5ab0', '#e8b830', '#8a2a5a', '#f0e0b0'], wall: '#4a2e48', plat: '#e0b050' },
+  susa: { block: '#dcbc90', mortar: '#7a5a3a', band: ['#3a5ab0', '#e8b830', '#8a2a5a', '#f0e0b0'], wall: '#4a2e48', plat: '#e0b050' },
 };
 
 // ------------------------------------------------------------------ tiles
@@ -81,9 +81,28 @@ export function paintTiles(rows: string[], th: Theme) {
       const Y = r * T;
       if (th.wall && !isWall(t)) {
         px(X, Y, T, T, th.wall);
-        px(X, Y + T - 1, T, 1, shade(th.wall, -0.15));
-        px(X + (((r % 2) * 10 + 4) % T), Y, 1, T - 1, shade(th.wall, -0.12));
-        if ((r * 5 + cc * 3) % 7 === 0) px(X + 6, Y + 8, 3, 2, shade(th.wall, 0.08));
+        if (th.block === THEMES.cave.block) {
+          // Back of the cave: dark rounded rocks.
+          const o = ((r * 7 + cc * 13) % 5) - 2;
+          px(X + 2 + o, Y + 3, 9, 7, shade(th.wall, 0.12));
+          px(X + 3 + o, Y + 3, 6, 1, shade(th.wall, 0.22));
+          px(X + 11 - o, Y + 12, 7, 6, shade(th.wall, 0.1));
+          px(X + 2 + o, Y + 10, 9, 1, shade(th.wall, -0.3));
+        } else {
+          // Back wall: soft brick courses, with a pillar every few columns in the halls.
+          px(X, Y + 9, T, 1, shade(th.wall, -0.18));
+          px(X, Y + T - 1, T, 1, shade(th.wall, -0.18));
+          px(X + (((r % 2) * 10 + 4) % T), Y, 1, 9, shade(th.wall, -0.18));
+          px(X + (((r % 2) * 10 + 14) % T), Y + 10, 1, 9, shade(th.wall, -0.18));
+          px(X, Y, T, 1, shade(th.wall, 0.08));
+          if (th.band && cc % 12 === 5) {
+            px(X + 4, Y, 12, T, shade(th.wall, 0.16));
+            px(X + 5, Y, 2, T, shade(th.wall, 0.3));
+            px(X + 14, Y, 2, T, shade(th.wall, -0.12));
+            px(X + 3, Y, 1, T, shade(th.wall, -0.35));
+            px(X + 16, Y, 1, T, shade(th.wall, -0.35));
+          }
+        }
       }
       if (isWall(t)) {
         if (r === 0 && !th.wall) continue;
@@ -92,14 +111,37 @@ export function paintTiles(rows: string[], th: Theme) {
           // Earth (or packed sand) with stones, as in the outdoor stages.
           soilAt(ctx, X, Y, T, T, th.sand ? GROUND_SAND : th.grass === '#3a6a3a' ? GROUND_NIGHT : GROUND_GRASS);
         } else {
-          px(X, Y, T, T, b);
-          px(X, Y + 9, T, 1, th.mortar);
-          px(X, Y + T - 1, T, 1, th.mortar);
-          px(X + (((r % 2) * 10 + 4) % T), Y, 1, 9, th.mortar);
-          px(X + (((r % 2) * 10 + 14) % T), Y + 10, 1, 9, th.mortar);
-          px(X, Y, T, 1, shade(b, 0.25));
-          px(X, Y + 1, 1, 8, shade(b, 0.15));
-          if ((r * 7 + cc * 3) % 9 === 0) px(X + 5, Y + 4, 4, 1, shade(b, -0.25));
+          px(X, Y, T, T, th.mortar);
+          if (th.block === THEMES.cave.block) {
+            // Cave: rounded stones, lit from the top left.
+            const o = (r * 5 + cc * 3) % 3;
+            const st = (x: number, y: number, w: number, h: number, c: string) => {
+              px(x + 1, y, w - 2, h, c);
+              px(x, y + 1, w, h - 2, c);
+              px(x + 1, y + 1, w - 3, 1, shade(c, 0.28));
+              px(x + 1, y + 2, 1, h - 4, shade(c, 0.16));
+              px(x + 2, y + h - 2, w - 3, 1, shade(c, -0.25));
+            };
+            st(X + 1, Y + 1, 11 - o, 9, b);
+            st(X + 12 - o, Y + 1, 8 + o, 9, shade(b, -0.08));
+            st(X + 1, Y + 10, 7 + o, 9, shade(b, -0.05));
+            st(X + 8 + o, Y + 10, 12 - o, 9, shade(b, 0.04));
+          } else {
+            // Two courses of bricks, each with a highlight and a shadow edge.
+            for (const [y0, off] of [[0, (r % 2) * 10 + 4], [10, (r % 2) * 10 + 14]] as const) {
+              const cut = off % T;
+              for (const [x0, x1] of [[0, cut], [cut + 1, T]]) {
+                if (x1 - x0 < 2) continue;
+                const c = (r * 3 + cc + x0) % 5 === 0 ? shade(b, -0.06) : b;
+                px(X + x0, Y + y0, x1 - x0, 9, c);
+                px(X + x0, Y + y0, x1 - x0, 1, shade(c, 0.3));
+                px(X + x0, Y + y0 + 1, 1, 7, shade(c, 0.16));
+                px(X + x0, Y + y0 + 8, x1 - x0, 1, shade(c, -0.22));
+                px(X + x1 - 1, Y + y0 + 1, 1, 7, shade(c, -0.14));
+              }
+            }
+            if ((r * 7 + cc * 3) % 9 === 0) px(X + 5, Y + 4, 4, 1, shade(b, -0.3));
+          }
         }
         if (t === '?') {
           // Faint hint of a false wall.
@@ -119,6 +161,11 @@ export function paintTiles(rows: string[], th: Theme) {
         } else if (open) {
           px(X, Y, T, 2, shade(th.block, 0.3));
           px(X, Y + 2, T, 1, shade(th.block, -0.3));
+        }
+        if (!th.grass && !th.sand) {
+          if (!isWall(at(r, cc - 1))) px(X, Y, 1, T, '#1a1008');
+          if (!isWall(at(r, cc + 1))) px(X + T - 1, Y, 1, T, '#1a1008');
+          if (open && !th.band) px(X, Y, T, 1, '#1a1008');
         }
         if (!isWall(at(r + 1, cc))) {
           px(X, Y + T - 3, T, 3, shade(th.grass ? '#5a4030' : th.sand ? '#b88a50' : th.block, -0.35));
