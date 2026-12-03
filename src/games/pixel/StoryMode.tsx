@@ -1,4 +1,5 @@
 import { enterFullscreen } from '../../ui/fullscreen';
+import { PixelTitle } from '../../ui/PixelTitle';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Check, Lock, Music, RotateCw, ScrollText, Target, VolumeX, X } from 'lucide-react';
@@ -458,7 +459,9 @@ function Story({ saga, chapter, onExit, onNext }: { saga: Saga; chapter: SChapte
         <div className="absolute inset-0 z-20 overflow-hidden">
           <WinScene />
           <div className="relative flex h-full flex-col items-center overflow-y-auto px-4 pb-[38%] pt-[max(0.75rem,env(safe-area-inset-top))] text-center landscape:pb-[22vh] short:pt-2">
-            <h2 className="win-title rpg-text animate-pop text-6xl leading-none tracking-wide short:text-5xl">{following ? 'VITÓRIA!' : 'FIM!'}</h2>
+            <div className="w-full">
+              <PixelTitle as="h2" lines={[{ text: following ? 'Vitória!' : 'Fim!', k: 2 }]} maxH={Math.min(110, window.innerHeight * 0.2)} sparkles />
+            </div>
             <p className="mt-2 flex gap-2 text-5xl leading-none short:mt-1 short:text-4xl" aria-label={`${earned} de 3 estrelas`}>
               {[0, 1, 2].map((k) => (
                 <span key={k} className={cx('win-star animate-pop', k >= earned && 'win-star-off')} style={{ animationDelay: `${200 + k * 180}ms` }}>

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Settings, Trophy } from 'lucide-react';
 import { cx } from '../ui/kit';
+import { PixelTitle } from '../ui/PixelTitle';
 
 export interface Cover {
   id: string;
@@ -19,6 +20,15 @@ export interface Cover {
 }
 
 const KEY = 'gp-cover';
+
+/** Long names go on two lines, split at the space nearest the middle. */
+function splitTitle(t: string) {
+  if (t.length <= 9) return [{ text: t }];
+  const mid = t.length / 2;
+  let best = -1;
+  for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  return best < 0 ? [{ text: t }] : [{ text: t.slice(0, best) }, { text: t.slice(best + 1) }];
+}
 
 export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSettings: () => void; footer?: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
@@ -97,10 +107,9 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
   return (
     <div className="selector fixed inset-0 flex flex-col overflow-hidden text-white">
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <h1 className="intro-logo intro-logo-lit selector-logo leading-none">
-          <span className="intro-big block">GUARDIÕES</span>
-          <span className="intro-small block">DA PALAVRA</span>
-        </h1>
+        <div className="min-w-0 flex-1">
+          <PixelTitle lines={[{ text: 'Guardiões', k: 2 }, { text: 'da Palavra' }]} maxH={64} className="!mx-0" sparkles />
+        </div>
         <button onClick={onSettings} aria-label="Configurações" className="rpg-wood grid h-11 w-11 shrink-0 place-items-center">
           <Settings size={20} />
         </button>
@@ -118,14 +127,16 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
                 className={cx('cover', i === active ? 'cover-on' : 'cover-off', c.wip && 'cursor-not-allowed')}
               >
                 <span className="cover-art">{c.art}</span>
-                <span className="cover-tag rpg-text">{c.tag}</span>
+                <span className="cover-tag t-sub">{c.tag}</span>
                 {c.wip && (
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55">
                     <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#e8b830] border-t-transparent" aria-hidden />
                     <span className="rpg-text rounded-sm bg-[#2a1a10]/90 px-2 py-0.5 text-center text-sm leading-tight text-[#ffe08a]">Em desenvolvimento</span>
                   </span>
                 )}
-                <span className="cover-title">{c.title}</span>
+                <span className="cover-title">
+                  <PixelTitle as="span" lines={splitTitle(c.title)} maxH={64} animate={false} />
+                </span>
               </button>
             </div>
           ))}

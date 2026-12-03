@@ -17,6 +17,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as ART from '../games/pixel/art';
 import { enterFullscreen } from '../ui/fullscreen';
+import { cx } from '../ui/kit';
+import { PixelTitle } from '../ui/PixelTitle';
 import { ART_H, ART_W, LAYERS, type LayerId } from './layers';
 import { Mosaic } from './Mosaic';
 
@@ -80,10 +82,41 @@ function load(src: string) {
   });
 }
 
-export function Intro({ onDone }: { onDone: () => void }) {
+const GAME_NAME: Record<string, string> = { life: 'Jesus: o caminho', run: 'Corrida da fé', david: 'Davi', samson: 'Sansão', peter: 'Pedro', joseph: 'José' };
+export const LAST_KEY = 'gp-last';
+function lastGame() {
+  try {
+    const g = localStorage.getItem(LAST_KEY);
+    return g && GAME_NAME[g] ? g : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The cast gallery ("Personagens"): the figures of the opening, with who they are. */
+const CAST_INFO: { id: LayerId; name: string; role: string; ref: string; villain?: boolean }[] = [
+  { id: 'jesus', name: 'Jesus', role: 'O Filho de Deus, que cura, ensina e vence a morte.', ref: 'Evangelhos' },
+  { id: 'pedro', name: 'Pedro', role: 'O pescador que andou sobre as águas e recebeu as chaves.', ref: 'Mateus 14; 16' },
+  { id: 'noe', name: 'Noé', role: 'Construiu a arca e salvou a sua família e os animais.', ref: 'Gênesis 6–9' },
+  { id: 'ester', name: 'Ester', role: 'A rainha corajosa que salvou o seu povo.', ref: 'Ester 4:14' },
+  { id: 'golias', name: 'Golias', role: 'O gigante filisteu derrubado por uma pedra.', ref: '1 Samuel 17', villain: true },
+  { id: 'tentador', name: 'O tentador', role: 'O inimigo que tentou Jesus no deserto.', ref: 'Mateus 4', villain: true },
+  { id: 'jose', name: 'José', role: 'O sonhador que governou o Egito e perdoou os irmãos.', ref: 'Gênesis 37–50' },
+  { id: 'davi', name: 'Davi', role: 'O pastor de Belém, da funda e da harpa.', ref: '1 Samuel 16–17' },
+  { id: 'rei', name: 'O rei', role: 'O trono de Israel que Davi um dia herdaria.', ref: '1 Samuel' },
+  { id: 'lion', name: 'Leão', role: 'Davi e Sansão enfrentaram leões com a força de Deus.', ref: 'Juízes 14; 1 Samuel 17:34' },
+  { id: 'bear', name: 'Urso', role: 'Davi livrou as ovelhas do urso.', ref: '1 Samuel 17:34-36' },
+  { id: 'camel', name: 'Camelo', role: 'As caravanas que levaram José ao Egito.', ref: 'Gênesis 37:25' },
+];
+
+export function Intro({ onDone, onSettings }: { onDone: (game: string | null) => void; onSettings: () => void }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
-  const [out, setOut] = useState(false);
+  const [out, setOut] = useState<false | { game: string | null }>(false);
+  const [menu, setMenu] = useState(false);
+  const [cast, setCast] = useState(false);
+  const last = useState(lastGame)[0];
+  const menuRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
   const skip = useRef(false);
 
@@ -125,7 +158,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
         setLoaded(true);
         raf = requestAnimationFrame(frame);
       })
-      .catch(() => alive && onDone());
+      .catch(() => alive && onDone(null));
 
     const burst = (x: number, y: number, n: number, colors: string[], speed = 260, up = 0) => {
       for (let i = 0; i < n; i++) {
@@ -447,13 +480,33 @@ export function Intro({ onDone }: { onDone: () => void }) {
   const go = () => {
     enterFullscreen();
     if (!ready) skip.current = true;
-    else if (!out) setOut(true);
+    else if (!menu) setMenu(true);
   };
+  const leave = (game: string | null) => !out && setOut({ game });
+
+  // Focus the first option when the menu opens; arrows move between the plaques.
+  useEffect(() => {
+    if (menu && !cast) menuRef.current?.querySelector('button')?.focus();
+  }, [menu, cast]);
 
   useEffect(() => {
     // Capture phase: the key is the intro's alone, so it never reaches the selector underneath.
     const k = (e: KeyboardEvent) => {
       e.stopImmediatePropagation();
+      if (cast) {
+        if (e.key === 'Escape') setCast(false);
+        return;
+      }
+      if (menu) {
+        const bs = [...(menuRef.current?.querySelectorAll('button') ?? [])];
+        const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+        const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+        if (d && bs.length) {
+          e.preventDefault();
+          bs[(i + d + bs.length) % bs.length].focus();
+        }
+        return; // Enter / Space press the focused plaque.
+      }
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         go();
@@ -473,12 +526,62 @@ export function Intro({ onDone }: { onDone: () => void }) {
     >
       <canvas ref={cv} className="absolute inset-0 h-full w-full" aria-hidden />
       {!loaded && <span className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border-4 border-[#e8b830] border-t-transparent" aria-label="Carregando" />}
-      {ready && (
+      {ready && !menu && (
         <p className="intro-tap rpg-text pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-8 text-center text-xl">
           Toque para começar
         </p>
       )}
-      {out && <Mosaic mode="out" onEnd={onDone} />}
+      {menu && (
+        <nav
+          ref={menuRef}
+          aria-label="Menu principal"
+          className="animate-rise absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-10"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="mx-auto grid max-w-xl grid-cols-1 gap-2 landscape:grid-cols-2 sm:grid-cols-2">
+            <button className="rpg-wood rpg-plaque min-h-12 px-4 text-lg short:min-h-11" onClick={() => leave(null)}>
+              Iniciar jogo
+            </button>
+            <button className="rpg-wood rpg-plaque min-h-12 px-4 text-lg disabled:opacity-45 short:min-h-11" disabled={!last} onClick={() => last && leave(last)} title={last ? GAME_NAME[last] : 'Nenhum jogo começado ainda'}>
+              Continuar{last && <span className="ml-1 text-sm normal-case tracking-normal opacity-85">· {GAME_NAME[last]}</span>}
+            </button>
+            <button className="rpg-wood rpg-plaque min-h-12 px-4 text-lg short:min-h-11" onClick={() => setCast(true)}>
+              Personagens
+            </button>
+            <button className="rpg-wood rpg-plaque min-h-12 px-4 text-lg short:min-h-11" onClick={onSettings}>
+              Configurações
+            </button>
+          </div>
+        </nav>
+      )}
+      {cast && (
+        <div className="animate-rise absolute inset-0 z-10 flex flex-col bg-[#050a24]/95" role="dialog" aria-modal="true" aria-label="Personagens" onPointerDown={(e) => e.stopPropagation()}>
+          <div className="flex shrink-0 items-center gap-3 px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <div className="min-w-0 flex-1">
+              <PixelTitle as="h2" lines={[{ text: 'Personagens' }]} maxH={34} className="!mx-0" />
+            </div>
+            <button className="rpg-wood rpg-plaque min-h-11 px-4" onClick={() => setCast(false)} autoFocus>
+              Voltar
+            </button>
+          </div>
+          <ul className="grid flex-1 grid-cols-2 gap-3 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-4 landscape:grid-cols-4">
+            {CAST_INFO.map((c) => (
+              <li key={c.id} className="rpg-frame font-pixel flex flex-col items-center gap-1 p-2 text-center">
+                <span className="grid h-28 w-full place-items-center overflow-hidden rounded-sm bg-gradient-to-b from-[#7ab8f0] to-[#2a5ac8]">
+                  <img src={`${DIR}${c.id}.webp`} alt="" loading="lazy" decoding="async" className="max-h-full max-w-full object-contain" />
+                </span>
+                <span className={cx('t-sub text-sm', c.villain && '!text-[#ff8a7a]')}>
+                  {c.name}
+                  {c.villain && <span className="ml-1 text-[10px] tracking-normal">(vilão)</span>}
+                </span>
+                <span className="text-xs leading-snug text-[#3a2414]">{c.role}</span>
+                <span className="text-[10px] text-[#7a5a3a]">{c.ref}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {out && <Mosaic mode="out" onEnd={() => onDone(out.game)} />}
     </div>
   );
 }
