@@ -437,7 +437,7 @@ const STRINGS: Record<string, [string, string, string]> = {
   'run.staff': ['Cajado', 'Staff', 'Cayado'],
   'run.canvas': ['Fase: toque para pular', 'Stage: tap to jump', 'Fase: toca para saltar'],
 
-  'settings.title': ['Ajustes', 'Settings', 'Ajustes'],
+  'settings.title': ['Opções', 'Options', 'Opciones'],
   'settings.language': ['Idioma', 'Language', 'Idioma'],
   'settings.notation': ['Nome das notas', 'Note names', 'Nombre de las notas'],
   'settings.tuning': ['Afinação', 'Tuning', 'Afinación'],

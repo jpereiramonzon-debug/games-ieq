@@ -6,7 +6,7 @@ import { useT } from './i18n';
 import { offlineState, useOffline } from './offline';
 import { get, set, useStore, type Lang } from './store';
 import { Segmented, Sheet, Slider, Toggle } from './ui/kit';
-import { Intro, LAST_KEY } from './intro/Intro';
+import { Intro } from './intro/Intro';
 import { Mosaic } from './intro/Mosaic';
 
 export default function App() {
@@ -21,15 +21,6 @@ export default function App() {
   const bgm = useStore((s) => s.bgm);
   const voice = useStore((s) => s.jesusVoice);
   const storyVoices = useStore((s) => s.storyVoices);
-
-  // Remembered for "Continuar" on the title menu.
-  useEffect(() => {
-    try {
-      if (game) localStorage.setItem(LAST_KEY, game);
-    } catch {
-      /* private mode */
-    }
-  }, [game]);
 
   useEffect(() => {
     document.documentElement.lang = lang === 'pt' ? 'pt-BR' : lang;
@@ -53,10 +44,9 @@ export default function App() {
     <div className="min-h-dvh bg-bg text-ink">
       {intro && (
         <Intro
-          onDone={(g) => {
+          onDone={() => {
             setIntro(false);
             setReveal(true);
-            if (g) setGame(g as GameId);
           }}
           onSettings={() => setSettings(true)}
         />

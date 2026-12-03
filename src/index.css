@@ -503,3 +503,17 @@ button.rpg-wood:focus-visible {
     animation: none;
   }
 }
+
+/* Options window: night-blue panel in a gold frame, gold controls. */
+.rpg-sheet {
+  --color-accent: #ffd23a;
+  --color-surface: #0e1a4a;
+  --color-line: #e8b83055;
+  background: linear-gradient(#13245e, #0a1440);
+  border: 4px solid #2a1404;
+  box-shadow:
+    inset 0 0 0 3px #e8b830,
+    inset 0 0 0 5px #7a4a14,
+    0 10px 0 #02040e;
+  color: #fff6dc;
+}

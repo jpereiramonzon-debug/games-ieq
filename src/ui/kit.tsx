@@ -1,3 +1,4 @@
+import { PixelTitle } from './PixelTitle';
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
@@ -116,10 +117,12 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative flex max-h-[88dvh] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-surface [animation:sheet-up_.25s_ease-out] sm:rounded-3xl">
-        <header className="flex items-center justify-between px-5 pt-4 pb-2">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} aria-label="Fechar" className="grid h-11 w-11 place-items-center rounded-full bg-white/5 text-muted hover:text-ink">
+      <div className="rpg-sheet relative flex max-h-[88dvh] w-full max-w-lg flex-col font-pixel [animation:sheet-up_.25s_ease-out]">
+        <header className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
+          <div className="min-w-0 flex-1">
+            <PixelTitle as="h2" lines={[{ text: title }]} maxH={34} className="!mx-0" />
+          </div>
+          <button onClick={onClose} aria-label="Fechar" className="rpg-wood grid h-11 w-11 shrink-0 place-items-center text-[#ffe9a0]">
             <X size={20} />
           </button>
         </header>
