@@ -4,7 +4,8 @@
  */
 import { useEffect, useRef } from 'react';
 
-export function Mosaic({ mode, onEnd, ms = 700, color = '#05070f' }: { mode: 'in' | 'out'; onEnd?: () => void; ms?: number; color?: string }) {
+/** `edges`: with `out`, the picture breaks up from the edges in (the centre goes last). */
+export function Mosaic({ mode, onEnd, ms = 700, color = '#05070f', edges = false }: { mode: 'in' | 'out'; onEnd?: () => void; ms?: number; color?: string; edges?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const end = useRef(onEnd);
   end.current = onEnd;
@@ -23,7 +24,8 @@ export function Mosaic({ mode, onEnd, ms = 700, color = '#05070f' }: { mode: 'in
       ctx.fillStyle = color;
       for (let y = 0; y <= H + S; y += S)
         for (let x = (y / S) % 2 ? S / 2 : 0; x <= W + S; x += S) {
-          const d = Math.hypot(x - W / 2, y - H / 2) / maxD;
+          const d0 = Math.hypot(x - W / 2, y - H / 2) / maxD;
+          const d = edges ? 1 - d0 : d0;
           // Each tile grows (out) or shrinks (in) a little after the tiles nearer the centre.
           let s = Math.max(0, Math.min(1, k * 1.8 - d * 0.8));
           if (mode === 'in') s = 1 - s;
@@ -41,6 +43,6 @@ export function Mosaic({ mode, onEnd, ms = 700, color = '#05070f' }: { mode: 'in
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [mode, ms, color]);
+  }, [mode, ms, color, edges]);
   return <canvas ref={ref} className="pixelated pointer-events-none fixed inset-0 z-[60] h-full w-full" aria-hidden />;
 }
