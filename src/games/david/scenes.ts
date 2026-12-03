@@ -3,6 +3,7 @@
  * 16-bit palette as the people (light from the upper left, dithered tones).
  */
 import { personFrame, shade, type Dir, type Look } from '../pixel/person';
+import { CLOUD_DAY, cloudBank, GROUND_GRASS, grassEdge } from '../pixel/art';
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -16,6 +17,31 @@ function tone(r: string[], l: number, x: number, y: number) {
   return r[Math.max(0, Math.min(r.length - 1, Math.round(v)))];
 }
 const rampOf = (c: string) => [shade(c, -0.45), shade(c, -0.22), c, shade(c, 0.2)];
+
+/** More saturated version of a colour (the bright 16-bit palette). */
+export function vivid(hex: string, k = 1.35) {
+  if (!hex.startsWith('#') || hex.length !== 7) return hex;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  if (mx === mn) return hex;
+  const d = mx - mn;
+  let s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+  let h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h /= 6;
+  s = Math.min(1, s * k);
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const f = (t: number) => {
+    t = (t + 1) % 1;
+    const v = t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
+    return Math.round(v * 255).toString(16).padStart(2, '0');
+  };
+  return '#' + f(h + 1 / 3) + f(h) + f(h - 1 / 3);
+}
 
 /** Offscreen canvases painted once and reused (pixel loops are too slow per frame on phones). */
 const memo = new Map<string, HTMLCanvasElement>();
@@ -32,23 +58,35 @@ function cached(key: string, w: number, h: number, paint: (c: Ctx) => void) {
   return c;
 }
 
-/** Shaded ellipse. */
+/** Shaded ellipse with a dark outline (clean tone bands, light from the upper left). */
 export function blob(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, color: string, bias = 0) {
-  const ox = Math.floor(cx - rx) - 1;
-  const oy = Math.floor(cy - ry) - 1;
+  const ox = Math.floor(cx - rx) - 2;
+  const oy = Math.floor(cy - ry) - 2;
   const lx = Math.round((cx - ox) * 2) / 2;
   const ly = Math.round((cy - oy) * 2) / 2;
-  const W = Math.ceil(rx * 2) + 3;
-  const H = Math.ceil(ry * 2) + 3;
-  const img = cached(`b|${lx}|${ly}|${rx}|${ry}|${color}|${bias}|${ox & 1}${oy & 1}`, W, H, (c) => {
+  const W = Math.ceil(rx * 2) + 5;
+  const H = Math.ceil(ry * 2) + 5;
+  const img = cached(`b|${lx}|${ly}|${rx}|${ry}|${color}|${bias}`, W, H, (c) => {
     const r = rampOf(color);
+    const line = shade(color, -0.62);
+    const inside = (x: number, y: number) => {
+      const nx = (x + 0.5 - lx) / rx;
+      const ny = (y + 0.5 - ly) / ry;
+      return nx * nx + ny * ny <= 1;
+    };
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
+        if (!inside(x, y)) {
+          if (rx >= 2.5 && (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1))) {
+            c.fillStyle = line;
+            c.fillRect(x, y, 1, 1);
+          }
+          continue;
+        }
         const nx = (x + 0.5 - lx) / rx;
         const ny = (y + 0.5 - ly) / ry;
-        const d = nx * nx + ny * ny;
-        if (d > 1) continue;
-        c.fillStyle = tone(r, -0.55 * nx - 0.5 * ny + 0.45 * Math.sqrt(1 - d) - 0.1 + bias, x + ox, y + oy);
+        const l = -0.55 * nx - 0.5 * ny + 0.45 * Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)) - 0.1 + bias;
+        c.fillStyle = l > 0.45 ? r[3] : l > -0.05 ? r[2] : l > -0.45 ? r[1] : r[0];
         c.fillRect(x, y, 1, 1);
       }
   });
@@ -60,38 +98,56 @@ const rect = (ctx: Ctx, x: number, y: number, w: number, h: number, c: string) =
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
 
-export function sky(ctx: Ctx, w: number, bands: string[], h = 90) {
-  const bh = Math.ceil(h / bands.length);
-  bands.forEach((c, i) => rect(ctx, 0, i * bh, w, bh + 1, c));
+export function sky(ctx: Ctx, w: number, bands: string[], h = 90, withClouds = true) {
+  // Twice as many bands, more saturated: the stepped sky of 16-bit games.
+  const n = bands.length * 2;
+  const bh = Math.ceil(h / n);
+  for (let i = 0; i < n; i++) {
+    const a = bands[Math.floor(i / 2)];
+    const b = bands[Math.min(bands.length - 1, Math.floor(i / 2) + (i % 2))];
+    rect(ctx, 0, i * bh, w, bh + 1, vivid(i % 2 ? mixHex(a, b) : a, 1.6));
+  }
+  // Daytime blue sky: puffy clouds drifting.
+  const top = bands[0];
+  const R = parseInt(top.slice(1, 3), 16);
+  const G = parseInt(top.slice(3, 5), 16);
+  const B = parseInt(top.slice(5, 7), 16);
+  if (withClouds && B > R + 30 && B > 150 && h >= 50) {
+    cloudBank(ctx, w, performance.now() / 1000, { y: Math.round(h * 0.42), count: Math.max(2, Math.round(w / 110)), pal: CLOUD_DAY, scale: Math.min(1, h / 100) });
+  }
+  void G;
 }
+
+const mixHex = (a: string, b: string) => {
+  const m = (i: number) => Math.round((parseInt(a.slice(i, i + 2), 16) + parseInt(b.slice(i, i + 2), 16)) / 2).toString(16).padStart(2, '0');
+  return a.startsWith('#') && b.startsWith('#') ? '#' + m(1) + m(3) + m(5) : a;
+};
 
 export function hills(ctx: Ctx, w: number, base: number, color: string, amp: number, freq: number, seed: number, h = 180) {
   ctx.drawImage(cached(`h|${w}|${base}|${color}|${amp}|${freq}|${seed}|${h}`, w, h, (c) => paintHills(c, w, base, color, amp, freq, seed, h)), 0, 0);
 }
 
 function paintHills(ctx: Ctx, w: number, base: number, color: string, amp: number, freq: number, seed: number, h: number) {
-  const r = rampOf(color);
+  const r = rampOf(vivid(color, 1.3));
+  const line = shade(vivid(color, 1.3), -0.5);
   for (let x = 0; x < w; x++) {
     const top = Math.round(base - amp * (0.6 + 0.4 * Math.sin(x * freq + seed)) - amp * 0.3 * Math.sin(x * freq * 2.7 + seed * 2));
     for (let y = top; y < h; y++) {
-      ctx.fillStyle = y - top < 2 ? r[3] : tone(r, 0.3 - (y - top) / 40, x, y);
+      const d = y - top;
+      // Outline, lit rim, then clean bands that darken toward the bottom.
+      ctx.fillStyle = d === 0 ? line : d < 3 ? r[3] : d < 16 + ((x >> 2) % 3) ? r[2] : r[1];
       ctx.fillRect(x, y, 1, 1);
     }
   }
 }
 
 function clouds(ctx: Ctx, w: number, t: number) {
-  for (let i = 0; i < 5; i++) {
-    const x = ((i * 97 + t * 3) % (w + 60)) - 30;
-    const y = 12 + ((i * 23) % 30);
-    rect(ctx, x, y, 26, 4, '#ffffff');
-    rect(ctx, x + 5, y - 3, 14, 3, '#ffffff');
-    rect(ctx, x + 2, y + 4, 22, 1, '#d8e8f0');
-  }
+  cloudBank(ctx, w, t, { y: 34, count: Math.max(2, Math.round(w / 110)), pal: CLOUD_DAY, scale: 0.7 });
 }
 
 function grass(ctx: Ctx, w: number, top: number, color = '#7aa04a', h = 180) {
-  ctx.drawImage(cached(`g|${w}|${top}|${color}|${h}`, w, h, (c) => paintGrass(c, w, top, color, h)), 0, 0);
+  ctx.drawImage(cached(`g|${w}|${top}|${color}|${h}`, w, h, (c) => paintGrass(c, w, top, vivid(color, 1.3), h)), 0, 0);
+  if (top > 0) grassEdge(ctx, 0, top, w, { ...GROUND_GRASS, top: vivid(color, 1.3), lip: shade(vivid(color, 1.3), -0.3) });
 }
 
 function paintGrass(ctx: Ctx, w: number, top: number, color: string, h: number) {
@@ -118,7 +174,12 @@ export function pasture(ctx: Ctx, w: number, t: number, dusk: number) {
   clouds(ctx, w, t);
   hills(ctx, w, 66, '#8aa868', 14, 0.03, 1);
   // Bethlehem on the far hill.
-  for (let i = 0; i < 6; i++) house(ctx, w * 0.62 + i * 9, 44 - (i % 3) * 3, 8, 7);
+  for (let i = 0; i < 6; i++) {
+    const x = Math.round(w * 0.62 + i * 9);
+    // Sit each house on the crest of the far hill (same curve as hills(…, 66, 14, 0.03, 1)).
+    const top = 66 - 14 * (0.6 + 0.4 * Math.sin((x + 4) * 0.03 + 1)) - 14 * 0.3 * Math.sin((x + 4) * 0.03 * 2.7 + 2);
+    house(ctx, x, Math.round(top) - 5 + (i % 2), 8, 7);
+  }
   hills(ctx, w, 84, '#6a9a3a', 10, 0.05, 4);
   grass(ctx, w, 84);
   if (dusk > 0) {

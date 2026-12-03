@@ -25,6 +25,10 @@ export const T = 20;
 const G = 920;
 const JUMP = 352;
 const WALK = 112;
+import { GROUND_GRASS, GROUND_SAND, grassEdge, soilAt, type GroundPal } from '../pixel/art';
+
+const GROUND_NIGHT: GroundPal = { tuftHi: '#5a9a6a', top: '#3a7a4a', lip: '#1e4a34', soil: '#3a3040', soilDark: '#241e2c', soilLight: '#4e4258' };
+
 const RUN = 168;
 const CLIMB = 70;
 const HW = 6;
@@ -37,11 +41,13 @@ export interface Theme {
   wall: string | null;
   plat: string;
   grass?: string;
+  /** Sand dunes instead of bricks. */
+  sand?: boolean;
 }
 export const THEMES: Record<ThemeId, Theme> = {
   egypt: { block: '#d8a84a', mortar: '#a8782a', band: ['#2a5aa8', '#3a9a6a', '#c8503a', '#f0d080'], wall: '#8a6424', plat: '#e8c060' },
   palace: { block: '#9a8aa6', mortar: '#5a4e66', band: ['#e8d8b0', '#c8b088', '#6a5a7a', '#f4e8c8'], wall: '#3a2e4c', plat: '#d8a868' },
-  desert: { block: '#c8a070', mortar: '#9a7848', band: null, wall: null, plat: '#a87a44' },
+  desert: { block: '#c8a070', mortar: '#9a7848', band: null, wall: null, plat: '#a87a44', sand: true },
   cave: { block: '#6a5a4a', mortar: '#4a3e32', band: null, wall: '#2e261e', plat: '#8a6a44' },
   village: { block: '#b89468', mortar: '#8a6a44', band: null, wall: null, plat: '#9a6234', grass: '#5aa03a' },
   temple: { block: '#e4dccb', mortar: '#b8ac96', band: ['#e8b830', '#c8902a', '#3a6ab8', '#fff0b0'], wall: '#9a8e7a', plat: '#c8a060' },
@@ -82,14 +88,19 @@ export function paintTiles(rows: string[], th: Theme) {
       if (isWall(t)) {
         if (r === 0 && !th.wall) continue;
         const b = t === '?' ? shade(th.block, 0.06) : th.block;
-        px(X, Y, T, T, b);
-        px(X, Y + 9, T, 1, th.mortar);
-        px(X, Y + T - 1, T, 1, th.mortar);
-        px(X + (((r % 2) * 10 + 4) % T), Y, 1, 9, th.mortar);
-        px(X + (((r % 2) * 10 + 14) % T), Y + 10, 1, 9, th.mortar);
-        px(X, Y, T, 1, shade(b, 0.25));
-        px(X, Y + 1, 1, 8, shade(b, 0.15));
-        if ((r * 7 + cc * 3) % 9 === 0) px(X + 5, Y + 4, 4, 1, shade(b, -0.25));
+        if (th.grass || th.sand) {
+          // Earth (or packed sand) with stones, as in the outdoor stages.
+          soilAt(ctx, X, Y, T, T, th.sand ? GROUND_SAND : th.grass === '#3a6a3a' ? GROUND_NIGHT : GROUND_GRASS);
+        } else {
+          px(X, Y, T, T, b);
+          px(X, Y + 9, T, 1, th.mortar);
+          px(X, Y + T - 1, T, 1, th.mortar);
+          px(X + (((r % 2) * 10 + 4) % T), Y, 1, 9, th.mortar);
+          px(X + (((r % 2) * 10 + 14) % T), Y + 10, 1, 9, th.mortar);
+          px(X, Y, T, 1, shade(b, 0.25));
+          px(X, Y + 1, 1, 8, shade(b, 0.15));
+          if ((r * 7 + cc * 3) % 9 === 0) px(X + 5, Y + 4, 4, 1, shade(b, -0.25));
+        }
         if (t === '?') {
           // Faint hint of a false wall.
           px(X + 8, Y + 3, 1, 5, shade(b, -0.18));
@@ -101,16 +112,18 @@ export function paintTiles(rows: string[], th: Theme) {
           px(X, Y + 1, T, 4, th.band[(cc >> 1) % 3]);
           for (let k = 0; k < 5; k++) px(X + k * 4 + 1, Y + 2, 2, 2, th.band[3]);
           px(X, Y + 6, T, 1, shade(th.block, -0.35));
+        } else if (th.sand && open) {
+          grassEdge(ctx, X, Y + 1, T, GROUND_SAND, cc % 7);
         } else if (th.grass && open) {
-          px(X, Y, T, 4, th.grass);
-          px(X, Y, T, 1, shade(th.grass, 0.3));
-          px(X, Y + 4, T, 1, shade(th.grass, -0.35));
-          for (let k = 0; k < 4; k++) px(X + k * 5 + 2, Y + 4, 2, 1 + ((cc + k) % 2), shade(th.grass, -0.1));
+          grassEdge(ctx, X, Y + 1, T, th.grass === '#3a6a3a' ? GROUND_NIGHT : GROUND_GRASS, cc % 7);
         } else if (open) {
           px(X, Y, T, 2, shade(th.block, 0.3));
           px(X, Y + 2, T, 1, shade(th.block, -0.3));
         }
-        if (!isWall(at(r + 1, cc))) px(X, Y + T - 3, T, 3, shade(th.block, -0.35));
+        if (!isWall(at(r + 1, cc))) {
+          px(X, Y + T - 3, T, 3, shade(th.grass ? '#5a4030' : th.sand ? '#b88a50' : th.block, -0.35));
+          if (th.grass || th.sand) px(X, Y + T - 1, T, 1, '#1a120c');
+        }
       } else if (t === '=') {
         px(X, Y, T, 6, '#2a1a10');
         px(X, Y, T, 5, th.plat);

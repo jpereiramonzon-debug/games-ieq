@@ -250,3 +250,24 @@ input[type='range'].slider::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* "VITÓRIA!" in the bright 16-bit style: yellow-to-orange letters, dark outline and a deep shadow. */
+.win-title {
+  background: linear-gradient(#fff07a 0%, #ffd23a 38%, #ff9a1e 62%, #e8641a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(3px 0 0 #4a1e08) drop-shadow(-3px 0 0 #4a1e08) drop-shadow(0 3px 0 #4a1e08) drop-shadow(0 -3px 0 #4a1e08)
+    drop-shadow(0 5px 0 #2a1004);
+}
+.win-star {
+  color: #ffd23a;
+  text-shadow: none;
+  filter: drop-shadow(2px 0 0 #4a1e08) drop-shadow(-2px 0 0 #4a1e08) drop-shadow(0 2px 0 #4a1e08) drop-shadow(0 -2px 0 #4a1e08);
+}
+.win-star-off {
+  color: #8a7a6a;
+  opacity: 0.7;
+}

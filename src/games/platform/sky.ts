@@ -4,6 +4,7 @@
  * wide strips that scroll at different speeds; time changes crossfade.
  */
 import type { ThemeId, TimeOfDay } from './level';
+import { bush, CLOUD_DAWN, CLOUD_DAY, CLOUD_DUSK, CLOUD_STORM, cloudBank, cypress, LEAF, LEAF_NIGHT, LEAF_OLIVE, orb, palm, skyBands, sparkle, tree } from '../pixel/art';
 
 export interface Sky {
   top: string;
@@ -19,9 +20,9 @@ export interface Sky {
 }
 
 export const SKIES: Record<TimeOfDay, Sky> = {
-  dawn: { top: '#6a78c0', bottom: '#f8c49a', orb: [0.18, 0.62, 14, '#fff0c8'], stars: 0.2, dark: 0.12, cast: '#f0a080' },
-  day: { top: '#4a9ae4', bottom: '#c4e4f6', orb: [0.78, 0.16, 12, '#fff8d8'], stars: 0, dark: 0, cast: '#ffffff' },
-  sunset: { top: '#4a3a7a', bottom: '#f88a50', orb: [0.82, 0.6, 18, '#ffb060'], stars: 0.1, dark: 0.22, cast: '#ff9a60' },
+  dawn: { top: '#5a6ad0', bottom: '#ffc89a', orb: [0.18, 0.62, 14, '#fff0c8'], stars: 0.2, dark: 0.12, cast: '#f0a080' },
+  day: { top: '#1e8ee8', bottom: '#b4e2ff', orb: [0.78, 0.16, 12, '#fff8d8'], stars: 0, dark: 0, cast: '#ffffff' },
+  sunset: { top: '#3e2e86', bottom: '#ff9a50', orb: [0.82, 0.6, 18, '#ffb060'], stars: 0.1, dark: 0.22, cast: '#ff9a60' },
   night: { top: '#080c26', bottom: '#28305e', orb: [0.75, 0.18, 9, '#f0f0e0'], stars: 1, dark: 0.58, cast: '#4a5a9a' },
   storm: { top: '#1e2430', bottom: '#4a5260', orb: null, stars: 0, dark: 0.38, cast: '#6a7a8a', rain: true },
 };
@@ -85,12 +86,23 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
   const mid = make(200);
   const f = far.getContext('2d')!;
   const m = mid.getContext('2d')!;
+  const leaf = time === 'night' ? LEAF_NIGHT : sky.dark > 0.2 ? LEAF_OLIVE : LEAF;
   const ridge = (g: CanvasRenderingContext2D, base: number, amp: number, freq: number, col: string, phase = 0) => {
-    g.fillStyle = col;
+    const line = toHex(mixHex(col, '#0a1420', 0.45));
+    const hi = toHex(mixHex(col, '#ffffff', 0.22));
+    const lo = toHex(mixHex(col, '#0a1420', 0.12));
     for (let x = 0; x < SW; x++) {
       const k = (x / SW) * Math.PI * 2;
-      const y = base - amp * (0.6 * Math.abs(Math.sin(k * freq + phase)) + 0.4 * Math.sin(k * freq * 2.3 + phase * 2));
-      g.fillRect(x, Math.round(y), 1, 200 - Math.round(y));
+      const y = Math.round(base - amp * (0.6 * Math.abs(Math.sin(k * freq + phase)) + 0.4 * Math.sin(k * freq * 2.3 + phase * 2)));
+      g.fillStyle = col;
+      g.fillRect(x, y, 1, 200 - y);
+      // Stepped shading toward the base, a lit rim and a dark outline on top.
+      g.fillStyle = lo;
+      g.fillRect(x, y + 14 + ((x >> 3) % 3), 1, 200);
+      g.fillStyle = hi;
+      g.fillRect(x, y + 1, 1, 2);
+      g.fillStyle = line;
+      g.fillRect(x, y, 1, 1);
     }
   };
   // Far: mountains / dunes / sea horizon.
@@ -147,13 +159,10 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
     ridge(m, 150, 22, 4, midCol, 1);
     for (let i = 0; i < 9; i++) {
       const x = (i * 113) % SW;
-      const y = 136 - (i % 3) * 6;
-      m.fillStyle = toHex(mixHex(midCol, '#000000', 0.15));
-      m.fillRect(x + 6, y, 3, 14);
-      m.fillStyle = toHex(mixHex(midCol, '#ffffff', 0.08));
-      m.beginPath();
-      m.arc(x + 7, y - 2, 9, 0, Math.PI * 2);
-      m.fill();
+      if (x > 500 && x < 630) continue;
+      const y = 150 - (i % 3) * 5;
+      if (i % 3 === 2) bush(m, x + 7, y + 4, 18 + (i % 2) * 6, i, leaf);
+      else tree(m, x + 7, y + 4, 22 + (i % 4) * 5, i, leaf);
     }
     // A walled town on the hill.
     m.fillStyle = shadeDark(tone('#d8c49a', 0.2));
@@ -170,12 +179,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
     }
   } else if (L.kind === 'dunes') {
     ridge(m, 156, 18, 3, midCol, 2);
-    for (const x of [90, 330, 560, 820]) {
-      m.fillStyle = shadeDark('#5a3a1e');
-      m.fillRect(x, 120, 3, 36);
-      m.fillStyle = shadeDark(tone('#5a8a32', 0.1));
-      for (let k = -3; k <= 3; k++) m.fillRect(x - 14 + k * 3 + 2, 116 + Math.abs(k) * 3, 12, 3);
-    }
+    for (const [i, x] of [90, 330, 560, 820].entries()) palm(m, x, 158, 34 + (i % 2) * 8, i);
   } else if (L.kind === 'persian') {
     // Susa: terraces, stepped battlements, arched gates and palms.
     const brick = shadeDark(tone('#d8b888', 0.15));
@@ -212,12 +216,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
     }
     m.fillStyle = shadeDark(tone('#8a2a5a', 0.1));
     m.fillRect(380, 54, 200, 5);
-    for (const x of [60, 300, 640, 880]) {
-      m.fillStyle = shadeDark('#5a3a1e');
-      m.fillRect(x, 120, 3, 60);
-      m.fillStyle = shadeDark(tone('#4a8a32', 0.1));
-      for (let k = -3; k <= 3; k++) m.fillRect(x - 14 + k * 3 + 2, 116 + Math.abs(k) * 3, 12, 3);
-    }
+    for (const [i, x] of [60, 300, 640, 880].entries()) palm(m, x, 182, 48 + (i % 2) * 8, i + 5);
   } else if (L.kind === 'garden') {
     ridge(m, 176, 6, 4, shadeDark(tone('#3a7a3a', 0.1)), 0.7);
     // Pavilion with a dome and slender columns.
@@ -239,12 +238,8 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       const x = (i * 61 + 20) % SW;
       if ((x > 230 && x < 330) || (x > 690 && x < 790)) continue;
       const h = 50 + ((i * 17) % 30);
-      m.fillStyle = midCol;
-      m.beginPath();
-      m.ellipse(x, 176 - h / 2, 7, h / 2, 0, 0, Math.PI * 2);
-      m.fill();
-      m.fillStyle = toHex(mixHex(midCol, '#ffffff', 0.12));
-      m.fillRect(x - 3, 180 - h, 2, h * 0.7);
+      if (i % 3 === 1) bush(m, x, 178, 22, i, leaf);
+      else cypress(m, x, 178, h, i, leaf);
     }
     // Fountain.
     m.fillStyle = stone;
@@ -328,39 +323,28 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
 export function drawSkyOnly(ctx: CanvasRenderingContext2D, w: number, h: number, time: TimeOfDay, t: number, alpha = 1) {
   const s = SKIES[time];
   ctx.globalAlpha = alpha;
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, s.top);
-  g.addColorStop(1, s.bottom);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
+  skyBands(ctx, w, h, s.top, s.bottom, 10);
   if (s.stars)
     for (let i = 0; i < 70; i++) {
+      const x = (i * 137) % w;
+      const y = (i * 53) % Math.round(h * 0.6);
       ctx.globalAlpha = alpha * s.stars * (0.5 + 0.5 * Math.sin(t * 2 + i * 1.7));
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect((i * 137) % w, (i * 53) % Math.round(h * 0.6), 1, 1);
+      if (i % 9 === 0) sparkle(ctx, x, y, 1 + (i % 2), t * 2 + i, '#fff8d0');
+      else {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
+  ctx.globalAlpha = alpha;
   if (s.orb) {
     const [fx, fy, r, c] = s.orb;
     const x = fx * w;
     const y = fy * h;
-    ctx.globalAlpha = alpha * 0.35;
-    const halo = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 4);
-    halo.addColorStop(0, c);
-    halo.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = c;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    if (time === 'night') {
-      ctx.fillStyle = mixHex(s.top, s.bottom, fy * 0.8);
-      ctx.beginPath();
-      ctx.arc(x + r * 0.45, y - r * 0.2, r * 0.85, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    orb(ctx, x, y, r, c, time === 'night' ? 'rgba(240,240,224,0.25)' : 'rgba(255,248,210,0.45)');
+    if (time === 'night') orb(ctx, x + r * 0.45, y - r * 0.2, r * 0.85, mixHex(s.top, s.bottom, fy * 0.8), null);
   }
+  const pal = time === 'storm' ? CLOUD_STORM : time === 'sunset' ? CLOUD_DUSK : time === 'dawn' ? CLOUD_DAWN : time === 'day' ? CLOUD_DAY : null;
+  if (pal) cloudBank(ctx, w, t, { y: Math.round(h * 0.3), count: Math.max(3, Math.round(w / 90)), pal, speed: time === 'storm' ? 8 : 2.5 });
   ctx.globalAlpha = 1;
 }
 

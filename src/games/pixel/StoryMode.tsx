@@ -11,6 +11,7 @@ import type { Mood } from './bust';
 import type { Look } from './person';
 import type { GameProps } from './stage';
 import { RotateHint } from './orientation';
+import { WinScene } from './WinScene';
 import { setSpeaker } from './speaker';
 import { preloadLine, speakLine, stopLine, willSpeak } from './voices';
 import { useBgm, type Track } from '../bgm';
@@ -462,32 +463,30 @@ function Story({ saga, chapter, onExit, onNext }: { saga: Saga; chapter: SChapte
         </>
       )}
       {phase === 'end' && (
-        <div className="animate-pop absolute inset-0 z-20 flex overflow-y-auto bg-black/60 p-4 short:p-2">
-          <div className="rpg-frame rpg-text m-auto flex max-w-md flex-col items-center gap-3 p-4 text-center short:max-w-2xl short:flex-row short:gap-4 short:p-3">
-            <div className="flex flex-col items-center gap-2 short:gap-1">
-              <Portrait look={following ? saga.hero : saga.finalLook} mood="happy" className="h-24 w-24 short:h-16 short:w-16" />
-              <p className="text-2xl short:text-xl">Capítulo concluído!</p>
-              <p className="flex gap-1 text-4xl short:text-3xl" aria-label={`${earned} de 3 estrelas`}>
-                {[0, 1, 2].map((k) => (
-                  <span key={k} className={cx('animate-pop', k < earned ? 'text-[#ffd23a] drop-shadow-[0_0_6px_#ffd23a]' : 'opacity-25')} style={{ animationDelay: `${k * 180}ms` }}>
-                    ★
-                  </span>
-                ))}
+        <div className="absolute inset-0 z-20 overflow-hidden">
+          <WinScene />
+          <div className="relative flex h-full flex-col items-center overflow-y-auto px-4 pb-[38%] pt-[max(0.75rem,env(safe-area-inset-top))] text-center landscape:pb-[22vh] short:pt-2">
+            <h2 className="win-title rpg-text animate-pop text-6xl leading-none tracking-wide short:text-5xl">{following ? 'VITÓRIA!' : 'FIM!'}</h2>
+            <p className="mt-2 flex gap-2 text-5xl leading-none short:mt-1 short:text-4xl" aria-label={`${earned} de 3 estrelas`}>
+              {[0, 1, 2].map((k) => (
+                <span key={k} className={cx('win-star animate-pop', k >= earned && 'win-star-off')} style={{ animationDelay: `${200 + k * 180}ms` }}>
+                  ★
+                </span>
+              ))}
+            </p>
+            <div className="rpg-frame rpg-text mt-3 flex w-full max-w-md flex-col items-center gap-2 p-3 short:mt-2 short:max-w-2xl short:flex-row short:flex-wrap short:justify-center short:gap-2 short:p-2">
+              <p className="w-full text-sm">
+                <span className="text-[#ffe08a]">{chapter.title}</span>
+                <span className="opacity-80"> · {earned < 3 ? (diff === 0 ? 'No Fácil o máximo é 2 estrelas.' : 'Jogue de novo para tirar 3 estrelas!') : 'Perfeito!'}</span>
               </p>
-            </div>
-            <div className="flex w-full flex-col items-center gap-2 short:min-w-0 short:flex-1">
-              <p className="text-xs opacity-80">
-                {earned < 3 ? (diff === 0 ? 'No Fácil o máximo é 2 estrelas. Tente o Normal ou o Difícil!' : 'Jogue de novo para tirar 3 estrelas!') : 'Perfeito!'}
-              </p>
-              <p className="text-[#ffe08a]">{chapter.title}</p>
               {following ? (
-                <button onClick={() => onNext(following.id)} className="rpg-wood min-h-12 w-full px-2 py-1 text-xl short:min-h-11 short:text-lg">
+                <button onClick={() => onNext(following.id)} className="rpg-wood min-h-12 w-full px-3 py-1 text-xl short:min-h-11 short:w-auto short:flex-1 short:text-lg">
                   Próximo: {following.title}
                 </button>
               ) : (
-                <p>Você completou a história de {saga.title}!</p>
+                <p className="w-full">Você completou a história de {saga.title}!</p>
               )}
-              <button onClick={onExit} className="rpg-wood h-10 w-full text-base">
+              <button onClick={onExit} className="rpg-wood h-11 w-full px-3 text-base short:w-auto">
                 Voltar aos capítulos
               </button>
             </div>

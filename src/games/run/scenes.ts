@@ -7,6 +7,8 @@
  * Cafarnaum, the Mount of Olives and Jerusalem by night.
  */
 import { GROUND, H } from './levels';
+import * as ART from '../pixel/art';
+import { vivid } from '../david/scenes';
 
 export type SceneId = 'nazare' | 'desert' | 'sea' | 'cafarnaum' | 'olives' | 'jerusalem';
 const LW = 480; // width of a scenery strip (tileable)
@@ -28,6 +30,11 @@ const mix = (a: string, b: string, k: number) => {
   const y = hex(b);
   return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',')})`;
 };
+const leafPal = (leaf: string): ART.LeafPal => {
+  const l = vivid(leaf, 1.3);
+  return { hi: mix(l, '#ffffff', 0.45), light: mix(l, '#ffffff', 0.2), base: l, shade: mix(l, '#000000', 0.28), line: mix(l, '#000000', 0.7) };
+};
+
 const canvas = (w: number, h: number) => {
   const c = document.createElement('canvas');
   c.width = w;
@@ -70,7 +77,9 @@ function ridge(g: Ctx, base: number, amp: number, col: string, freq: number, see
     const k = (x / LW) * Math.PI * 2;
     const y = Math.round(base - amp * (0.55 * Math.sin(k * freq + seed) + 0.3 * Math.sin(k * freq * 2.7 + seed * 2) + 0.15 * Math.sin(k * freq * 6.1 + seed * 3)));
     r(g, x, y, 1, H - y, col);
-    if (light && x % 2 === 0) r(g, x, y, 1, 1, light);
+    r(g, x, y + 12 + ((x >> 3) % 3), 1, H, mix(col, '#000000', 0.1));
+    r(g, x, y + 1, 1, 2, light ?? mix(col, '#ffffff', 0.2));
+    r(g, x, y, 1, 1, mix(col, '#0a1420', 0.45));
   }
 }
 function house(g: Ctx, x: number, base: number, w: number, h: number, wall: string, shadow: string, opts: { dome?: string; stairs?: boolean; window?: string; lit?: boolean; roofEdge?: string } = {}) {
@@ -96,51 +105,20 @@ function house(g: Ctx, x: number, base: number, w: number, h: number, wall: stri
     if (opts.stairs) for (let s = 0; s < Math.min(6, h / 3); s++) r(g, X + w + s * 2, base - s * 3 - 3, 3, 3, shadow);
   });
 }
-function palm(g: Ctx, x: number, base: number, h: number, trunk: string, leaf: string) {
-  wrap(x, 20, (X) => {
-    for (let y = 0; y < h; y++) r(g, X + Math.round(Math.sin(y / 9) * 2), base - y, 2, 1, y % 3 ? trunk : mix(trunk, '#000000', 0.25));
-    const tx = X + Math.round(Math.sin(h / 9) * 2);
-    for (let a = 0; a < 6; a++) {
-      const ang = -Math.PI + (a / 5) * Math.PI;
-      for (let k = 2; k < 13; k++) r(g, tx + Math.cos(ang) * k, base - h + Math.sin(ang) * k * 0.55 + (k * k) / 26, 2, 1, k > 9 ? mix(leaf, '#000000', 0.2) : leaf);
-    }
-    r(g, tx - 1, base - h + 1, 4, 3, '#6a4a1e');
-  });
+function palm(g: Ctx, x: number, base: number, h: number, _trunk: string, _leaf: string) {
+  wrap(x, h, (X) => ART.palm(g, X, base + 1, h * 0.85, Math.round(x)));
 }
-function olive(g: Ctx, x: number, base: number, s: number, trunk: string, leaf: string, rnd: () => number) {
-  wrap(x, s * 3, (X) => {
-    for (let y = 0; y < s; y++) r(g, X + Math.round(Math.sin(y / 3) * 1.5), base - y, 3, 1, trunk);
-    for (let k = 0; k < 9; k++) {
-      const cx = X + (rnd() - 0.5) * s * 1.6;
-      const cy = base - s - rnd() * s * 0.6;
-      const rr = s * (0.35 + rnd() * 0.25);
-      g.fillStyle = k % 3 ? leaf : mix(leaf, '#ffffff', 0.18);
-      g.beginPath();
-      g.ellipse(cx, cy, rr, rr * 0.7, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-  });
+function olive(g: Ctx, x: number, base: number, s: number, _trunk: string, leaf: string, rnd: () => number) {
+  const seed = Math.floor(rnd() * 1000);
+  wrap(x, s * 3, (X) => ART.tree(g, X, base + 1, s * 2.6, seed % 9, leafPal(leaf)));
 }
 function cypress(g: Ctx, x: number, base: number, h: number, col: string) {
-  wrap(x, 8, (X) => {
-    g.fillStyle = col;
-    g.beginPath();
-    g.ellipse(X + 3, base - h / 2, 3.5, h / 2, 0, 0, Math.PI * 2);
-    g.fill();
-    r(g, X + 1, base - h * 0.8, 1, h * 0.6, mix(col, '#ffffff', 0.15));
-  });
+  wrap(x, 10, (X) => ART.cypress(g, X + 3, base + 1, h, Math.round(h), leafPal(col)));
 }
 function cloud(g: Ctx, x: number, y: number, w: number, col: string, dark: string) {
-  wrap(x, w + 10, (X) => {
-    for (let i = 0; i < 5; i++) {
-      g.fillStyle = i < 2 ? dark : col;
-      const cx = X + (i / 4) * w;
-      g.beginPath();
-      g.ellipse(cx, y + (i % 2) * 2 + (i < 2 ? 2 : 0), w / 4, w / 7, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    r(g, X - w / 8, y + w / 10, w * 1.2, 3, col);
-  });
+  const pal: ART.CloudPal = { hi: mix(col, '#ffffff', 0.5), base: col, shade: dark, deep: mix(dark, '#3a4a7a', 0.25), line: mix(dark, '#2a3a6a', 0.55) };
+  const size = w * 1.3;
+  wrap(x, size + 10, (X) => ART.cloud(g, X + size / 2, y + 8, size, Math.round(w), pal));
 }
 
 // ------------------------------------------------------------------ the places
@@ -458,7 +436,7 @@ function build(id: SceneId) {
   const rnd = rngOf(id.length * 7919 + id.charCodeAt(0));
   // Sky: four bands, dithered at the joins (a 16-bit look).
   const [sky, gs] = canvas(8, GROUND);
-  const bands = sc.sky;
+  const bands = sc.sky.map((c) => vivid(c, 1.5));
   const bh = GROUND / bands.length;
   for (let y = 0; y < GROUND; y++) {
     const b = Math.min(bands.length - 1, Math.floor(y / bh));
@@ -505,15 +483,7 @@ export function drawScene(ctx: Ctx, id: SceneId, W: number, cam: number, time: n
   if (sc.orb) {
     const o = sc.orb;
     const x = o.x * W;
-    const g = ctx.createRadialGradient(x, o.y, o.r * 0.6, x, o.y, o.r * 3.5);
-    g.addColorStop(0, o.glow);
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - o.r * 4, o.y - o.r * 4, o.r * 8, o.r * 8);
-    ctx.fillStyle = o.col;
-    ctx.beginPath();
-    ctx.arc(x, o.y, o.r, 0, Math.PI * 2);
-    ctx.fill();
+    ART.orb(ctx, x, o.y, o.r, o.col, o.glow.startsWith('#') ? o.glow : o.glow);
     if (o.moon) {
       ctx.fillStyle = 'rgba(180,180,200,0.5)';
       ctx.fillRect(x - 3, o.y - 2, 2, 2);
