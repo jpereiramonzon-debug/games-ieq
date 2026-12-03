@@ -7,6 +7,7 @@
  * reduced motion) the last frame is shown as a still with the same buttons.
  */
 import { useEffect, useRef, useState } from 'react';
+import { RotateCw } from 'lucide-react';
 import { enterFullscreen } from '../ui/fullscreen';
 import { cx } from '../ui/kit';
 import { Mosaic } from './Mosaic';
@@ -31,6 +32,16 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
   const [menu, setMenu] = useState(false);
   const [still, setStill] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [out, setOut] = useState(false);
+  // Phone held upright: the opening is drawn turned sideways so it fills the screen in
+  // landscape, and the first tap asks for full screen locked to landscape (Android turns the
+  // screen by itself; elsewhere the player turns the phone).
+  const [upright, setUpright] = useState(() => matchMedia('(orientation: portrait) and (pointer: coarse)').matches);
+  useEffect(() => {
+    const mq = matchMedia('(orientation: portrait) and (pointer: coarse)');
+    const on = () => setUpright(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
 
   useEffect(() => {
     if (still) {
@@ -58,6 +69,11 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
   }, [still]);
 
   const skip = () => {
+    if (upright && !document.fullscreenElement) {
+      // First tap while upright only turns the screen; the video keeps playing.
+      enterFullscreen();
+      return;
+    }
     enterFullscreen();
     if (menu) return;
     const v = video.current;
@@ -96,10 +112,15 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
 
   const btn = 'absolute rounded-sm outline-none transition hover:bg-white/10 focus-visible:ring-4 focus-visible:ring-[#ffd23a] focus-visible:ring-offset-2 focus-visible:ring-offset-black/40 active:translate-y-px active:bg-black/10';
   return (
-    <div className="fixed inset-0 z-50 select-none overflow-hidden bg-[#0a1a52]" onPointerDown={skip} role="presentation">
+    <div
+      className={cx('fixed z-50 select-none overflow-hidden bg-[#0a1a52] [container-type:size]', !upright && 'inset-0')}
+      style={upright ? { top: 0, left: '100vw', width: '100dvh', height: '100vw', transform: 'rotate(90deg)', transformOrigin: 'top left' } : undefined}
+      onPointerDown={skip}
+      role="presentation"
+    >
       {/* The still, blurred, fills the space around the 16:9 picture. */}
       <img src={INTRO_STILL} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl" />
-      <div className="absolute left-1/2 top-1/2 aspect-video w-[min(100vw,calc(100dvh*16/9))] -translate-x-1/2 -translate-y-1/2 overflow-hidden shadow-[0_0_40px_#0008]">
+      <div className="absolute left-1/2 top-1/2 aspect-video w-[min(100cqw,calc(100cqh*16/9))] -translate-x-1/2 -translate-y-1/2 overflow-hidden shadow-[0_0_40px_#0008]">
         {still ? (
           <img src={INTRO_STILL} alt="Guardiões da Palavra" className="absolute inset-0 h-full w-full" />
         ) : (
@@ -132,8 +153,12 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
           </nav>
         )}
       </div>
-      {!menu && (
-        <p className={cx('rpg-text pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-3 text-sm opacity-70')}>Toque para pular</p>
+      {upright ? (
+        <p className="intro-tap rpg-text pointer-events-none absolute right-2 top-2 flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-sm">
+          <RotateCw size={18} aria-hidden /> Toque para jogar em tela cheia
+        </p>
+      ) : (
+        !menu && <p className="rpg-text pointer-events-none absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] right-3 text-sm opacity-70">Toque para pular</p>
       )}
       {out && <Mosaic mode="out" onEnd={onDone} />}
     </div>
