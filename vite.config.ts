@@ -27,7 +27,7 @@ function offline(): Plugin {
     },
     generateBundle(_, bundle) {
       const hash = createHash('sha256');
-      const pub = walk(publicDir).filter((f) => !f.startsWith('music/') && (!f.startsWith('media/') || f === 'media/imagens/abertura-final.webp' || f === 'media/imagens/abertura-silhueta.webp') && !f.endsWith('.md') && !f.startsWith('.'));
+      const pub = walk(publicDir).filter((f) => !f.startsWith('music/') && (!f.startsWith('media/') || f === 'media/imagens/abertura-final.webp' || f === 'media/imagens/titulo-loop.webp') && !f.endsWith('.md') && !f.startsWith('.'));
       for (const f of pub) hash.update(f).update(readFileSync(join(publicDir, f)));
       const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
       for (const f of built) {

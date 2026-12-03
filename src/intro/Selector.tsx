@@ -3,6 +3,7 @@
  * to bring a cover to the middle; tap it or "Jogar" to play. Native scroll-snap does the
  * swiping, so it stays smooth on phones.
  */
+import { DiamondBg } from './DiamondBg';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Settings, Trophy } from 'lucide-react';
 import { cx } from '../ui/kit';
@@ -105,7 +106,8 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
 
   const cur = covers[active];
   return (
-    <div className="selector fixed inset-0 flex flex-col overflow-hidden text-white">
+    <div className="selector fixed inset-0 isolate flex flex-col overflow-hidden text-white">
+      <DiamondBg />
       <header className="flex shrink-0 items-center justify-between gap-2 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1">
           <PixelTitle lines={[{ text: 'Guardiões', k: 2 }, { text: 'da Palavra' }]} maxH={64} className="!mx-0" sparkles />
