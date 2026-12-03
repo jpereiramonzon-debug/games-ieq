@@ -409,3 +409,132 @@ input[type='range'].slider::-moz-range-thumb {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- intro art */
+.intro-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 100vw;
+  aspect-ratio: 1672 / 941;
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+}
+@media (orientation: landscape) {
+  /* Cover the screen; crop a little more from the bottom than from the title. */
+  .intro-stage {
+    --w: max(100vw, calc(100dvh * 1672 / 941));
+    width: var(--w);
+    top: calc((100dvh - var(--w) * 941 / 1672) * 0.3);
+    transform: translateX(-50%);
+  }
+}
+.intro-art {
+  transition: filter 0.9s ease-out, opacity 0.9s ease-out;
+}
+.intro-art-dark {
+  filter: grayscale(1) sepia(0.4) hue-rotate(180deg) brightness(0.32) contrast(1.5);
+}
+.intro-kenburns {
+  animation: intro-zoom 9s ease-out both;
+  transform-origin: 50% 8%;
+}
+@keyframes intro-zoom {
+  from {
+    transform: scale(1.08);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.intro-flash {
+  animation: intro-flash 0.45s ease-out forwards;
+}
+@keyframes intro-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* Light rays turning slowly behind the title. */
+.intro-rays {
+  position: absolute;
+  left: 50%;
+  top: 19%;
+  width: 70%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: repeating-conic-gradient(from 0deg, #fff6c0aa 0deg 5deg, transparent 5deg 15deg);
+  mask: radial-gradient(circle, #000 8%, transparent 62%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: intro-rays-in 1.2s 0.2s ease-out forwards, intro-spin 40s linear infinite;
+  pointer-events: none;
+}
+@keyframes intro-rays-in {
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes intro-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* A band of light passing over the title once, then every few seconds. */
+.intro-shine {
+  position: absolute;
+  left: 26%;
+  top: 3%;
+  width: 48%;
+  height: 33%;
+  background: linear-gradient(105deg, transparent 35%, #ffffffaa 48%, transparent 60%) no-repeat;
+  background-size: 250% 100%;
+  mix-blend-mode: overlay;
+  animation: intro-shine 4s 0.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes intro-shine {
+  0% {
+    background-position: 130% 0;
+  }
+  40%,
+  100% {
+    background-position: -30% 0;
+  }
+}
+.intro-spark {
+  position: absolute;
+  width: clamp(6px, 1.4vw, 16px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: #fffbe0;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  filter: drop-shadow(0 0 4px #ffe680);
+  animation: intro-twinkle 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes intro-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  50% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro-kenburns,
+  .intro-rays,
+  .intro-shine,
+  .intro-spark {
+    animation: none;
+  }
+  .intro-rays {
+    opacity: 0.3;
+  }
+}
