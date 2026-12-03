@@ -3,7 +3,7 @@
  * Its last scene shows the JOGAR and OPÇÕES plaques; real buttons sit exactly over them, so
  * JOGAR opens the game selector with a mosaic wipe and OPÇÕES opens the settings.
  *
- * A tap during the video jumps to the menu. If the video cannot play (offline, data saver,
+ * The menu scene then loops so the screen never freezes. A tap during the video jumps to the menu. If the video cannot play (offline, data saver,
  * reduced motion) the last frame is shown as a still with the same buttons.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -16,6 +16,8 @@ const VID = '/media/videos/';
 export const INTRO_STILL = '/media/imagens/abertura-final.webp';
 /** When the plaques are on screen (seconds). */
 const MENU_AT = 7;
+/** From here to the end the plaques are fully drawn: the scene loops over this part. */
+const LOOP_AT = 7.8;
 /** Plaques in the 1920x1080 frame, as % of it. */
 const PLAY = { left: (552 / 1920) * 100, top: (932 / 1080) * 100, width: (393 / 1920) * 100, height: (90 / 1080) * 100 };
 const OPTS = { ...PLAY, left: (973 / 1920) * 100 };
@@ -55,7 +57,13 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
       setMenu(true);
     };
     v.addEventListener('timeupdate', onTime);
-    v.addEventListener('ended', () => setMenu(true));
+    // The menu scene keeps playing: at the end it jumps back to where the plaques appear.
+    const again = () => {
+      setMenu(true);
+      v.currentTime = LOOP_AT;
+      v.play().catch(() => {});
+    };
+    v.addEventListener('ended', again);
     v.addEventListener('error', fail);
     v.querySelector('source:last-of-type')?.addEventListener('error', fail);
     v.play().catch(fail);
@@ -63,6 +71,7 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
     const slow = window.setTimeout(() => v.currentTime === 0 && fail(), 6000);
     return () => {
       v.removeEventListener('timeupdate', onTime);
+      v.removeEventListener('ended', again);
       v.removeEventListener('error', fail);
       window.clearTimeout(slow);
     };
@@ -77,7 +86,7 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
     enterFullscreen();
     if (menu) return;
     const v = video.current;
-    if (v && v.duration) v.currentTime = Math.max(v.currentTime, MENU_AT + 0.2);
+    if (v && v.duration) v.currentTime = Math.max(v.currentTime, LOOP_AT);
     setMenu(true);
   };
 
