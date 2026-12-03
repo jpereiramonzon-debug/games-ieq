@@ -18,7 +18,7 @@ const Life = lazy(() => import('./games/life/Life'));
 
 export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run';
 
-export default function GamesHub({ game, setGame, onSettings }: { game: GameId | null; setGame: (g: GameId | null) => void; onSettings: () => void }) {
+export default function GamesHub({ game, setGame, onSettings, silent = false }: { game: GameId | null; setGame: (g: GameId | null) => void; onSettings: () => void; silent?: boolean }) {
   // An invite to the two-player mode goes straight to David.
   useEffect(() => {
     if (new URLSearchParams(location.search).get('sala')) setGame('david');
@@ -33,7 +33,8 @@ export default function GamesHub({ game, setGame, onSettings }: { game: GameId |
   const vida = useStore((s) => s.lifeDone);
   const jose = useStore((s) => s.josephDone);
   const ester = useStore((s) => s.estherDone);
-  useBgm(game === null ? 'menu' : null, 0);
+  // No music while the opening plays.
+  useBgm(game === null && !silent ? 'menu' : null, 0);
   const back = () => setGame(null);
   if (game) {
     const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun }[game];

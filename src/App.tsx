@@ -52,7 +52,7 @@ export default function App() {
       )}
       {reveal && <Mosaic mode="in" onEnd={() => setReveal(false)} />}
       <main className="px-3 pb-[max(1rem,env(safe-area-inset-bottom))]" inert={intro}>
-        <GamesHub game={game} setGame={setGame} onSettings={() => setSettings(true)} />
+        <GamesHub game={game} setGame={setGame} onSettings={() => setSettings(true)} silent={intro} />
       </main>
       {settings && (
         <Sheet title={t('settings.title')} onClose={() => setSettings(false)}>

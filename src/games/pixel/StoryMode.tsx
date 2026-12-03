@@ -1,3 +1,4 @@
+import { enterFullscreen } from '../../ui/fullscreen';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Check, Lock, Music, RotateCw, ScrollText, Target, VolumeX, X } from 'lucide-react';
@@ -77,16 +78,7 @@ export function StoryMenu({ saga, onBack, extra }: { saga: Saga; onBack: () => v
   const next = CHAPTERS.find((c) => !done.includes(c.id)) ?? CHAPTERS[0];
   const start = (id: string) => {
     engine.init();
-    const el = document.documentElement;
-    (el.requestFullscreen?.() ?? Promise.resolve())
-      .then(() =>
-        (
-          screen.orientation as ScreenOrientation & {
-            lock?: (o: string) => Promise<void>;
-          }
-        )?.lock?.('landscape'),
-      )
-      .catch(() => undefined);
+    enterFullscreen();
     setOpen(id);
   };
   return (
