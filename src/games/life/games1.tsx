@@ -289,9 +289,9 @@ export function Desert({ paused, onWin, diff = 1 }: GameProps) {
 // ================================================================ 2b. The tempter: shield of the Word
 
 const WORDS = [
-  { id: 0, label: 'Nem só de pão', icon: 'pão' },
-  { id: 1, label: 'Não tentarás', icon: 'altura' },
-  { id: 2, label: 'Só a Deus adorarás', icon: 'glória' },
+  { id: 0, label: 'Nem só de pão', icon: 'Pão' },
+  { id: 1, label: 'Não tentarás', icon: 'Altura' },
+  { id: 2, label: 'Só a Deus adorarás', icon: 'Glória' },
 ];
 
 function drawTemptation(ctx: CanvasRenderingContext2D, kind: number, x: number, y: number, t: number) {
@@ -458,7 +458,7 @@ export function WordShield({ paused, onWin, diff = 1 }: GameProps) {
           <div className="absolute inset-x-2 bottom-2 mx-auto grid max-w-2xl grid-cols-3 gap-1.5">
             {WORDS.map((wd) => (
               <button key={wd.id} onPointerDown={(e) => (e.preventDefault(), answer(wd.id))} className="rpg-wood rpg-text flex h-16 touch-none flex-col items-center justify-center text-base leading-tight active:translate-y-0.5">
-                “{wd.label}”<span className="text-xs text-[#ffe08a]">contra: {wd.icon}</span>
+                “{wd.label}”<span className="text-xs text-[#ffe08a]">{`contra: ${wd.icon}`}</span>
               </button>
             ))}
           </div>
