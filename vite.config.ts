@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { EXCLUDE, INCLUDE, transform } from './scripts/i18n/core.mjs';
 import { defineConfig, type Plugin } from 'vite';
 
 /** Lists every file under dir (paths relative to it, with forward slashes). */
@@ -44,6 +45,35 @@ function offline(): Plugin {
   };
 }
 
+/** Game texts in English and Spanish: see scripts/i18n/core.mjs and src/i18n/tx.ts. */
+function translations(): Plugin {
+  const load = () => ({
+    en: JSON.parse(readFileSync('src/locales/en.json', 'utf8')) as Record<string, string>,
+    es: JSON.parse(readFileSync('src/locales/es.json', 'utf8')) as Record<string, string>,
+  });
+  let dicts = load();
+  return {
+    name: 'games-ieq-translations',
+    enforce: 'pre',
+    configureServer(server) {
+      server.watcher.add(['src/locales/en.json', 'src/locales/es.json']);
+      server.watcher.on('change', (f) => {
+        if (f.includes('/locales/')) {
+          dicts = load();
+          server.moduleGraph.invalidateAll();
+          server.ws.send({ type: 'full-reload' });
+        }
+      });
+    },
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (!/\.(tsx?|jsx?)$/.test(file) || !INCLUDE.test(file) || EXCLUDE.test(file)) return null;
+      const out = transform(code, file, dicts, '/src/i18n/tx.ts');
+      return out ? { code: out, map: null } : null;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), offline()],
+  plugins: [translations(), react(), tailwindcss(), offline()],
 });

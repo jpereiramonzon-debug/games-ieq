@@ -14,7 +14,17 @@ export default function App() {
   const [game, setGame] = useState<GameId | null>(null);
   const [settings, setSettings] = useState(false);
   // Opening screen on every visit (skipped when following a two-player invite).
-  const [intro, setIntro] = useState(() => !new URLSearchParams(location.search).get('sala'));
+  const [intro, setIntro] = useState(() => {
+    // After a language change the page reloads straight to the games.
+    let skip = false;
+    try {
+      skip = sessionStorage.getItem('gp-skip-intro') === '1';
+      sessionStorage.removeItem('gp-skip-intro');
+    } catch {
+      /* storage blocked */
+    }
+    return !skip && !new URLSearchParams(location.search).get('sala');
+  });
   const [reveal, setReveal] = useState(false);
   const lang = useStore((s) => s.lang);
   const volume = useStore((s) => s.volume);
@@ -60,7 +70,17 @@ export default function App() {
           <div className="flex flex-col gap-4">
             <Segmented<Lang>
               value={lang}
-              onChange={(v) => set({ lang: v })}
+              onChange={(v) => {
+                if (v === lang) return;
+                set({ lang: v });
+                // Game texts are read in the language of the moment they load: start fresh.
+                try {
+                  sessionStorage.setItem('gp-skip-intro', '1');
+                } catch {
+                  /* storage blocked */
+                }
+                location.reload();
+              }}
               options={[
                 { value: 'pt', label: 'Português' },
                 { value: 'en', label: 'English' },
