@@ -19,6 +19,13 @@ export const byDiff = <T,>(diff: number, v: [T, T, T]): T => v[Math.max(0, Math.
 export const starsOf = (score: number) => (score >= 0.85 ? 3 : score >= 0.5 ? 2 : 1);
 
 export const VH = 180;
+/**
+ * Backing-store density of every game canvas: the world stays VH pixels tall, but the canvas
+ * has SCALE times more pixels, so sprites (drawn at RES) show their finer detail.
+ */
+export const SCALE = 2;
+/** Same as ctx.setTransform(1, 0, 0, 1, x, y) on a SCALE-density canvas. */
+export const resetView = (ctx: CanvasRenderingContext2D, x = 0, y = 0) => ctx.setTransform(SCALE, 0, 0, SCALE, x * SCALE, y * SCALE);
 
 /** Canvas + animation loop; `draw` always sees the latest props through a ref. */
 export function useStage(draw: (ctx: CanvasRenderingContext2D, w: number, dt: number, t: number) => void) {
@@ -31,9 +38,9 @@ export function useStage(draw: (ctx: CanvasRenderingContext2D, w: number, dt: nu
     let w = 320;
     const fit = () => {
       w = Math.round(Math.max(260, Math.min(420, (VH * cv.clientWidth) / Math.max(1, cv.clientHeight))));
-      if (cv.width !== w || cv.height !== VH) {
-        cv.width = w;
-        cv.height = VH;
+      if (cv.width !== w * SCALE || cv.height !== VH * SCALE) {
+        cv.width = w * SCALE;
+        cv.height = VH * SCALE;
       }
       ctx.imageSmoothingEnabled = false;
     };
@@ -50,6 +57,7 @@ export function useStage(draw: (ctx: CanvasRenderingContext2D, w: number, dt: nu
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       t += dt;
+      resetView(ctx);
       fn.current(ctx, w, dt, t);
     };
     raf = requestAnimationFrame(loop);

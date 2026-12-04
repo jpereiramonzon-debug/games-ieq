@@ -1,4 +1,4 @@
-import { bindCast, lookFrame } from '../platform/rig';
+import { bindCast, FH, FW, lookFrame } from '../platform/rig';
 
 /**
  * 16-bit style characters, drawn from a "look" (colours + hair/beard/headwear)
@@ -69,7 +69,7 @@ export function drawPerson(ctx: CanvasRenderingContext2D, look: Look, x: number,
   ctx.fillStyle = 'rgba(40, 24, 10, 0.25)';
   ctx.fillRect(Math.round(x) - 7, Math.round(y) - 1, 14, 2);
   ctx.fillRect(Math.round(x) - 5, Math.round(y) - 2, 10, 4);
-  ctx.drawImage(personFrame(look, dir, step, run), Math.round(x) - 18, Math.round(y) - 43);
+  ctx.drawImage(personFrame(look, dir, step, run), Math.round(x) - 18, Math.round(y) - 43, FW, FH);
 }
 
 // Official sprites (platform/rig) for the main characters.

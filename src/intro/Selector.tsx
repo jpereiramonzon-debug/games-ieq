@@ -20,7 +20,8 @@ export interface Cover {
   onPlay: () => void;
 }
 
-const KEY = 'gp-cover';
+/** Index of the cover in the middle (this visit); renamed when the order of the games changed. */
+const KEY = 'gp-cover-2';
 
 /** Long names go on two lines, split at the space nearest the middle. */
 function splitTitle(t: string) {
@@ -33,12 +34,15 @@ function splitTitle(t: string) {
 
 export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSettings: () => void; footer?: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
+  // Starts on the last game seen in this visit, else on the first one that can be played.
   const [active, setActive] = useState(() => {
+    const first = Math.max(0, covers.findIndex((c) => !c.wip));
     try {
-      const i = Number(sessionStorage.getItem(KEY));
-      return Number.isFinite(i) && i >= 0 && i < covers.length ? i : 0;
+      const saved = sessionStorage.getItem(KEY);
+      const i = saved === null ? -1 : Number(saved);
+      return Number.isInteger(i) && i >= 0 && i < covers.length ? i : first;
     } catch {
-      return 0;
+      return first;
     }
   });
   const activeRef = useRef(active);

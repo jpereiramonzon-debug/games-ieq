@@ -49,21 +49,164 @@ const toHex = (c: string) => {
 
 /** Base colours of the far and middle layers for each theme. */
 const LAYERS: Record<ThemeId, { far: string; mid: string; kind: 'hills' | 'dunes' | 'columns' | 'rock' | 'sea' | 'town' | 'persian' | 'garden' | 'apadana' }> = {
-  village: { far: '#8aa8a0', mid: '#5a8a4a', kind: 'hills' },
-  desert: { far: '#d8b088', mid: '#c89a5a', kind: 'dunes' },
-  egypt: { far: '#d8b088', mid: '#b88a48', kind: 'dunes' },
-  palace: { far: '#b86a6a', mid: '#8a7a96', kind: 'columns' },
-  temple: { far: '#b8a888', mid: '#d8ccb0', kind: 'columns' },
+  village: { far: '#6a9a8a', mid: '#4a8a3a', kind: 'hills' },
+  desert: { far: '#d8a060', mid: '#c8843a', kind: 'dunes' },
+  egypt: { far: '#d8a868', mid: '#b8803a', kind: 'dunes' },
+  palace: { far: '#a87a6a', mid: '#8a7a96', kind: 'columns' },
+  temple: { far: '#9a9a6a', mid: '#d8ccb0', kind: 'columns' },
   cave: { far: '#3a3026', mid: '#4a3e32', kind: 'rock' },
-  shore: { far: '#6a9ac8', mid: '#3a6a9a', kind: 'sea' },
+  shore: { far: '#5a8a6a', mid: '#3a6a9a', kind: 'sea' },
   night: { far: '#3a4a6a', mid: '#2a3448', kind: 'town' },
   persia: { far: '#9a8aa0', mid: '#c8a070', kind: 'persian' },
   garden: { far: '#8aa8a0', mid: '#2e6a3a', kind: 'garden' },
   susa: { far: '#5a3a58', mid: '#d8c8a8', kind: 'apadana' },
 };
 
-const strips = new Map<string, { far: HTMLCanvasElement; mid: HTMLCanvasElement }>();
+const strips = new Map<string, { distant: HTMLCanvasElement; far: HTMLCanvasElement; mid: HTMLCanvasElement }>();
 const SW = 960;
+
+/** Hash of an integer lattice point, 0..1. */
+const hash1 = (i: number, seed: number) => {
+  let h = (i * 374761393 + seed * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Fractal noise along a strip, 0..1, seamless over SW so the strip tiles. */
+function fbm(x: number, seed: number, oct = 5) {
+  let v = 0;
+  let a = 1;
+  let tot = 0;
+  for (let o = 0; o < oct; o++) {
+    const cells = 4 << o;
+    const fx = (x / SW) * cells;
+    const i = Math.floor(fx);
+    const s = (1 - Math.cos((fx - i) * Math.PI)) / 2;
+    const a0 = hash1((((i % cells) + cells) % cells) + o * 977, seed);
+    const a1 = hash1(((((i + 1) % cells) + cells) % cells) + o * 977, seed);
+    v += (a0 + (a1 - a0) * s) * a;
+    tot += a;
+    a *= 0.5;
+  }
+  return v / tot;
+}
+
+type RidgeShape = 'soft' | 'peaks' | 'mesa' | 'dunes';
+/**
+ * A range of hills or mountains: a fractal ridgeline, faces lit or shaded by their slope (light
+ * from the left), stepped bands of shade toward the foot, a bright rim and a dark top line.
+ * Returns the ridge height per column so landmarks can stand on it.
+ */
+function range(g: CanvasRenderingContext2D, base: number, amp: number, col: string, seed: number, shape: RidgeShape, snow?: string) {
+  const ys = new Array<number>(SW + 1);
+  for (let x = 0; x <= SW; x++) {
+    let n = fbm(x, seed, shape === 'dunes' ? 3 : 5);
+    if (shape === 'peaks') n = Math.pow(1 - Math.abs(2 * n - 1), 1.6);
+    else if (shape === 'mesa') n = Math.min(0.62, n) / 0.62;
+    else if (shape === 'dunes') n = Math.pow(n, 1.4);
+    ys[x] = Math.round(base - amp * n);
+  }
+  const line = toHex(mixHex(col, '#0a1420', 0.5));
+  const lit = toHex(mixHex(col, '#fff4dc', 0.2));
+  const shadow = toHex(mixHex(col, '#141a30', 0.22));
+  const band = toHex(mixHex(col, '#141a30', 0.1));
+  const top = Math.min(...ys);
+  for (let x = 0; x < SW; x++) {
+    const y = ys[x];
+    const slope = ys[Math.min(SW, x + 6)] - ys[(x + SW - 6) % SW];
+    // Face toward the light (rising to the right) or away from it, down to the shaded foot.
+    g.fillStyle = slope < -3 ? lit : slope > 3 ? shadow : col;
+    g.fillRect(x, y, 1, 200 - y);
+    // Stepped bands of shade toward the foot, with a dithered edge.
+    g.fillStyle = band;
+    const b = y + 18 + ((x >> 2) % 2);
+    g.fillRect(x, b, 1, 200 - b);
+    if (x % 2 === 0) g.fillRect(x, b - 1, 1, 1);
+    // Texture: scattered scrub or stones, denser toward the foot.
+    for (let k = 0; k < 3; k++) {
+      const yy = y + 4 + Math.floor(hash1(x * 3 + k, seed + 5) * (200 - y - 4));
+      if (hash1(x + k * 1000, seed + 9) < 0.18) {
+        g.fillStyle = k === 0 ? toHex(mixHex(col, '#fff4dc', 0.12)) : toHex(mixHex(col, '#0a1420', 0.2));
+        g.fillRect(x, yy, 1, 1);
+      }
+    }
+    if (snow && y < top + amp * 0.18) {
+      g.fillStyle = snow;
+      g.fillRect(x, y, 1, Math.max(1, Math.round(top + amp * 0.18 - y) + ((x * 7) % 3)));
+    }
+    g.fillStyle = line;
+    g.fillRect(x, y, 1, 1);
+    if (slope < -3) {
+      g.fillStyle = toHex(mixHex(col, '#ffffff', 0.32));
+      g.fillRect(x, y + 1, 1, 1);
+    }
+  }
+  return ys;
+}
+
+/** A walled city on the horizon: walls with merlons, towers, houses and, for a temple, a dome. */
+function city(g: CanvasRenderingContext2D, x0: number, ground: number, w: number, stone: string, roof: string, windows: string | null, temple: boolean, seed: number) {
+  const dark = toHex(mixHex(stone, '#141a30', 0.3));
+  const lit = toHex(mixHex(stone, '#fff4dc', 0.25));
+  // Houses behind the wall, stacked up the hill.
+  for (let i = 0; i < w / 9; i++) {
+    const hx = x0 + 4 + ((i * 37 + seed) % (w - 12));
+    const hh = 8 + ((i * 13 + seed) % 14);
+    const hw = 7 + (i % 3) * 3;
+    g.fillStyle = i % 2 ? stone : lit;
+    g.fillRect(hx, ground - 10 - hh, hw, hh + 10);
+    g.fillStyle = dark;
+    g.fillRect(hx + hw - 2, ground - 10 - hh, 2, hh + 10);
+    if (windows) {
+      g.fillStyle = windows;
+      if ((i + seed) % 2 === 0) g.fillRect(hx + 2, ground - 6 - hh, 2, 2);
+    }
+  }
+  if (temple) {
+    const tx = x0 + w * 0.55;
+    g.fillStyle = lit;
+    g.fillRect(tx - 18, ground - 44, 36, 34);
+    g.fillStyle = dark;
+    for (let k = -14; k <= 14; k += 7) g.fillRect(tx + k, ground - 40, 2, 26);
+    g.fillStyle = roof;
+    g.beginPath();
+    g.arc(tx, ground - 44, 12, Math.PI, 0);
+    g.fill();
+    g.fillStyle = toHex(mixHex(roof, '#ffffff', 0.4));
+    g.fillRect(tx - 6, ground - 54, 3, 2);
+  }
+  // City wall with merlons and towers.
+  g.fillStyle = stone;
+  g.fillRect(x0, ground - 12, w, 14);
+  for (let k = 0; k < w; k += 5) g.fillRect(x0 + k, ground - 15, 3, 3);
+  g.fillStyle = dark;
+  g.fillRect(x0, ground - 4, w, 2);
+  for (const tx of [x0, x0 + w * 0.33, x0 + w * 0.7, x0 + w - 8]) {
+    g.fillStyle = stone;
+    g.fillRect(Math.round(tx), ground - 24, 9, 26);
+    for (let k = 0; k < 9; k += 3) g.fillRect(Math.round(tx) + k, ground - 27, 2, 3);
+    g.fillStyle = dark;
+    g.fillRect(Math.round(tx) + 6, ground - 24, 3, 26);
+    if (windows) {
+      g.fillStyle = windows;
+      g.fillRect(Math.round(tx) + 3, ground - 18, 2, 3);
+    }
+  }
+  // Gate.
+  g.fillStyle = dark;
+  g.fillRect(x0 + w * 0.5 - 3, ground - 8, 6, 10);
+}
+
+/** Thin haze of the horizon colour over a layer: the farther, the paler (aerial perspective). */
+function haze(g: CanvasRenderingContext2D, col: string, k: number) {
+  const gr = g.createLinearGradient(0, 40, 0, 200);
+  gr.addColorStop(0, `rgba(${hex(col).join(',')},${k * 0.4})`);
+  gr.addColorStop(1, `rgba(${hex(col).join(',')},${k})`);
+  g.save();
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = gr;
+  g.fillRect(0, 0, SW, 200);
+  g.restore();
+}
 
 /** Paint (once) the far and middle scenery strips for a theme at a time of day. */
 function stripsFor(theme: ThemeId, time: TimeOfDay) {
@@ -74,40 +217,35 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
   const L = LAYERS[theme];
   const tone = (c: string, k: number) => toHex(mixHex(toHex(mixHex(c, sky.cast, 0.25)), sky.bottom, k));
   const shadeDark = (c: string) => toHex(mixHex(c, '#0a0c18', sky.dark * 0.8));
-  const farCol = shadeDark(tone(L.far, 0.35));
-  const midCol = shadeDark(tone(L.mid, 0.12));
+  const farCol = shadeDark(tone(L.far, 0.1));
+  const midCol = shadeDark(tone(L.mid, 0.04));
   const make = (h: number) => {
     const c = document.createElement('canvas');
     c.width = SW;
     c.height = h;
     return c;
   };
+  const distant = make(200);
   const far = make(200);
   const mid = make(200);
+  const d = distant.getContext('2d')!;
   const f = far.getContext('2d')!;
   const m = mid.getContext('2d')!;
+  const seed = [...theme].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 1000;
+  const horizon = sky.bottom;
+  // Distant: a high range (snow-capped where it is cool), or low mesas in the desert, and the
+  // cities of the story on the horizon.
+  if (L.kind !== 'rock' && L.kind !== 'apadana') {
+    const dry = L.kind === 'dunes' || theme === 'persia';
+    const dCol = shadeDark(tone(dry ? '#d09a68' : '#5a78a8', 0.22));
+    const ys = range(d, dry ? 128 : 120, dry ? 34 : 70, dCol, seed, dry ? 'mesa' : 'peaks', dry || time === 'night' ? undefined : shadeDark(tone('#f4f4ff', 0.3)));
+    void ys;
+    haze(d, horizon, 0.2);
+  }
   const leaf = time === 'night' ? LEAF_NIGHT : sky.dark > 0.2 ? LEAF_OLIVE : LEAF;
-  const ridge = (g: CanvasRenderingContext2D, base: number, amp: number, freq: number, col: string, phase = 0) => {
-    const line = toHex(mixHex(col, '#0a1420', 0.45));
-    const hi = toHex(mixHex(col, '#ffffff', 0.22));
-    const lo = toHex(mixHex(col, '#0a1420', 0.12));
-    for (let x = 0; x < SW; x++) {
-      const k = (x / SW) * Math.PI * 2;
-      const y = Math.round(base - amp * (0.6 * Math.abs(Math.sin(k * freq + phase)) + 0.4 * Math.sin(k * freq * 2.3 + phase * 2)));
-      g.fillStyle = col;
-      g.fillRect(x, y, 1, 200 - y);
-      // Stepped shading toward the base, a lit rim and a dark outline on top.
-      g.fillStyle = lo;
-      g.fillRect(x, y + 14 + ((x >> 3) % 3), 1, 200);
-      g.fillStyle = hi;
-      g.fillRect(x, y + 1, 1, 2);
-      g.fillStyle = line;
-      g.fillRect(x, y, 1, 1);
-    }
-  };
   // Far: mountains / dunes / sea horizon.
   if (L.kind === 'sea') {
-    ridge(f, 120, 10, 3, farCol);
+    range(f, 122, 12, farCol, seed + 1, 'soft');
     f.fillStyle = shadeDark(tone('#3a7ab8', 0.1));
     f.fillRect(0, 128, SW, 72);
     f.fillStyle = shadeDark(tone('#8ac0e8', 0.2));
@@ -133,7 +271,18 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       f.fillStyle = toHex(mixHex(farCol, ['#3a5ab0', '#e8b830', '#ffffff'][(x / 6) % 3], 0.3));
       f.fillRect(x, 150, 4, 4);
     }
-  } else ridge(f, 118, L.kind === 'dunes' ? 26 : 42, L.kind === 'dunes' ? 2 : 3, farCol);
+  } else {
+    const ys = range(f, 124, L.kind === 'dunes' ? 26 : 40, farCol, seed + 1, L.kind === 'dunes' ? 'dunes' : 'soft');
+    // The cities of the story, standing on the far hills.
+    const stone = shadeDark(tone(L.kind === 'town' ? '#5a6488' : '#e0d0a8', 0.2));
+    const roof = shadeDark(tone('#e8b830', 0.15));
+    const lights = time === 'night' || sky.dark > 0.3 ? '#f0c060' : null;
+    const on = (x: number, w: number) => Math.max(...ys.slice(x, x + w)) + 4;
+    if (theme === 'temple' || theme === 'palace' || theme === 'night') city(f, 400, on(400, 160), 160, stone, roof, lights, true, seed);
+    else if (theme === 'village') city(f, 700, on(700, 90), 90, stone, roof, lights, false, seed);
+    else if (theme === 'persia') city(f, 120, on(120, 130), 130, stone, shadeDark(tone('#3a6ab8', 0.15)), lights, true, seed);
+  }
+  if (L.kind !== 'apadana') haze(f, horizon, 0.1);
   if (theme === 'egypt')
     for (const [px, s] of [
       [150, 54],
@@ -156,7 +305,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
     }
   // Middle: silhouettes with detail.
   if (L.kind === 'hills') {
-    ridge(m, 150, 22, 4, midCol, 1);
+    range(m, 152, 26, midCol, seed + 2, 'soft');
     for (let i = 0; i < 9; i++) {
       const x = (i * 113) % SW;
       if (x > 500 && x < 630) continue;
@@ -178,7 +327,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       m.fillStyle = shadeDark(tone('#d8c49a', 0.2));
     }
   } else if (L.kind === 'dunes') {
-    ridge(m, 156, 18, 3, midCol, 2);
+    range(m, 158, 20, midCol, seed + 2, 'dunes');
     for (const [i, x] of [90, 330, 560, 820].entries()) palm(m, x, 158, 34 + (i % 2) * 8, i);
   } else if (L.kind === 'persian') {
     // Susa: terraces, stepped battlements, arched gates and palms.
@@ -218,7 +367,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
     m.fillRect(380, 54, 200, 5);
     for (const [i, x] of [60, 300, 640, 880].entries()) palm(m, x, 182, 48 + (i % 2) * 8, i + 5);
   } else if (L.kind === 'garden') {
-    ridge(m, 176, 6, 4, shadeDark(tone('#3a7a3a', 0.1)), 0.7);
+    range(m, 178, 8, shadeDark(tone('#3a7a3a', 0.1)), seed + 2, 'soft');
     // Pavilion with a dome and slender columns.
     const stone = shadeDark(tone('#ece0c8', 0.1));
     for (const px of [240, 700]) {
@@ -279,7 +428,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       m.fillRect(x + 14, 33, 96, 2);
     }
   } else if (L.kind === 'columns') {
-    ridge(m, 170, 6, 5, midCol, 0.5);
+    range(m, 172, 8, midCol, seed + 2, 'soft');
     for (let x = 30; x < SW; x += 120) {
       m.fillStyle = midCol;
       m.fillRect(x, 70, 16, 110);
@@ -289,7 +438,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       m.fillRect(x - 4, 64, 24, 7);
     }
   } else if (L.kind === 'rock') {
-    ridge(m, 160, 30, 6, midCol, 0.3);
+    range(m, 162, 34, midCol, seed + 2, 'peaks');
     m.fillStyle = midCol;
     for (let x = 0; x < SW; x += 40) m.fillRect(x, 0, 18 + ((x * 7) % 14), 18 + ((x * 13) % 30));
   } else if (L.kind === 'sea') {
@@ -314,7 +463,7 @@ function stripsFor(theme: ThemeId, time: TimeOfDay) {
       if ((x / 34) % 2 === 0) m.fillRect(x + 10, 178 - h, 4, 4);
     }
   }
-  const out = { far, mid };
+  const out = { distant, far, mid };
   strips.set(key, out);
   return out;
 }
@@ -351,12 +500,13 @@ export function drawSkyOnly(ctx: CanvasRenderingContext2D, w: number, h: number,
 /** Sky plus the two scrolling scenery layers. */
 export function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, theme: ThemeId, time: TimeOfDay, t: number, camX: number, camY = 0, alpha = 1) {
   drawSkyOnly(ctx, w, h, time, t, alpha);
-  const { far, mid } = stripsFor(theme, time);
+  const { distant, far, mid } = stripsFor(theme, time);
   ctx.globalAlpha = alpha;
   const draw = (img: HTMLCanvasElement, k: number, dy: number) => {
     const off = ((-camX * k) % SW) - SW;
     for (let x = off; x < w; x += SW) ctx.drawImage(img, Math.round(x), Math.round(dy));
   };
+  draw(distant, 0.05, h - 200 - camY * 0.04 - 6);
   draw(far, 0.15, h - 200 - camY * 0.1 + 10);
   draw(mid, 0.4, h - 200 - camY * 0.25 + 20);
   ctx.globalAlpha = 1;

@@ -1,3 +1,4 @@
+import { resetView, SCALE } from '../pixel/stage';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Lock, Pause, Play, Star } from 'lucide-react';
@@ -417,7 +418,7 @@ function Level({ world, onExit }: { world: World; onExit: () => void }) {
     };
 
     const render = (s: Game) => {
-      ctx.setTransform(1, 0, 0, 1, 0, -VY);
+      resetView(ctx, 0, -VY);
       s.pops = s.pops.filter((q) => s.time - q.t < 0.7);
       renderRun(ctx, {
         world,
@@ -472,9 +473,9 @@ function Level({ world, onExit }: { world: World; onExit: () => void }) {
       const el = box.current;
       if (!el || !canvas.current) return;
       const w = Math.round(Math.max(160, Math.min(360, (VH * el.clientWidth) / Math.max(1, el.clientHeight))));
-      if (canvas.current.width !== w) {
-        canvas.current.width = w;
-        canvas.current.height = VH;
+      if (canvas.current.width !== w * SCALE) {
+        canvas.current.width = w * SCALE;
+        canvas.current.height = VH * SCALE;
         ctx.imageSmoothingEnabled = false;
       }
       viewW.current = w;

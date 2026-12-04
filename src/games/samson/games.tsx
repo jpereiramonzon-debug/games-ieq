@@ -9,7 +9,7 @@ import { Joystick } from '../pixel/Controls';
 import { Portrait } from '../pixel/Dialog';
 import { drawPerson, type Dir, type Look } from '../pixel/person';
 import { Qte } from '../pixel/Qte';
-import { burst, buzz, byDiff, starsOf, Panel, Retry as RetryBase, Stage, stepParts, useKeys, useStage, type GameProps, type Part } from '../pixel/stage';
+import { burst, buzz, byDiff, resetView, starsOf, Panel, Retry as RetryBase, Stage, stepParts, useKeys, useStage, type GameProps, type Part } from '../pixel/stage';
 import * as SC from '../david/scenes';
 import { BIND, FREE, LIES } from './content';
 import { SLOOKS } from './looks';
@@ -20,7 +20,7 @@ const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
-const shake = (ctx: CanvasRenderingContext2D, amt: number) => amt > 0 && ctx.setTransform(1, 0, 0, 1, Math.round((Math.random() - 0.5) * amt * 2), Math.round((Math.random() - 0.5) * amt * 2));
+const shake = (ctx: CanvasRenderingContext2D, amt: number) => amt > 0 && resetView(ctx, Math.round((Math.random() - 0.5) * amt * 2), Math.round((Math.random() - 0.5) * amt * 2));
 
 // ---------------------------------------------------------------- scenery
 
@@ -191,7 +191,7 @@ export function LionFight({ paused, onWin, diff = 1 }: GameProps) {
     const dodgeX = s.dodge > 0 ? -18 * Math.sin((s.dodge / 0.5) * Math.PI) : 0;
     SC.bigPerson(ctx, SLOOKS.sansao, sx + dodgeX + (s.punch > 0 ? 6 : 0), 164 + (s.hit > 0 ? -2 : 0), 2, 'right', s.punch > 0 ? 1 : 0);
     SC.particlesDraw(ctx, s.parts);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    resetView(ctx);
   });
   const dodge = () => {
     const s = st.current;
@@ -732,7 +732,7 @@ export function Jawbone({ paused, onWin, diff = 1 }: GameProps) {
       ctx.fillStyle = `rgba(255,240,180,${s.flash * 1.6})`;
       ctx.fillRect(0, 0, w, 180);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    resetView(ctx);
   });
 
   function pop(x: number, y: number, text: string, c = '#ffffff') {
@@ -1249,7 +1249,7 @@ export function Dagon({ paused, onWin, diff = 1 }: GameProps) {
       ctx.fillRect(0, 0, w, 180);
     }
     SC.particlesDraw(ctx, s.parts);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    resetView(ctx);
   });
   const push = (side: number) => {
     const s = st.current;

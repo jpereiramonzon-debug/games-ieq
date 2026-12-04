@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { engine } from '../../audio/engine';
 import { cx } from '../../ui/kit';
-import { buzz, starsOf, type GameProps } from '../pixel/stage';
+import { buzz, starsOf, type GameProps, SCALE } from '../pixel/stage';
 import { Portrait } from '../pixel/Dialog';
 import type { ThemeId, TimeOfDay } from '../platform/level';
 import { useEstherScene, type Actor } from './scene';
@@ -42,7 +42,7 @@ export const win = () => {
 /** Logical (canvas) coordinates of a pointer on a stretched pixel canvas. */
 export const toLogical = (cv: HTMLCanvasElement, e: { clientX: number; clientY: number }) => {
   const r = cv.getBoundingClientRect();
-  return [((e.clientX - r.left) * cv.width) / r.width, ((e.clientY - r.top) * cv.height) / r.height] as const;
+  return [((e.clientX - r.left) * cv.width) / SCALE / r.width, ((e.clientY - r.top) * cv.height) / SCALE / r.height] as const;
 };
 
 /** Parchment panel for a challenge, leaving room for the exit/music buttons on the left. */
@@ -169,7 +169,8 @@ export function placementClues(names: string[], rows: number, cols: number, answ
       if (R(pa) === R(pb) && C(pa) === C(pb) - 1) pool.push({ text: `${names[a]} fica logo à esquerda de ${names[b]}.`, test: (p) => R(p[a]) === R(p[b]) && C(p[a]) === C(p[b]) - 1 });
       if (C(pa) < C(pb) && a < b) pool.push({ text: `${names[a]} fica mais à esquerda que ${names[b]}.`, test: (p) => C(p[a]) < C(p[b]) });
       if (rows > 1 && C(pa) === C(pb) && R(pa) < R(pb)) pool.push({ text: `${names[a]} fica atrás de ${names[b]}.`, test: (p) => C(p[a]) === C(p[b]) && R(p[a]) < R(p[b]) });
-      if (Math.abs(C(pa) - C(pb)) + Math.abs(R(pa) - R(pb)) > 1 && a < b) pool.push({ text: `${names[a]} e ${names[b]} não ficam lado a lado.`, test: (p) => Math.abs(C(p[a]) - C(p[b])) + Math.abs(R(p[a]) - R(p[b])) > 1 });
+      if (Math.abs(C(pa) - C(pb)) + Math.abs(R(pa) - R(pb)) > 1 && a < b)
+        pool.push({ text: `${names[a]} e ${names[b]} não ficam lado a lado.`, test: (p) => Math.abs(C(p[a]) - C(p[b])) + Math.abs(R(p[a]) - R(p[b])) > 1 });
     }
   }
   // All arrangements of n items in rows*cols slots (n! * ... small: up to 6 in 6).
@@ -305,7 +306,12 @@ export function Placement({
         <div className="flex flex-wrap gap-1">
           {items.map((it, i) =>
             pos[i] === null ? (
-              <button key={it.name} data-item={i} onClick={() => (setSel(i), tick())} className={cx('rpg-wood flex items-center gap-1 px-1.5 py-0.5 text-xs', sel === i && 'outline outline-2 outline-[#ffe08a] brightness-110')}>
+              <button
+                key={it.name}
+                data-item={i}
+                onClick={() => (setSel(i), tick())}
+                className={cx('rpg-wood flex items-center gap-1 px-1.5 py-0.5 text-xs', sel === i && 'outline outline-2 outline-[#ffe08a] brightness-110')}
+              >
                 <span>{it.icon}</span>
                 {it.name}
               </button>

@@ -11,7 +11,7 @@ import { cx } from '../../ui/kit';
 import { engine } from '../../audio/engine';
 import { byDiff, useStage, type GameProps } from '../pixel/stage';
 import { drawBackdrop } from '../platform/sky';
-import { CAST, frame, poseFor, renderPose, type CharSpec } from '../platform/rig';
+import { CAST, FH, FW, frame, poseFor, RES, renderPose, type CharSpec } from '../platform/rig';
 import { drawActors, useEstherScene } from './scene';
 import { bad, Box, dev, Head, makeConversation, ok, Placement, placementClues, rnd, shuffle, starsByMiss, tick, toLogical, win } from './kit';
 
@@ -634,7 +634,7 @@ function GuardPic({ g }: { g: Guard }) {
     const ctx = ref.current!.getContext('2d')!;
     ctx.putImageData(renderPose(guardSpec(g), poseFor('persa', 'idleFront', 0)), 0, 0);
   }, [g]);
-  return <canvas ref={ref} width={36} height={44} className="pixelated h-full max-h-full w-auto" aria-hidden />;
+  return <canvas ref={ref} width={FW * RES} height={FH * RES} className="pixelated h-full max-h-full w-auto" aria-hidden />;
 }
 
 const describe = (g: Guard, keys: (keyof Guard)[]) =>

@@ -1,21 +1,25 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cx } from '../../ui/kit';
 import type { Mood } from './bust';
-import { drawPortrait, PORTRAIT } from '../platform/rig';
+import { drawPortrait, PORTRAIT, RES } from '../platform/rig';
 import type { Look } from './person';
 
 export function Portrait({ look, mood = 'neutral', bg = '#8aa898', className, img }: { look: Look; mood?: Mood; bg?: string; className?: string; img?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
-    if (ctx) drawPortrait(ctx, look, mood, bg);
+    if (!ctx) return;
+    // Drawn at the sprites' finer resolution.
+    ctx.setTransform(RES, 0, 0, RES, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    drawPortrait(ctx, look, mood, bg);
   }, [look, mood, bg, img]);
   return (
     <span className={cx('rpg-wood block shrink-0 overflow-hidden p-[3px]', className)}>
       {img ? (
         <img src={img} alt="" className="block h-full w-full object-cover" draggable={false} />
       ) : (
-        <canvas ref={ref} width={PORTRAIT} height={PORTRAIT} className="pixelated block h-full w-full" aria-hidden />
+        <canvas ref={ref} width={PORTRAIT * RES} height={PORTRAIT * RES} className="pixelated block h-full w-full" aria-hidden />
       )}
     </span>
   );

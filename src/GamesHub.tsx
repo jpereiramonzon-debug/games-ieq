@@ -72,6 +72,10 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
     { id: 'noah', title: 'Noé', tag: 'Modo história', blurb: 'A arca, os animais e o arco-íris.', art: img(heroCard('noe')), progress: `${noe.length}/5`, wip: true, onPlay: () => undefined },
     { id: 'esther', title: 'Ester', tag: 'Modo história', blurb: 'A rainha corajosa que salvou o seu povo.', art: img(heroCard('ester')), progress: `${ester.length}/10`, wip: true, onPlay: () => undefined },
   ];
+  // Biblical chronology: Genesis (Noah, Joseph), Judges (Samson), Samuel (David), Esther, the
+  // Gospels (Jesus and his run), then Peter (Gospels and Acts).
+  const CHRONO = ['noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter'];
+  covers.sort((a, b) => CHRONO.indexOf(a.id) - CHRONO.indexOf(b.id));
   return (
     <Selector
       covers={covers}

@@ -156,7 +156,19 @@ export const CAST = {
     headColor: '#f0c030',
     props: ['earrings'],
   },
-  mordecai: { skin: '#d8a070', hair: '#5a5250', hairStyle: 'short', beard: 'long', tunic: '#3a5a8a', sleeve: 'long', belt: '#c8a870', robe: true, head: 'turban', headColor: '#e8e0cc', props: ['scroll'] },
+  mordecai: {
+    skin: '#d8a070',
+    hair: '#5a5250',
+    hairStyle: 'short',
+    beard: 'long',
+    tunic: '#3a5a8a',
+    sleeve: 'long',
+    belt: '#c8a870',
+    robe: true,
+    head: 'turban',
+    headColor: '#e8e0cc',
+    props: ['scroll'],
+  },
   assuero: {
     skin: '#d49a68',
     hair: '#1a120a',
@@ -181,29 +193,55 @@ export type CastId = keyof typeof CAST;
 
 // ------------------------------------------------------------------ raster
 
+/**
+ * Frames are rasterised at RES times the logical grid (72×88 for a 36×44 frame): every shape
+ * keeps its place, but edges, shading and faces get twice the detail. Drawing code works in
+ * logical pixels; `dot` fills a whole logical pixel and `fine` a single sub-pixel.
+ */
+export const RES = 2;
+const RW = FW * RES;
+const RH = FH * RES;
+/** Sub-pixel index for a logical coordinate (logical pixel k covers k*RES .. k*RES+RES-1). */
+const sub = (v: number) => Math.round((v + 0.5) * RES - 0.5);
+/** Logical coordinate of a sub-pixel (same convention as integer logical pixels). */
+const logical = (p: number) => (p + 0.5) / RES - 0.5;
+
 class Mask {
-  m = new Uint8Array(FW * FH);
-  has(x: number, y: number) {
-    return x >= 0 && y >= 0 && x < FW && y < FH && this.m[y * FW + x] === 1;
+  m = new Uint8Array(RW * RH);
+  hasPx(x: number, y: number) {
+    return x >= 0 && y >= 0 && x < RW && y < RH && this.m[y * RW + x] === 1;
   }
+  setPx(x: number, y: number) {
+    if (x >= 0 && y >= 0 && x < RW && y < RH) this.m[y * RW + x] = 1;
+  }
+  has(x: number, y: number) {
+    return this.hasPx(sub(x), sub(y));
+  }
+  /** Fills the whole logical pixel. */
   set(x: number, y: number) {
-    x = Math.round(x);
-    y = Math.round(y);
-    if (x >= 0 && y >= 0 && x < FW && y < FH) this.m[y * FW + x] = 1;
+    x = Math.round(x) * RES;
+    y = Math.round(y) * RES;
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) this.setPx(x + i, y + j);
   }
   clear(x: number, y: number) {
-    if (x >= 0 && y >= 0 && x < FW && y < FH) this.m[y * FW + x] = 0;
+    x = Math.round(x) * RES;
+    y = Math.round(y) * RES;
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) if (x + i >= 0 && y + j >= 0 && x + i < RW && y + j < RH) this.m[(y + j) * RW + x + i] = 0;
   }
   ellipse(cx: number, cy: number, rx: number, ry: number) {
-    for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++)
-      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1) this.set(x, y);
+    for (let y = Math.floor((cy - ry - 1) * RES); y <= (cy + ry + 1) * RES; y++)
+      for (let x = Math.floor((cx - rx - 1) * RES); x <= (cx + rx + 1) * RES; x++) {
+        const lx = (x + 0.5) / RES;
+        const ly = (y + 0.5) / RES;
+        if (((lx - cx) / rx) ** 2 + ((ly - cy) / ry) ** 2 <= 1) this.setPx(x, y);
+      }
     return this;
   }
   disc(cx: number, cy: number, r: number) {
     return this.ellipse(cx, cy, r, r);
   }
   capsule(x0: number, y0: number, x1: number, y1: number, r: number) {
-    const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
+    const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2 * RES));
     for (let i = 0; i <= n; i++) this.disc(x0 + ((x1 - x0) * i) / n, y0 + ((y1 - y0) * i) / n, r);
     return this;
   }
@@ -218,8 +256,8 @@ class Mask {
   }
   poly(pts: [number, number][]) {
     const ys = pts.map((p) => p[1]);
-    for (let y = Math.floor(Math.min(...ys)); y <= Math.ceil(Math.max(...ys)); y++) {
-      const yc = y + 0.5;
+    for (let y = Math.floor(Math.min(...ys) * RES); y <= Math.ceil(Math.max(...ys) * RES); y++) {
+      const yc = (y + 0.5) / RES;
       const xs: number[] = [];
       for (let i = 0; i < pts.length; i++) {
         const [ax, ay] = pts[i];
@@ -227,13 +265,13 @@ class Mask {
         if ((ay <= yc && by > yc) || (by <= yc && ay > yc)) xs.push(ax + ((yc - ay) / (by - ay)) * (bx - ax));
       }
       xs.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.round(xs[k]); x < Math.round(xs[k + 1]); x++) this.set(x, y);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.round(xs[k] * RES); x < Math.round(xs[k + 1] * RES); x++) this.setPx(x, y);
     }
     return this;
   }
-  /** Keep only the pixels for which f is true. */
+  /** Keep only the pixels for which f is true (f gets logical coordinates). */
   filter(f: (x: number, y: number) => boolean) {
-    for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) if (this.m[y * FW + x] && !f(x, y)) this.m[y * FW + x] = 0;
+    for (let y = 0; y < RH; y++) for (let x = 0; x < RW; x++) if (this.m[y * RW + x] && !f(logical(x), logical(y))) this.m[y * RW + x] = 0;
     return this;
   }
   copy() {
@@ -244,35 +282,42 @@ class Mask {
 }
 
 class Frame {
-  px = new Float32Array(FW * FH * 4);
+  px = new Float32Array(RW * RH * 4);
   fx: [number, number, RGB, number][] = [];
   op(x: number, y: number) {
-    return x >= 0 && y >= 0 && x < FW && y < FH && this.px[(y * FW + x) * 4 + 3] > 0;
+    return x >= 0 && y >= 0 && x < RW && y < RH && this.px[(y * RW + x) * 4 + 3] > 0;
   }
   get(x: number, y: number): RGB {
-    const i = (y * FW + x) * 4;
+    const i = (y * RW + x) * 4;
     return [this.px[i], this.px[i + 1], this.px[i + 2]];
   }
   put(x: number, y: number, c: RGB) {
-    if (x < 0 || y < 0 || x >= FW || y >= FH) return;
-    const i = (y * FW + x) * 4;
+    if (x < 0 || y < 0 || x >= RW || y >= RH) return;
+    const i = (y * RW + x) * 4;
     this.px[i] = c[0];
     this.px[i + 1] = c[1];
     this.px[i + 2] = c[2];
     this.px[i + 3] = 255;
   }
-  /** Paint a part: shaded, with a coloured contour where it overlaps what is already drawn. */
+  /**
+   * Paint a part: lit from the top-left in two steps (a bright rim, then a softer band), shaded
+   * the same way at the bottom-right, with a coloured contour where it overlaps what is already
+   * drawn.
+   */
   paint(m: Mask, color: string | ((x: number, y: number) => string), o: { shade?: number; contour?: boolean } = {}) {
     const shade = o.shade ?? 1;
-    const under = new Uint8Array(FW * FH);
-    for (let i = 0; i < FW * FH; i++) under[i] = this.px[i * 4 + 3] > 0 ? 1 : 0;
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) {
-        if (!m.has(x, y)) continue;
-        let c = hex(typeof color === 'string' ? color : color(x, y));
+    const under = new Uint8Array(RW * RH);
+    for (let i = 0; i < RW * RH; i++) under[i] = this.px[i * 4 + 3] > 0 ? 1 : 0;
+    const h = (x: number, y: number) => m.hasPx(x, y);
+    for (let y = 0; y < RH; y++)
+      for (let x = 0; x < RW; x++) {
+        if (!h(x, y)) continue;
+        let c = hex(typeof color === 'string' ? color : color(logical(x), logical(y)));
         if (shade) {
-          if (!m.has(x, y - 1) || !m.has(x - 1, y)) c = light(c, 0.22 * shade);
-          else if (!m.has(x + 1, y) || !m.has(x, y + 1) || !m.has(x + 1, y + 1)) c = dark(c, 0.28 * shade);
+          if (!h(x, y - 1) || !h(x - 1, y)) c = light(c, 0.24 * shade);
+          else if (!h(x + 1, y) || !h(x, y + 1) || !h(x + 1, y + 1)) c = dark(c, 0.3 * shade);
+          else if (!h(x, y - 2) || !h(x - 2, y)) c = light(c, 0.1 * shade);
+          else if (!h(x + 2, y) || !h(x, y + 2)) c = dark(c, 0.13 * shade);
         }
         if (o.contour) {
           const edge = [
@@ -280,49 +325,64 @@ class Frame {
             [-1, 0],
             [0, 1],
             [0, -1],
-          ].some(([dx, dy]) => !m.has(x + dx, y + dy) && under[(y + dy) * FW + x + dx] === 1 && x + dx >= 0 && x + dx < FW);
+          ].some(([dx, dy]) => !h(x + dx, y + dy) && x + dx >= 0 && x + dx < RW && under[(y + dy) * RW + x + dx] === 1);
           if (edge) c = dark(c, 0.5);
         }
         this.put(x, y, c);
       }
   }
+  /** A whole logical pixel. */
   dot(x: number, y: number, c: string) {
-    this.put(Math.round(x), Math.round(y), hex(c));
+    const X = Math.round(x) * RES;
+    const Y = Math.round(y) * RES;
+    const col = hex(c);
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) this.put(X + i, Y + j, col);
+  }
+  /** One sub-pixel, in sub-pixel coordinates. */
+  fine(x: number, y: number, c: string | RGB) {
+    this.put(Math.round(x), Math.round(y), typeof c === 'string' ? hex(c) : c);
   }
   /** Glow and sparkles: drawn after the outline, semi-transparent. */
   glow(x: number, y: number, c: string, a = 200) {
-    this.fx.push([Math.round(x), Math.round(y), hex(c), a]);
+    const X = Math.round(x) * RES;
+    const Y = Math.round(y) * RES;
+    for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) this.fx.push([X + i, Y + j, hex(c), a]);
   }
+  /** Dark selective outline, one sub-pixel wide, then a softer second ring for weight. */
   outline() {
-    const add: [number, number, RGB][] = [];
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) {
-        if (this.op(x, y)) continue;
-        let best: RGB | null = null;
-        let lum = 1e9;
-        for (const [dx, dy] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ])
-          if (this.op(x + dx, y + dy)) {
-            const c = this.get(x + dx, y + dy);
-            const l = c[0] + c[1] + c[2];
-            if (l < lum) {
-              lum = l;
-              best = c;
+    const ring = (k: number) => {
+      const add: [number, number, RGB][] = [];
+      for (let y = 0; y < RH; y++)
+        for (let x = 0; x < RW; x++) {
+          if (this.op(x, y)) continue;
+          let best: RGB | null = null;
+          let lum = 1e9;
+          for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ])
+            if (this.op(x + dx, y + dy)) {
+              const c = this.get(x + dx, y + dy);
+              const l = c[0] + c[1] + c[2];
+              if (l < lum) {
+                lum = l;
+                best = c;
+              }
             }
-          }
-        if (best) add.push([x, y, dark(best, 0.86)]);
-      }
-    for (const [x, y, c] of add) this.put(x, y, c);
+          if (best) add.push([x, y, dark(best, k)]);
+        }
+      for (const [x, y, c] of add) this.put(x, y, c);
+    };
+    ring(0.86);
+    ring(0.6);
   }
   toImageData() {
-    const d = new ImageData(FW, FH);
-    for (let i = 0; i < FW * FH * 4; i++) d.data[i] = this.px[i];
+    const d = new ImageData(RW, RH);
+    for (let i = 0; i < RW * RH * 4; i++) d.data[i] = this.px[i];
     // Brighter 16-bit palette: push saturation up around each pixel's grey value.
-    for (let i = 0; i < FW * FH * 4; i += 4) {
+    for (let i = 0; i < RW * RH * 4; i += 4) {
       if (!d.data[i + 3]) continue;
       const r = d.data[i];
       const g = d.data[i + 1];
@@ -334,8 +394,8 @@ class Frame {
       d.data[i + 2] = Math.max(0, Math.min(255, grey + (b - grey) * SAT));
     }
     for (const [x, y, c, a] of this.fx) {
-      if (x < 0 || y < 0 || x >= FW || y >= FH) continue;
-      const i = (y * FW + x) * 4;
+      if (x < 0 || y < 0 || x >= RW || y >= RH) continue;
+      const i = (y * RW + x) * 4;
       const k = a / 255;
       const ba = d.data[i + 3] / 255;
       d.data[i] = c[0] * k + d.data[i] * (1 - k) * ba;
@@ -372,7 +432,27 @@ export interface Pose {
   expr?: Expr;
   /** Kneeling: back knee on the ground. */
   kneel?: boolean;
-  fxk?: 'sling-spin' | 'sling-release' | 'pillar' | 'keys-glow' | 'dream' | 'bless' | 'hammer' | 'punch' | 'stars' | 'item' | 'sweat' | 'thrust' | 'scepter' | 'read' | 'think' | 'talk' | 'shock' | 'tear' | 'resolve' | 'arrow';
+  fxk?:
+    | 'sling-spin'
+    | 'sling-release'
+    | 'pillar'
+    | 'keys-glow'
+    | 'dream'
+    | 'bless'
+    | 'hammer'
+    | 'punch'
+    | 'stars'
+    | 'item'
+    | 'sweat'
+    | 'thrust'
+    | 'scepter'
+    | 'read'
+    | 'think'
+    | 'talk'
+    | 'shock'
+    | 'tear'
+    | 'resolve'
+    | 'arrow';
   t?: number;
 }
 const L = (a: number, b = 0): Limb => ({ a, b });
@@ -437,11 +517,9 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
     f.paint(upper, tone(sleeve === 'none' ? skin : sleeveCol), { contour: !back });
     f.paint(lower, tone(sleeve === 'long' ? sleeveCol : skin), { contour: !back });
     if (props.includes('bracers'))
-      f.paint(
-        new Mask().capsule(kx + (ex - kx) * 0.45, ky + (ey - ky) * 0.45, kx + (ex - kx) * 0.8, ky + (ey - ky) * 0.8, r + 0.3),
-        tone(spec === CAST.joseGov ? '#e0b030' : '#6a4a2a'),
-        { contour: true },
-      );
+      f.paint(new Mask().capsule(kx + (ex - kx) * 0.45, ky + (ey - ky) * 0.45, kx + (ex - kx) * 0.8, ky + (ey - ky) * 0.8, r + 0.3), tone(spec === CAST.joseGov ? '#e0b030' : '#6a4a2a'), {
+        contour: true,
+      });
     const hand = new Mask().disc(ex, ey, strong ? 2 : 1.6);
     f.paint(hand, tone(skin), { contour: true, shade: 0.7 });
     return { ex, ey, kx, ky };
@@ -495,8 +573,7 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
     // Folds on long robes.
     if (spec.robe)
       for (const dx of [-2, 1])
-        new Mask().line(hipX + dx, hipY + 1, hipX + dx * 1.6, hem - 1) &&
-          f.paint(new Mask().line(hipX + dx, hipY + 2, hipX + dx * 1.5, hem - 1), shadeHex(spec.tunic, -0.12), { shade: 0 });
+        new Mask().line(hipX + dx, hipY + 1, hipX + dx * 1.6, hem - 1) && f.paint(new Mask().line(hipX + dx, hipY + 2, hipX + dx * 1.5, hem - 1), shadeHex(spec.tunic, -0.12), { shade: 0 });
     if (spec.sleeve === 'none' && !spec.robe) f.dot(sx + 2, sy + 2, shadeHex(spec.tunic, -0.2));
     if (spec.sash) f.paint(new Mask().capsule(sx - 3, sy, sx + 3, hipY - 1, 1), spec.sash, { shade: 0.5 });
     if (props.includes('bag')) f.paint(new Mask().capsule(sx + 3, sy, sx - 3, hipY - 2, 0.6), '#7a4a24', { shade: 0 });
@@ -604,8 +681,7 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
       );
     if (spec.sash && !back) f.paint(new Mask().capsule(sx - w + 1, sy, sx + w - 1, hipY - 1, 1), spec.sash, { shade: 0.5 });
     f.paint(new Mask().rect(Math.round(hipX - w), Math.round(hipY - 2), Math.round(w * 2 + 2), 2), spec.belt, { shade: 0.5 });
-    if (props.includes('collar') && !back)
-      f.paint(new Mask().ellipse(sx + 0.5, sy, 6, 2.5), (x) => (x % 3 === 0 ? '#2a5ad0' : x % 3 === 1 ? '#e0b030' : '#c83030'), { shade: 0.4, contour: true });
+    if (props.includes('collar') && !back) f.paint(new Mask().ellipse(sx + 0.5, sy, 6, 2.5), (x) => (x % 3 === 0 ? '#2a5ad0' : x % 3 === 1 ? '#e0b030' : '#c83030'), { shade: 0.4, contour: true });
     drawHead();
   }
 
@@ -661,9 +737,7 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
     }
     // Fringe over the forehead.
     if (hair && !back) {
-      const fr = hair
-        .copy()
-        .filter((x, y) => head.has(x, y) && (side ? y < cy - 3 - Math.max(0, x - hx) * 0.45 || (x < hx - 3 && y < cy + 3) : y < cy - 3 || (Math.abs(x - hx) > 5.5 && y < cy + 2)));
+      const fr = hair.copy().filter((x, y) => head.has(x, y) && (side ? y < cy - 3 - Math.max(0, x - hx) * 0.45 || (x < hx - 3 && y < cy + 3) : y < cy - 3 || (Math.abs(x - hx) > 5.5 && y < cy + 2)));
       if (hs === 'curly' || hs === 'wavy' || hs === 'long' || hs === 'flow') for (let k = 0; k < 3; k++) fr.set(hx + (side ? 1 + k * 1.6 : -3 + k * 3), cy - 3 + (k % 2));
       f.paint(fr, spec.hair, { shade: 0.9, contour: true });
     }
@@ -731,39 +805,77 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
         f.glow(x + 1, y, spec.glow, 120);
         continue;
       }
+      // Eyes are drawn in sub-pixels: X, Y is the top-left sub-pixel of logical pixel (x, y).
+      const X = x * RES;
+      const Y = y * RES;
+      const fp = (dx: number, dy: number, c: string) => f.fine(X + dx, Y + dy, c);
+      const lash = shadeHex(eyeC, -0.3);
+      const iris = spec.fem ? '#4a2a18' : '#3a2416';
+      const white = '#f6efe2';
+      // Whites on the side the eye looks to (forward in profile, outward from the front).
+      const outer = side ? 1 : x0 < hx ? -1 : 1;
       if (ex === 'happy') {
-        f.dot(x - 1, y + 1, eyeC);
-        f.dot(x, y, eyeC);
-        f.dot(x + 1, y + 1, eyeC);
+        // Smiling arcs.
+        for (const [dx, dy] of [
+          [-1, 2],
+          [0, 1],
+          [1, 0],
+          [2, 0],
+          [3, 1],
+          [4, 2],
+        ])
+          fp(dx, dy, lash);
       } else if (ex === 'closed') {
-        f.dot(x - 1, y + 1, eyeC);
-        f.dot(x, y + 1, eyeC);
-        f.dot(x + 1, y + 1, eyeC);
-      } else if (ex === 'surprise') {
-        f.dot(x, y - 2, eyeC);
-        f.dot(x, y - 1, eyeC);
-        f.dot(x + 1, y - 1, '#fffaf0');
-        f.dot(x, y, eyeC);
-        f.dot(x + 1, y, eyeC);
-        f.dot(x, y + 1, eyeC);
+        for (const [dx, dy] of [
+          [-1, 2],
+          [0, 3],
+          [1, 3],
+          [2, 3],
+          [3, 3],
+          [4, 2],
+        ])
+          fp(dx, dy, lash);
       } else if (ex === 'hurt') {
-        f.dot(x - 1, y - 1, eyeC);
-        f.dot(x, y, eyeC);
-        f.dot(x - 1, y + 1, eyeC);
+        for (const [dx, dy] of [
+          [-1, -1],
+          [0, 0],
+          [1, 1],
+          [2, 2],
+          [1, 3],
+          [0, 4],
+          [-1, 5],
+        ])
+          fp(dx, dy, lash);
       } else {
-        f.dot(x, y - 1, eyeC);
-        f.dot(x + 1, y - 1, eyeC);
-        f.dot(x, y, eyeC);
-        f.dot(x + 1, y, '#fffaf0');
-        f.dot(x, y + 1, eyeC);
-        f.dot(x + 1, y + 1, eyeC);
+        const big = ex === 'surprise';
+        const top = big ? -3 : -2;
+        // Lash line over the eye, a little longer on the outer side.
+        for (let dx = -1; dx <= 4; dx++) fp(dx, top, lash);
+        fp(outer > 0 ? 5 : -2, top + 1, lash);
+        // Iris with a darker pupil, a white sclera beside it and a catch-light.
+        for (let dy = top + 1; dy <= 3; dy++)
+          for (let dx = 0; dx <= 3; dx++) {
+            const scl = outer > 0 ? dx === 3 : dx === 0;
+            fp(dx, dy, scl && dy < 3 ? white : iris);
+          }
+        const px0 = outer > 0 ? 1 : 2;
+        fp(px0, 0, '#0e0806');
+        fp(px0, 1, '#0e0806');
+        if (ex === 'focus') for (let dx = -1; dx <= 4; dx++) fp(dx, top + 1, lash);
+        else fp(outer > 0 ? 0 : 3, top + 1, '#ffffff');
+        // Lower lid in a warm skin shadow.
+        for (let dx = 0; dx <= 3; dx++) fp(dx, 4, shadeHex(skin, -0.18));
       }
-      // Brows.
+      // Brows: one sub-pixel thick, tilted with the mood.
       const bc = shadeHex(spec.hairStyle === 'bald' || spec.hairStyle === 'none' ? '#2a1a10' : spec.hair, -0.35);
       const tilt = ex === 'focus' ? 1 : ex === 'sad' || ex === 'hurt' ? -1 : 0;
-      f.dot(x - 1, y - 3 + (side ? 0 : tilt * (x0 < hx ? 1 : -1) * 0), bc);
-      f.dot(x, y - 3 + (tilt > 0 ? 1 : 0), bc);
-      f.dot(x + 1, y - 3 + (tilt > 0 ? 1 : tilt < 0 ? -1 : 0) * 0, bc);
+      const inner = -outer;
+      for (let dx = -1; dx <= 4; dx++) {
+        const towardInner = inner > 0 ? dx / 5 : (4 - dx) / 5;
+        const dy = -6 + Math.round(tilt * towardInner * 2) - (dx >= 0 && dx <= 3 && tilt === 0 ? 1 : 0);
+        fp(dx, dy, bc);
+        fp(dx, dy + 1, bc);
+      }
     }
     if (spec.fem && !spec.glow)
       for (const x0 of eyes) {
@@ -856,8 +968,7 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
       f.dot(ex + 1, ey + 4, '#e8b830');
       f.dot(ex + 2, ey + 5, '#c89020');
     }
-    if (props.includes('staff'))
-      f.paint(new Mask().line(ex + 1, ey - 10, ex + 1, Math.min(FH - 1, ey + 9)).rect(Math.round(ex), Math.round(ey - 11), 3, 1), '#7a4a24', { shade: 0, contour: false });
+    if (props.includes('staff')) f.paint(new Mask().line(ex + 1, ey - 10, ex + 1, Math.min(FH - 1, ey + 9)).rect(Math.round(ex), Math.round(ey - 11), 3, 1), '#7a4a24', { shade: 0, contour: false });
     if (props.includes('spear')) {
       const thrust = p.fxk === 'thrust';
       const x0 = ex - (thrust ? 6 : 1);
@@ -882,7 +993,10 @@ export function renderPose(spec: CharSpec, p: Pose): ImageData {
       const draw = p.fxk === 'arrow';
       const bx = draw ? ex + 3 : armB.ex - 1;
       const by = draw ? ey : armB.ey - 4;
-      const bow = new Mask().line(bx, by - 7, bx + 3, by - 3).line(bx + 3, by - 3, bx + 3, by + 3).line(bx + 3, by + 3, bx, by + 7);
+      const bow = new Mask()
+        .line(bx, by - 7, bx + 3, by - 3)
+        .line(bx + 3, by - 3, bx + 3, by + 3)
+        .line(bx + 3, by + 3, bx, by + 7);
       f.paint(bow, '#8a5a2a', { shade: 0, contour: true });
       f.paint(new Mask().line(bx, by - 7, draw ? bx - 4 : bx, by).line(draw ? bx - 4 : bx, by, bx, by + 7), '#e8e0c8', { shade: 0 });
       if (draw) {
@@ -1233,7 +1347,8 @@ export function poseFor(id: CastId, anim: Anim, i: number): Pose {
       if (k === 'bless') return { by: i % 3 === 0 ? 0 : 1, armF: L(2.0, -0.1), armB: L(1.7, -0.1), legF: L(0.1), legB: L(-0.1), expr: 'happy', fxk: 'bless', t };
       if (k === 'harp') return { by: i % 2, armF: L(1.1, 1.2), armB: L(0.9, 1.4 + (i % 2) * 0.3), legF: L(0.1), legB: L(-0.1), expr: i % 3 ? 'closed' : 'happy' };
       if (k === 'bow') return { lean: -1, armF: L(1.5, 0.05), armB: L(1.45, 1.4 - t), legF: L(0.4), legB: L(-0.35), expr: 'focus', fxk: 'arrow', t };
-      if (k === 'scepter') return { by: i % 2, lean: 1, armF: L(1.5 - (i < 2 ? (1 - i) * 0.6 : 0), 0.05), armB: L(-0.1, 0.3), legF: L(0.15), legB: L(-0.1), expr: i > 1 ? 'happy' : 'neutral', fxk: 'scepter', t };
+      if (k === 'scepter')
+        return { by: i % 2, lean: 1, armF: L(1.5 - (i < 2 ? (1 - i) * 0.6 : 0), 0.05), armB: L(-0.1, 0.3), legF: L(0.15), legB: L(-0.1), expr: i > 1 ? 'happy' : 'neutral', fxk: 'scepter', t };
       if (k === 'hammer') return { lean: 1, armF: i < 3 ? L(2.6 - i * 0.2, 0.6) : L(1.2, 0.4), armB: L(0.5, 0.4), legF: L(0.3), legB: L(-0.3), expr: 'focus', fxk: 'hammer' };
       return poseFor(id, 'attack', Math.min(3, i));
     }
@@ -1252,11 +1367,11 @@ export function frame(id: CastId, anim: Anim, i: number, left = false): HTMLCanv
   let c = cache.get(key);
   if (c) return c;
   c = document.createElement('canvas');
-  c.width = FW;
-  c.height = FH;
+  c.width = FW * RES;
+  c.height = FH * RES;
   const ctx = c.getContext('2d')!;
   if (left) {
-    ctx.translate(FW, 0);
+    ctx.translate(FW * RES, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(frame(id, anim, k), 0, 0);
   } else ctx.putImageData(renderPose(CAST[id], poseFor(id, anim, k)), 0, 0);
@@ -1266,7 +1381,9 @@ export function frame(id: CastId, anim: Anim, i: number, left = false): HTMLCanv
 
 /** Draw a character with its feet at (x, y). */
 export function drawChar(ctx: CanvasRenderingContext2D, id: CastId, anim: Anim, i: number, x: number, y: number, left = false) {
-  ctx.drawImage(frame(id, anim, i, left), Math.round(x - PIVOT_X), Math.round(y - PIVOT_Y - 1));
+  // Frames are RES times finer than the world: drawn at their logical size they show the detail
+  // on canvases that render at RES (see useStage) and simply sample down on the others.
+  ctx.drawImage(frame(id, anim, i, left), Math.round(x - PIVOT_X), Math.round(y - PIVOT_Y - 1), FW, FH);
 }
 
 /** Rows of the exported sprite sheet, in order. */
@@ -1308,8 +1425,7 @@ export function lookToSpec(l: Look): CharSpec {
   const h = l.head ?? 'hair';
   const cover = h === 'veil' || h === 'turban' || h === 'hood' || h === 'crown' || h === 'helmet';
   const light = parseInt(l.hair.slice(1, 3), 16) > 0xc0;
-  const hairStyle: CharSpec['hairStyle'] =
-    h === 'bald' ? 'bald' : h === 'long' || h === 'braids' ? 'long' : h === 'curly' ? 'curly' : cover ? 'short' : l.beard && !light ? 'wavy' : 'short';
+  const hairStyle: CharSpec['hairStyle'] = h === 'bald' ? 'bald' : h === 'long' || h === 'braids' ? 'long' : h === 'curly' ? 'curly' : cover ? 'short' : l.beard && !light ? 'wavy' : 'short';
   return {
     skin: l.skin,
     hair: l.hair,
@@ -1358,11 +1474,11 @@ export function lookFrame(look: Look, dir: Dir, step: number, run = false): HTML
   let c = cache.get(key);
   if (c) return c;
   c = document.createElement('canvas');
-  c.width = FW;
-  c.height = FH;
+  c.width = FW * RES;
+  c.height = FH * RES;
   const ctx = c.getContext('2d')!;
   if (left) {
-    ctx.translate(FW, 0);
+    ctx.translate(FW * RES, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(lookFrame(look, 'right', step, run), 0, 0);
   } else ctx.putImageData(renderPose(lookToSpec(look), poseFor('aldeao', anim, i)), 0, 0);
@@ -1378,8 +1494,8 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, look: Look, mood: 'n
   let c = cache.get(key);
   if (!c) {
     c = document.createElement('canvas');
-    c.width = FW;
-    c.height = FH;
+    c.width = FW * RES;
+    c.height = FH * RES;
     const bound = LOOK_CAST.get(look);
     c.getContext('2d')!.putImageData(renderPose(bound ? CAST[bound] : lookToSpec(look), { view: 'front', expr }), 0, 0);
     cache.set(key, c);
@@ -1394,5 +1510,5 @@ export function drawPortrait(ctx: CanvasRenderingContext2D, look: Look, mood: 'n
   for (let y = 0; y < PORTRAIT; y += 4) ctx.fillRect(0, y, PORTRAIT, 1);
   ctx.imageSmoothingEnabled = false;
   // Head and shoulders: frame rows 3..33 centred on the head.
-  ctx.drawImage(c, PIVOT_X - 15, 4, PORTRAIT, PORTRAIT, 0, 1, PORTRAIT, PORTRAIT);
+  ctx.drawImage(c, (PIVOT_X - 15) * RES, 4 * RES, PORTRAIT * RES, PORTRAIT * RES, 0, 1, PORTRAIT, PORTRAIT);
 }

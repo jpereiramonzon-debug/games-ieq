@@ -3,6 +3,7 @@
  * 16-bit palette as the people (light from the upper left, dithered tones).
  */
 import { personFrame, shade, type Dir, type Look } from '../pixel/person';
+import { RES } from '../platform/rig';
 import { CLOUD_DAY, cloudBank, GROUND_GRASS, grassEdge } from '../pixel/art';
 
 export type Ctx = CanvasRenderingContext2D;
@@ -372,7 +373,7 @@ export function bigPerson(ctx: Ctx, look: Look, x: number, feetY: number, scale:
   ctx.fillRect(Math.round(x - 7 * scale), Math.round(feetY - scale), Math.round(14 * scale), Math.round(2 * scale));
   const sm = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(f, Math.round(x - 18 * k), Math.round(feetY - 43 * k), Math.round(f.width * k), Math.round(f.height * k));
+  ctx.drawImage(f, Math.round(x - 18 * k), Math.round(feetY - 43 * k), Math.round((f.width / RES) * k), Math.round((f.height / RES) * k));
   ctx.imageSmoothingEnabled = sm;
 }
 
