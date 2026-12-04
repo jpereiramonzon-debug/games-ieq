@@ -65,12 +65,14 @@ export function findStrings(code, fileName) {
     if (ts.isTemplateExpression(n)) {
       let key = n.head.text;
       const exprs = [];
+      const ranges = [];
       n.templateSpans.forEach((sp, i) => {
         exprs.push(sp.expression.getText(sf));
+        ranges.push([sp.expression.getStart(sf), sp.expression.getEnd()]);
         key += `{${i}}` + sp.literal.text;
       });
       const plain = key.replace(/\{\d+\}/g, '');
-      if (!skipped(n) && isProse(plain) && /[A-Za-zÀ-ú]{2}/.test(plain)) out.push({ start: n.getStart(sf), end: n.getEnd(), key, exprs });
+      if (!skipped(n) && isProse(plain) && /[A-Za-zÀ-ú]{2}/.test(plain)) out.push({ start: n.getStart(sf), end: n.getEnd(), key, exprs, ranges });
       n.templateSpans.forEach((sp) => visit(sp.expression));
       return;
     }
@@ -104,13 +106,23 @@ export function transform(code, fileName, dicts, runtimePath) {
   if (!found.length) return null;
   const table = {};
   for (const s of found) table[s.key] = [dicts.en[s.key] ?? null, dicts.es[s.key] ?? null];
-  found.sort((a, b) => b.start - a.start);
-  let out = code;
-  for (const s of found) {
-    const k = JSON.stringify(s.key);
-    let rep = s.exprs ? `__tf(__D, ${k}, [${s.exprs.join(', ')}])` : `__t(__D, ${k})`;
-    if (s.jsx || s.attr) rep = `{${rep}}`;
-    out = out.slice(0, s.start) + rep + out.slice(s.end);
-  }
-  return `import { __t, __tf } from ${JSON.stringify(runtimePath)};\nconst __D = ${JSON.stringify(table)};\n` + out;
+  // Rewrites code[a, b) with every translated span inside it (spans can nest: a text inside a
+  // ${} of a translated template).
+  const render = (a, b) => {
+    const inside = found.filter((s) => s.start >= a && s.end <= b);
+    const top = inside.filter((s) => !inside.some((o) => o !== s && o.start <= s.start && o.end >= s.end));
+    top.sort((x, y) => x.start - y.start);
+    let out = '';
+    let at = a;
+    for (const s of top) {
+      out += code.slice(at, s.start);
+      const k = JSON.stringify(s.key);
+      let rep = s.exprs ? `__tf(__D, ${k}, [${s.ranges.map(([x, y]) => render(x, y)).join(', ')}])` : `__t(__D, ${k})`;
+      if (s.jsx || s.attr) rep = `{${rep}}`;
+      out += rep;
+      at = s.end;
+    }
+    return out + code.slice(at, b);
+  };
+  return `import { __t, __tf } from ${JSON.stringify(runtimePath)};\nconst __D = ${JSON.stringify(table)};\n` + render(0, code.length);
 }

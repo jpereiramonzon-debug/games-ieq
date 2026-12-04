@@ -254,7 +254,7 @@ export function Arrows({ room, role, diff, seed, onWin }: CoopProps) {
           ) : phase === 'clue' || phase === 'shoot' ? (
             'Escondido junto à pedra. Espere o sinal de Jônatas: flecha ALÉM do menino = fuja; AQUÉM do menino = fique.'
           ) : phase === 'decide' ? (
-            <>A flecha caiu {signal === 'além' ? 'ALÉM do menino' : signal === 'aquém' ? 'AQUÉM do menino' : 'bem perto do menino'}. O que Davi faz?</>
+            <>{signal === 'além' ? 'A flecha caiu ALÉM do menino. O que Davi faz?' : signal === 'aquém' ? 'A flecha caiu AQUÉM do menino. O que Davi faz?' : 'A flecha caiu bem perto do menino. O que Davi faz?'}</>
           ) : null}
           {phase === 'result' && round && <span className="block text-[#ffe08a]">{(choice === 'flee') === round.clue.flee ? 'Certo! O sinal foi entendido.' : `Errado... ${round.clue.flee ? 'Saul queria matar Davi.' : 'Saul estava em paz.'}`}</span>}
         </Panel>
@@ -278,7 +278,7 @@ export function Arrows({ room, role, diff, seed, onWin }: CoopProps) {
         <div className="absolute inset-0 z-20 flex bg-black/55 p-3">
           <div className="rpg-frame rpg-text m-auto flex max-w-md flex-col items-center gap-2 p-3 text-center">
             <p className="text-lg">
-              {score} de {rounds} sinais entendidos
+              {`${score} de ${rounds} sinais entendidos`}
             </p>
             {score >= rounds - 1 ? (
               <p className="text-sm">Jônatas e Davi se entenderam sem dizer uma palavra.</p>

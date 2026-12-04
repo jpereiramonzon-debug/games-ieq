@@ -469,7 +469,7 @@ export function Anoint({ paused, onWin, diff = 1 }: GameProps) {
               ) : (
                 <>
                   <span className="text-sm text-[#ffe08a]">
-                    {b.name} · aparência: “{b.looks}”
+                    {`${b.name} · aparência: “${b.looks}”`}
                   </span>
                   {seen.includes(sel) ? (
                     <span className="flex flex-wrap gap-1">
