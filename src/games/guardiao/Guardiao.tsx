@@ -80,7 +80,7 @@ const ANSWERS: { a: Answer; label: string; key: string }[] = [
   { a: null, label: 'Não sei', key: '5' },
 ];
 const answerLabel = (a: Answer) => ANSWERS.find((x) => x.a === a)!.label;
-const truth = (v: number) => (v >= 1 ? 'sim' : v <= 0 ? 'não' : 'em parte');
+const truth = (v: number) => (v >= 1 ? 'Sim' : v <= 0 ? 'Não' : 'Em parte');
 
 type Phase = 'intro' | 'ask' | 'think' | 'guess' | 'won' | 'wrong' | 'lost' | 'told';
 
@@ -391,7 +391,7 @@ function Intro({ onStart }: { onStart: () => void }) {
     <div className="gd-unroll mx-auto flex w-full max-w-md flex-col items-center gap-3 text-center">
       <PixelTitle lines={[{ text: 'Guardião', k: 2 }, { text: 'da Palavra' }]} maxH={Math.round(Math.min(innerHeight * 0.22, 130))} sparkles />
       <div className="rpg-frame rpg-text w-full px-4 py-3 text-base leading-snug">
-        Pense em um <b>personagem</b> ou num <b>acontecimento</b> da Bíblia e guarde segredo.
+        {'Pense em um personagem ou num acontecimento da Bíblia e guarde segredo.'}
         <br />
         Eu vou descobrir com as minhas perguntas!
       </div>
@@ -399,7 +399,7 @@ function Intro({ onStart }: { onStart: () => void }) {
         Já pensei!
       </button>
       <p className="text-xs text-white/70">
-        {ENTRIES.filter((e) => e.kind === 'pessoa').length} personagens e {ENTRIES.filter((e) => e.kind === 'evento').length} acontecimentos no meu pergaminho
+        {`${ENTRIES.filter((e) => e.kind === 'pessoa').length} personagens e ${ENTRIES.filter((e) => e.kind === 'evento').length} acontecimentos no meu pergaminho`}
       </p>
     </div>
   );
@@ -428,7 +428,7 @@ function Asking({ n, q, qkey, lead, busy, onAnswer, onUndo }: { n: number; q: st
   return (
     <div className="mx-auto flex w-full max-w-lg flex-col gap-2">
       <div className="flex items-center gap-3 text-white">
-        <span className="t-sub text-lg">Pergunta {n}</span>
+        <span className="t-sub text-lg">{`Pergunta ${n}`}</span>
         <span className="ml-auto flex items-center gap-2 text-xs text-white/80" title="Chama da certeza">
           Certeza
           <span className="gd-lamp relative h-3 w-24 overflow-hidden rounded-full bg-black/50 ring-1 ring-[#e8b830]/60">
@@ -473,7 +473,7 @@ function Card({ e }: { e: Entry }) {
 function Guess({ e, n, wrongNow, onRight, onWrong }: { e: Entry; n: number; wrongNow: boolean; onRight: () => void; onWrong: () => void }) {
   return (
     <div className="gd-unroll mx-auto flex w-full max-w-lg flex-col gap-2 text-center">
-      <p className="t-sub text-base">Depois de {n} perguntas, eu acho que é…</p>
+      <p className="t-sub text-base">{`Depois de ${n} perguntas, eu acho que é…`}</p>
       <div className="gd-name">
         <PixelTitle as="h2" lines={[{ text: e.name.split(',')[0] }]} maxH={Math.round(Math.min(innerHeight * 0.13, 70))} sparkles />
       </div>
@@ -499,7 +499,7 @@ function Reveal({ e, title, n, onAgain, onExit }: { e: Entry; title: string; n: 
     <div className="gd-unroll mx-auto flex w-full max-w-lg flex-col gap-2">
       <PixelTitle as="h2" lines={[{ text: title, k: 2 }]} maxH={Math.round(Math.min(innerHeight * 0.14, 80))} sparkles />
       <p className="text-center text-sm text-white/85">
-        Descobri <b>{e.name}</b> em {n} perguntas. O que a Bíblia diz:
+        {`Descobri ${e.name} em ${n} perguntas. O que a Bíblia diz:`}
       </p>
       <Card e={e} />
       <Again onAgain={onAgain} onExit={onExit} />
@@ -558,7 +558,7 @@ function Told({ e, st, onAgain, onExit }: { e: Entry | 'none'; st: State; onAgai
   if (e === 'none')
     return (
       <div className="gd-unroll mx-auto flex w-full max-w-lg flex-col gap-2">
-        <p className="rpg-frame rpg-text px-4 py-3 text-lg leading-snug">Esse eu ainda não conheço! Meu pergaminho guarda {ENTRIES.length} personagens e acontecimentos. Que tal tentar outro?</p>
+        <p className="rpg-frame rpg-text px-4 py-3 text-lg leading-snug">{`Esse eu ainda não conheço! Meu pergaminho guarda ${ENTRIES.length} personagens e acontecimentos. Que tal tentar outro?`}</p>
         <Again onAgain={onAgain} onExit={onExit} />
       </div>
     );
@@ -566,7 +566,7 @@ function Told({ e, st, onAgain, onExit }: { e: Entry | 'none'; st: State; onAgai
   const diff = conflicts(e, st.steps).filter((s) => written(e, s.k));
   return (
     <div className="gd-unroll mx-auto flex min-h-0 w-full max-w-lg flex-col gap-2">
-      <p className="t-sub text-center text-lg">Era {e.name}! Vamos ver o que a Bíblia diz:</p>
+      <p className="t-sub text-center text-lg">{`Era ${e.name}! Vamos ver o que a Bíblia diz:`}</p>
       <Card e={e} />
       {diff.length > 0 && (
         <div className="rpg-frame rpg-text px-4 py-2 text-sm leading-snug">
@@ -574,7 +574,7 @@ function Told({ e, st, onAgain, onExit }: { e: Entry | 'none'; st: State; onAgai
           <ul className="list-disc space-y-0.5 pl-5">
             {diff.map((s) => (
               <li key={s.k}>
-                {QTEXT.get(s.k)} Você: <b>{answerLabel(s.a)}</b>. No texto: <b>{truth(val(e, s.k))}</b>.
+                {QTEXT.get(s.k)} {`Você: ${answerLabel(s.a)}. No texto: ${truth(val(e, s.k))}.`}
               </li>
             ))}
           </ul>
