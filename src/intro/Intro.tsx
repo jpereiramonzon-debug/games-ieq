@@ -8,7 +8,7 @@
  * A tap during the opening video goes straight to the title loop. If a video cannot play
  * (offline, data saver, reduced motion) its still is shown instead.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { RotateCw, Settings } from 'lucide-react';
 import { enterFullscreen } from '../ui/fullscreen';
 import { cx } from '../ui/kit';
@@ -23,6 +23,15 @@ const PLAQUES_AT = 7.8;
 /** Plaques in the 1920x1080 frame, as % of it. */
 const PLAY = { left: (552 / 1920) * 100, top: (932 / 1080) * 100, width: (393 / 1920) * 100, height: (90 / 1080) * 100 };
 const OPTS = { ...PLAY, left: (973 / 1920) * 100 };
+
+/**
+ * A 16:9 box that covers the screen, zoomed at most `zoom` times past "fit" (so the important
+ * parts of the picture are never cut); `bias` places the crop (0 = keep the top, 0.5 = centre).
+ */
+function stage(zoom: number, bias: number): CSSProperties {
+  const w = `min(max(100cqw, 100cqh * 16 / 9), min(100cqw, 100cqh * 16 / 9) * ${zoom})`;
+  return { width: w, aspectRatio: '16 / 9', left: '50%', top: `calc((100cqh - ${w} * 9 / 16) * ${bias})`, transform: 'translateX(-50%)' };
+}
 
 /** 720p for phones, 1080p for big screens. */
 function size() {
@@ -44,6 +53,20 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
   // landscape, and the first tap asks for full screen locked to landscape (Android turns the
   // screen by itself; elsewhere the player turns the phone).
   const [upright, setUpright] = useState(() => matchMedia('(orientation: portrait) and (pointer: coarse)').matches);
+  // Touch devices: the first tap anywhere only puts the game in full screen (browsers allow it
+  // only after a tap); the next taps act as usual.
+  const touch = useState(() => matchMedia('(pointer: coarse)').matches && document.fullscreenEnabled !== false)[0];
+  const [full, setFull] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    document.addEventListener('webkitfullscreenchange', on);
+    return () => {
+      document.removeEventListener('fullscreenchange', on);
+      document.removeEventListener('webkitfullscreenchange', on);
+    };
+  }, []);
+  const needFull = (touch || upright) && !full;
   useEffect(() => {
     const mq = matchMedia('(orientation: portrait) and (pointer: coarse)');
     const on = () => setUpright(mq.matches);
@@ -91,6 +114,15 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
     };
   }, [phase, titleStill]);
 
+  // The tap that brings the title must not also press the button that appears under the finger
+  // (the browser sends its click right after): the title answers only a moment later.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (phase !== 'title') return;
+    const t = window.setTimeout(() => setArmed(true), 400);
+    return () => window.clearTimeout(t);
+  }, [phase]);
+
   const start = () => {
     enterFullscreen();
     setOut(true);
@@ -98,15 +130,15 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
 
   const tap = () => {
     if (out) return;
-    if (upright && !document.fullscreenElement) {
-      // First tap while upright only turns the screen.
+    if (needFull) {
       enterFullscreen();
+      setFull(true); // iPhone cannot go full screen: do not ask again.
       return;
     }
     if (phase === 'opening') {
       enterFullscreen();
       setPhase('title');
-    } else start();
+    } else if (armed) start();
   };
 
   useEffect(() => {
@@ -146,10 +178,10 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
       onPointerDown={tap}
       role="presentation"
     >
-      {/* A blurred still fills the space around the 16:9 picture. */}
+      {/* A blurred still fills whatever the picture does not cover. */}
       <img src={isTitle ? LOOP_STILL : INTRO_STILL} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl" />
-      <div className="absolute left-1/2 top-1/2 aspect-video w-[min(100cqw,calc(100cqh*16/9))] -translate-x-1/2 -translate-y-1/2 overflow-hidden shadow-[0_0_40px_#0008]">
-        {/* Title loop underneath; it fades in over the end of the opening. */}
+      {/* Title loop: fills the screen; on very wide phones it loses some sand at the bottom. */}
+      <div className="absolute overflow-hidden" style={stage(1.4, 0.3)}>
         {titleStill ? (
           <img src={LOOP_STILL} alt="Guardiões da Palavra" className="absolute inset-0 h-full w-full" />
         ) : (
@@ -158,61 +190,56 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
             <source src={`${VID}titulo-loop-${s}.webm`} type="video/webm" />
           </video>
         )}
-        {!reduce && (
-          <video
-            ref={opening}
-            className={cx('absolute inset-0 h-full w-full transition-opacity duration-700', isTitle && 'pointer-events-none opacity-0')}
-            muted
-            playsInline
-            preload="auto"
-            disablePictureInPicture
-            aria-label="Abertura de Guardiões da Palavra"
-          >
+      </div>
+      {/* Opening: fills the screen as far as the title (top) and the plaques (bottom) allow. */}
+      {!reduce && (
+        <div className={cx('absolute overflow-hidden transition-opacity duration-700', isTitle && 'pointer-events-none opacity-0')} style={stage(1.14, 0.7)}>
+          <video ref={opening} className="absolute inset-0 h-full w-full" muted playsInline preload="auto" disablePictureInPicture aria-label="Abertura de Guardiões da Palavra">
             {/* H.264 first (hardware decoding, Safari); VP9 for browsers without it. */}
             <source src={`${VID}abertura-${s}.mp4`} type="video/mp4" />
             <source src={`${VID}abertura-${s}.webm`} type="video/webm" />
           </video>
-        )}
-        {!isTitle && plaques && (
-          <nav aria-label="Menu principal" onPointerDown={(e) => e.stopPropagation()}>
-            <button
-              data-intro-btn
-              aria-label="Jogar"
-              className={btn}
-              style={{ left: `${PLAY.left}%`, top: `${PLAY.top}%`, width: `${PLAY.width}%`, height: `${PLAY.height}%` }}
-              onClick={start}
-            />
-            <button
-              data-intro-btn
-              aria-label="Opções"
-              className={btn}
-              style={{ left: `${OPTS.left}%`, top: `${OPTS.top}%`, width: `${OPTS.width}%`, height: `${OPTS.height}%` }}
-              onClick={onSettings}
-            />
-          </nav>
-        )}
-        {isTitle && !out && (
-          <>
-            <button data-intro-btn aria-label="Jogar" className="absolute inset-0 outline-none" onClick={start} onPointerDown={(e) => e.stopPropagation()} />
-            {/* Gold pixel lettering, like the title; blinks like an old "press start". */}
-            <div className="intro-tap pointer-events-none absolute inset-x-0 bottom-[5%] mx-auto w-[62%]">
-              <PixelTitle as="p" lines={[{ text: 'Toque para jogar' }]} maxH={Math.round(Math.min(innerHeight, innerWidth) * 0.16)} animate={false} />
-            </div>
-            <button
-              data-intro-btn
-              aria-label="Opções"
-              className="rpg-wood absolute bottom-[4%] right-[3%] grid size-[clamp(2.5rem,9cqh,3.5rem)] place-items-center"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={onSettings}
-            >
-              <Settings className="size-1/2" aria-hidden />
-            </button>
-          </>
-        )}
-      </div>
-      {upright && (
+          {!isTitle && plaques && (
+            <nav aria-label="Menu principal" onPointerDown={(e) => e.stopPropagation()}>
+              <button
+                data-intro-btn
+                aria-label="Jogar"
+                className={btn}
+                style={{ left: `${PLAY.left}%`, top: `${PLAY.top}%`, width: `${PLAY.width}%`, height: `${PLAY.height}%` }}
+                onClick={start}
+              />
+              <button
+                data-intro-btn
+                aria-label="Opções"
+                className={btn}
+                style={{ left: `${OPTS.left}%`, top: `${OPTS.top}%`, width: `${OPTS.width}%`, height: `${OPTS.height}%` }}
+                onClick={onSettings}
+              />
+            </nav>
+          )}
+        </div>
+      )}
+      {isTitle && !out && (
+        <>
+          {!needFull && armed && <button data-intro-btn aria-label="Jogar" className="absolute inset-0 outline-none" onClick={start} onPointerDown={(e) => e.stopPropagation()} />}
+          {/* Gold pixel lettering, like the title; blinks like an old "press start". */}
+          <div className="intro-tap pointer-events-none absolute inset-x-0 bottom-[6%] mx-auto w-[min(62%,calc(100cqh*1.1))]">
+            <PixelTitle as="p" lines={[{ text: 'Toque para jogar' }]} maxH={Math.round(Math.min(innerHeight, innerWidth) * 0.16)} animate={false} />
+          </div>
+          <button
+            data-intro-btn
+            aria-label="Opções"
+            className="rpg-wood absolute bottom-[max(4%,env(safe-area-inset-bottom))] right-[max(3%,env(safe-area-inset-right))] grid size-[clamp(2.5rem,9cqh,3.5rem)] place-items-center"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onSettings}
+          >
+            <Settings className="size-1/2" aria-hidden />
+          </button>
+        </>
+      )}
+      {needFull && (
         <p className="intro-tap rpg-text pointer-events-none absolute right-2 top-2 flex items-center gap-1.5 rounded-sm bg-black/55 px-2 py-1 text-sm">
-          <RotateCw size={18} aria-hidden /> Toque para jogar em tela cheia
+          <RotateCw size={18} aria-hidden /> Toque para tela cheia
         </p>
       )}
       {out && <Mosaic mode="out" edges ms={900} onEnd={onDone} />}

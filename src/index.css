@@ -396,8 +396,8 @@ button.rpg-wood:focus-visible {
 }
 .cover-off {
   transform: scale(0.8);
-  opacity: 0.55;
-  filter: saturate(0.6) brightness(0.8);
+  /* Darkened, not see-through: the diamond background must not show through the art. */
+  filter: saturate(0.6) brightness(0.5);
 }
 .cover-on {
   transform: scale(1);
