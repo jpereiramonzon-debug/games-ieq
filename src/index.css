@@ -583,3 +583,238 @@ button.rpg-wood:focus-visible {
     0 10px 0 #02040e;
   color: #fff6dc;
 }
+
+/* ---------------------------------------------------------------- Guardião da Palavra */
+.gd-screen {
+  background: #060a22;
+}
+.gd-backdrop {
+  background:
+    radial-gradient(ellipse 60% 70% at 26% 55%, #3a3a8a 0%, transparent 70%),
+    radial-gradient(ellipse at 50% 120%, #4a2a10 0%, transparent 55%),
+    linear-gradient(#070b26, #101a4a 55%, #1a1030);
+}
+@media (orientation: portrait) {
+  .gd-backdrop {
+    background:
+      radial-gradient(ellipse 80% 45% at 50% 26%, #3a3a8a 0%, transparent 70%),
+      radial-gradient(ellipse at 50% 120%, #4a2a10 0%, transparent 55%),
+      linear-gradient(#070b26, #101a4a 55%, #1a1030);
+  }
+}
+/* Temple arches far behind, in silhouette. */
+.gd-arches {
+  opacity: 0.35;
+  background:
+    radial-gradient(ellipse 7% 22% at 10% 40%, #000 98%, transparent 100%),
+    radial-gradient(ellipse 7% 22% at 90% 40%, #000 98%, transparent 100%),
+    repeating-linear-gradient(90deg, transparent 0 9%, #0a0f30 9% 11%, transparent 11% 20%);
+  mask-image: linear-gradient(transparent 0%, #000 30%, #000 80%, transparent);
+}
+.gd-drift {
+  animation: gd-drift 16s ease-in-out infinite alternate;
+}
+@keyframes gd-drift {
+  from {
+    transform: translate(-1.2%, 0.6%) scale(1.02);
+  }
+  to {
+    transform: translate(1.2%, -0.6%) scale(1.05);
+  }
+}
+/* Light behind the Guardian: brighter as he grows surer. */
+.gd-halo {
+  background: radial-gradient(circle, rgb(255 214 120 / calc(0.18 + var(--glow) * 0.32)) 0%, rgb(255 180 80 / calc(var(--glow) * 0.12)) 38%, transparent 68%);
+  animation: gd-halo 3.2s ease-in-out infinite;
+  transition: background 0.6s;
+}
+@keyframes gd-halo {
+  50% {
+    transform: translateX(-50%) scale(1.06);
+  }
+}
+.gd-runes {
+  transform: translateX(-50%) perspective(400px) rotateX(72deg);
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 0 6px #ffc84a99);
+}
+.gd-spin {
+  animation: gd-spin 40s linear infinite;
+  transform-origin: center;
+}
+.gd-spin-rev {
+  animation: gd-spin 26s linear infinite reverse;
+  transform-origin: center;
+}
+@keyframes gd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.gd-shadow {
+  background: radial-gradient(closest-side, #000c, transparent);
+  animation: gd-shadow 2.8s ease-in-out infinite;
+}
+@keyframes gd-shadow {
+  50% {
+    transform: translateX(-50%) scaleX(0.92);
+    opacity: 0.8;
+  }
+}
+/* Breathing and a slight sway, pivoting on the feet. */
+.gd-idle {
+  transform-origin: 50% 100%;
+  animation:
+    gd-breathe 2.8s ease-in-out infinite,
+    gd-sway 7s ease-in-out infinite;
+}
+@keyframes gd-breathe {
+  50% {
+    scale: 1.015 0.985;
+    translate: 0 -0.6%;
+  }
+}
+@keyframes gd-sway {
+  0%,
+  100% {
+    rotate: -0.8deg;
+  }
+  50% {
+    rotate: 0.8deg;
+  }
+}
+.gd-char {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  transform-origin: 50% 100%;
+  user-select: none;
+  filter: drop-shadow(0 0 1px #0008);
+}
+/* Whip: the old pose squashes and blurs away, the new one stretches in and settles. */
+.gd-out {
+  animation: gd-out 0.16s ease-in forwards;
+}
+@keyframes gd-out {
+  to {
+    transform: scale(1.06, 0.9);
+    opacity: 0;
+    filter: blur(3px);
+  }
+}
+.gd-in {
+  animation: gd-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+@keyframes gd-in {
+  0% {
+    transform: scale(0.92, 1.08) translateY(2%);
+    opacity: 0;
+    filter: blur(3px) brightness(1.6);
+  }
+  45% {
+    transform: scale(1.04, 0.97);
+    opacity: 1;
+    filter: none;
+  }
+  100% {
+    transform: none;
+  }
+}
+.gd-spark {
+  position: absolute;
+  background: #fff2b0;
+  box-shadow: 0 0 8px #ffd23a;
+  rotate: 45deg;
+  animation: gd-spark 0.8s ease-out forwards;
+}
+@keyframes gd-spark {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1);
+    opacity: 0;
+  }
+}
+.gd-flash {
+  background: radial-gradient(circle at 30% 45%, #fff8d8, #fff8d800 60%);
+  animation: gd-flash 0.45s ease-out forwards;
+}
+@keyframes gd-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* A scroll unrolling: the question card and every panel. */
+.gd-unroll {
+  transform-origin: 50% 0;
+  animation: gd-unroll 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes gd-unroll {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
+}
+.gd-name {
+  animation: gd-name 0.6s 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards;
+}
+@keyframes gd-name {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.gd-lamp > span {
+  background: linear-gradient(90deg, #c8780e, #ffd84a, #fff7c8);
+  box-shadow: 0 0 8px #ffd23a;
+}
+.gd-dots::after {
+  content: "";
+  animation: gd-dots 1s steps(4) infinite;
+}
+@keyframes gd-dots {
+  0% {
+    content: "";
+  }
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
+}
+/* Selector cover. */
+.gd-cover {
+  background:
+    radial-gradient(circle at 50% 40%, #ffd87a 0%, #c8780e55 30%, transparent 60%),
+    linear-gradient(#0a1440, #2a1a50);
+}
+.gd-cover > img {
+  position: absolute;
+  inset: 8% 0 0;
+  width: 100%;
+  height: 92%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gd-idle,
+  .gd-drift,
+  .gd-halo,
+  .gd-spin,
+  .gd-spin-rev,
+  .gd-shadow {
+    animation: none;
+  }
+}

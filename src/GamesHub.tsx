@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { RunBanner } from './games/run/Banner';
+import { GuardiaoCover } from './games/guardiao/Cover';
 import { useBgm } from './games/bgm';
 import { heroCard } from './games/pixel/heroes';
 import { useT } from './i18n';
@@ -15,8 +16,9 @@ const Noah = lazy(() => import('./games/noah/Noah'));
 const Joseph = lazy(() => import('./games/joseph/Joseph'));
 const Esther = lazy(() => import('./games/esther/Esther'));
 const Life = lazy(() => import('./games/life/Life'));
+const Guardiao = lazy(() => import('./games/guardiao/Guardiao'));
 
-export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run';
+export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run' | 'guardiao';
 
 export default function GamesHub({ game, setGame, onSettings, silent = false }: { game: GameId | null; setGame: (g: GameId | null) => void; onSettings: () => void; silent?: boolean }) {
   // An invite to the two-player mode goes straight to David.
@@ -37,7 +39,7 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
   useBgm(game === null && !silent ? 'menu' : null, 0);
   const back = () => setGame(null);
   if (game) {
-    const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun }[game];
+    const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun, guardiao: Guardiao }[game];
     return (
       <Suspense fallback={<Loading />}>
         <G onBack={back} />
@@ -65,27 +67,69 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
       progress: `${best.jesusRun ?? 0} m`,
       onPlay: () => setGame('run'),
     },
-    { id: 'david', title: 'Davi', tag: 'Modo história', blurb: 'O pastor de Belém: ovelhas, o leão, a harpa do rei, Golias e a amizade com Jônatas. Tem modo em dupla!', art: img(heroCard('davi')), progress: `${davi.length}/6`, onPlay: () => setGame('david') },
-    { id: 'samson', title: 'Sansão', tag: 'Modo história', blurb: 'A força que vem de Deus: o leão, as raposas, as portas de Gaza e o templo.', art: img(heroCard('sansao')), progress: `${sansao.length}/6`, onPlay: () => setGame('samson') },
-    { id: 'peter', title: 'Pedro', tag: 'Modo história', blurb: 'O pescador que andou sobre as águas, negou, chorou e foi restaurado.', art: img(heroCard('pedro')), progress: `${pedro.length}/6`, onPlay: () => setGame('peter') },
-    { id: 'joseph', title: 'José', tag: 'Modo história', blurb: 'Dos sonhos à cisterna, da prisão ao palácio do Egito: Deus transforma o mal em bem.', art: img(heroCard('jose')), progress: `${jose.length}/7`, onPlay: () => setGame('joseph') },
+    {
+      id: 'david',
+      title: 'Davi',
+      tag: 'Modo história',
+      blurb: 'O pastor de Belém: ovelhas, o leão, a harpa do rei, Golias e a amizade com Jônatas. Tem modo em dupla!',
+      art: img(heroCard('davi')),
+      progress: `${davi.length}/6`,
+      onPlay: () => setGame('david'),
+    },
+    {
+      id: 'samson',
+      title: 'Sansão',
+      tag: 'Modo história',
+      blurb: 'A força que vem de Deus: o leão, as raposas, as portas de Gaza e o templo.',
+      art: img(heroCard('sansao')),
+      progress: `${sansao.length}/6`,
+      onPlay: () => setGame('samson'),
+    },
+    {
+      id: 'peter',
+      title: 'Pedro',
+      tag: 'Modo história',
+      blurb: 'O pescador que andou sobre as águas, negou, chorou e foi restaurado.',
+      art: img(heroCard('pedro')),
+      progress: `${pedro.length}/6`,
+      onPlay: () => setGame('peter'),
+    },
+    {
+      id: 'joseph',
+      title: 'José',
+      tag: 'Modo história',
+      blurb: 'Dos sonhos à cisterna, da prisão ao palácio do Egito: Deus transforma o mal em bem.',
+      art: img(heroCard('jose')),
+      progress: `${jose.length}/7`,
+      onPlay: () => setGame('joseph'),
+    },
     { id: 'noah', title: 'Noé', tag: 'Modo história', blurb: 'A arca, os animais e o arco-íris.', art: img(heroCard('noe')), progress: `${noe.length}/5`, wip: true, onPlay: () => undefined },
-    { id: 'esther', title: 'Ester', tag: 'Modo história', blurb: 'A rainha corajosa que salvou o seu povo.', art: img(heroCard('ester')), progress: `${ester.length}/10`, wip: true, onPlay: () => undefined },
+    {
+      id: 'esther',
+      title: 'Ester',
+      tag: 'Modo história',
+      blurb: 'A rainha corajosa que salvou o seu povo.',
+      art: img(heroCard('ester')),
+      progress: `${ester.length}/10`,
+      wip: true,
+      onPlay: () => undefined,
+    },
+    {
+      id: 'guardiao',
+      title: 'Guardião da Palavra',
+      tag: 'Adivinhação',
+      blurb: 'Pense num personagem ou acontecimento da Bíblia: o Guardião descobre com perguntas!',
+      progress: null,
+      art: <GuardiaoCover />,
+      onPlay: () => setGame('guardiao'),
+    },
   ];
   // Biblical chronology: Genesis (Noah, Joseph), Judges (Samson), Samuel (David), Esther, the
-  // Gospels (Jesus and his run), then Peter (Gospels and Acts).
-  const CHRONO = ['noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter'];
+  // Gospels (Jesus and his run), then Peter (Gospels and Acts); the whole-Bible quiz last.
+  const CHRONO = ['noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter', 'guardiao'];
   covers.sort((a, b) => CHRONO.indexOf(a.id) - CHRONO.indexOf(b.id));
   return (
-    <Selector
-      covers={covers}
-      onSettings={onSettings}
-      footer={
-        <p className="shrink-0 px-3 pb-1 text-center text-[10px] text-white/45">
-          Músicas: Purrple Cat (purrplecat.com), licença CC BY 4.0.
-        </p>
-      }
-    />
+    <Selector covers={covers} onSettings={onSettings} footer={<p className="shrink-0 px-3 pb-1 text-center text-[10px] text-white/45">Músicas: Purrple Cat (purrplecat.com), licença CC BY 4.0.</p>} />
   );
 }
 
