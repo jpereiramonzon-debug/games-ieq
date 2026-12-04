@@ -136,7 +136,6 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
                 className={cx('cover', i === active ? 'cover-on' : 'cover-off', c.wip && 'cursor-not-allowed')}
               >
                 <span className="cover-art">{c.art}</span>
-                <span className="cover-tag t-sub">{c.tag}</span>
                 {c.wip && (
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/55">
                     <span className="h-9 w-9 animate-spin rounded-full border-4 border-[#e8b830] border-t-transparent" aria-hidden />
