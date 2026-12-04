@@ -63,3 +63,6 @@ export const VOICE_TAKES: Record<string, string[]> = {
   'vacuo-03': ['a', 'b'],
   'vacuo-04': ['a', 'b'],
 };
+
+/** English and Spanish versions (one take, same voice), filled in by the dubbing script. */
+export const VOICE_I18N: Record<string, string[]> = { en: [], es: [] };

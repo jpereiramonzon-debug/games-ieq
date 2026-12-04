@@ -1,5 +1,5 @@
 /**
- * Recorded voices of the story dialogs (Portuguese). Each line is found by a
+ * Recorded voices of the story dialogs (Portuguese, plus English and Spanish versions in the same voices). Each line is found by a
  * hash of its exact text in the generated index; lines without a recording stay
  * silent. Only one line plays at a time and the music is lowered meanwhile.
  */
@@ -44,7 +44,9 @@ let stop: (() => void) | null = null;
 let token = 0;
 let duckTimer = 0;
 
-const enabled = () => get().storyVoices && get().lang === 'pt';
+// Every language has its own recordings (looked up by the text of the line, which is already
+// translated); a line without one stays silent.
+const enabled = () => get().storyVoices;
 
 /** Fetch a line ahead of time (the next one in a dialog). */
 export function preloadLine(text?: string) {
