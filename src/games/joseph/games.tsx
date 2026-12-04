@@ -367,7 +367,7 @@ function makeBow(kind: 'sheaf' | 'star') {
             ))}
           </div>
           <span className="flex w-full items-center gap-2 text-xs">
-            <span className="flex-1">Toque num {kind === 'sheaf' ? 'feixe' : 'astro'}: ele e os vizinhos (cima, baixo, lados) mudam. Verde = inclinado.</span>
+            <span className="flex-1">{kind === 'sheaf' ? 'Toque num feixe: ele e os vizinhos (cima, baixo, lados) mudam. Verde = inclinado.' : 'Toque num astro: ele e os vizinhos (cima, baixo, lados) mudam. Verde = inclinado.'}</span>
             <button className="rpg-wood px-3 py-1 text-sm" onClick={() => (setG(start.current), setMoves(0))}>
               Recomeçar
             </button>
