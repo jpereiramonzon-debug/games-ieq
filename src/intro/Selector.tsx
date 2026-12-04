@@ -5,7 +5,7 @@
  */
 import { DiamondBg } from './DiamondBg';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Settings, Trophy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Lock, Settings, Trophy } from 'lucide-react';
 import { cx } from '../ui/kit';
 import { PixelTitle } from '../ui/PixelTitle';
 
@@ -49,7 +49,10 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
     const el = itemAt(Math.max(0, Math.min(covers.length - 1, i)));
     const s = strip.current;
     if (!el || !s) return;
-    s.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - s.clientWidth / 2, behavior: smooth ? 'smooth' : 'auto' });
+    s.scrollTo({
+      left: el.offsetLeft + el.offsetWidth / 2 - s.clientWidth / 2,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
   };
 
   // Start on the last cover viewed.
@@ -151,9 +154,9 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
         </button>
       </div>
 
-      <div className="mx-auto flex w-full max-w-xl shrink-0 flex-col items-center gap-1.5 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center landscape:flex-row landscape:gap-3 landscape:text-left">
+      <div className="mx-auto mb-[max(0.5rem,env(safe-area-inset-bottom))] flex w-[calc(100%-1.5rem)] max-w-xl shrink-0 flex-col items-center gap-1.5 rounded-lg bg-[#02040c]/80 px-3 py-2 text-center shadow-[0_0_0_1px_#ffffff14,0_8px_24px_#000a] backdrop-blur-sm landscape:flex-row landscape:gap-3 landscape:text-left short:py-1.5">
         <div className="min-w-0 flex-1">
-          <p className="rpg-text text-sm leading-snug text-white/85 landscape:line-clamp-2">{cur.blurb}</p>
+          <p className="text-sm leading-snug text-white/90 landscape:line-clamp-2">{cur.blurb}</p>
           <div className="mt-1 flex items-center justify-center gap-1 landscape:justify-start" aria-hidden>
             {covers.map((c, i) => (
               <span key={c.id} className={cx('h-2 rounded-full transition-all', i === active ? 'w-5 bg-[#ffd23a]' : 'w-2 bg-white/35')} />
@@ -166,8 +169,14 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
               <Trophy size={15} /> {cur.progress}
             </span>
           )}
-          <button onClick={cur.onPlay} disabled={cur.wip} className="rpg-wood rpg-text min-h-12 px-6 text-xl disabled:opacity-50">
-            {cur.wip ? 'Em breve' : 'Jogar'}
+          <button onClick={cur.onPlay} disabled={cur.wip} className="rpg-wood font-pixel flex min-h-12 items-center gap-2 px-6 text-xl disabled:cursor-not-allowed disabled:grayscale-[0.6]">
+            {cur.wip ? (
+              <>
+                <Lock size={16} aria-hidden /> Em breve
+              </>
+            ) : (
+              'Jogar'
+            )}
           </button>
         </div>
       </div>

@@ -32,6 +32,12 @@ body {
   height: 100%;
 }
 
+/* The interface is drawn for phones; on big screens everything in rem (type, spacing, panels)
+   grows with the shorter side of the window: 16px on phones, up to 22px on a large monitor. */
+html {
+  font-size: clamp(16px, calc(8px + 1.25vmin), 22px);
+}
+
 #root {
   height: 100vh;
   height: 100dvh;
@@ -258,6 +264,66 @@ button.rpg-wood:focus-visible {
     1px 1px #3a2414,
     -1px 1px #3a2414,
     2px 2px 0 #3a241466;
+}
+
+/* Parchment panels read as dark ink, like a printed page: white outlined letters on beige were
+   hard to read. Accents written for dark backgrounds are mapped to deep inks of the same hue.
+   Wood plaques inside a panel keep their light lettering. */
+.rpg-frame.rpg-text {
+  color: #2b1808;
+  text-shadow: 0 1px 0 #fff6dc99;
+}
+.rpg-wood {
+  color: #fff4d6;
+  text-shadow:
+    1px 0 #2a1404,
+    -1px 0 #2a1404,
+    0 1px #2a1404,
+    0 -1px #2a1404,
+    1px 2px #2a1404;
+}
+.rpg-frame.rpg-text
+  :is(
+    [class*="text-[#ffe08a]"],
+    [class*="text-[#ffe066]"],
+    [class*="text-[#ffd23a]"],
+    [class*="text-[#ffe9a0]"],
+    [class*="text-[#ffe8a0]"],
+    [class*="text-[#ffd07a]"],
+    [class*="text-[#e0a92e]"]
+  ):not(.rpg-wood, .rpg-wood *) {
+  color: #8a4606;
+}
+.rpg-frame.rpg-text
+  :is(
+    [class*="text-[#ff8a8a]"],
+    [class*="text-[#ffb0a0]"],
+    [class*="text-[#ffb08a]"]
+  ):not(.rpg-wood, .rpg-wood *) {
+  color: #a8281a;
+}
+.rpg-frame.rpg-text
+  :is(
+    [class*="text-[#9af06a]"],
+    [class*="text-[#b8f07a]"],
+    [class*="text-[#e8ffd8]"]
+  ):not(.rpg-wood, .rpg-wood *) {
+  color: #2a6a14;
+}
+.rpg-frame.rpg-text
+  :is(
+    [class*="text-[#9ae0ff]"],
+    [class*="text-[#7ab4ff]"],
+    [class*="text-[#7ab0ff]"]
+  ):not(.rpg-wood, .rpg-wood *) {
+  color: #1a4490;
+}
+.rpg-frame.rpg-text
+  :is(.text-white, [class*="text-white/"], [class*="text-[#f4e4c0]"]):not(
+    .rpg-wood,
+    .rpg-wood *
+  ) {
+  color: #2b1808;
 }
 
 /* Blinking action button when something can be used. */

@@ -3,26 +3,32 @@ import { ArrowLeft, Trophy } from 'lucide-react';
 import { useT } from '../i18n';
 import { useStore } from '../store';
 import { PixelTitle } from '../ui/PixelTitle';
+import { DiamondBg } from '../intro/DiamondBg';
 
 export function GameShell({ id, title, score, onBack, children }: { id: string; title: string; score?: ReactNode; onBack: () => void; children: ReactNode }) {
   const t = useT();
   const best = useStore((s) => s.best[id] ?? 0);
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-4 animate-rise">
-      <header className="flex items-center gap-3">
-        <button onClick={onBack} aria-label={t('game.back')} className="grid h-11 w-11 place-items-center rounded-full bg-white/8 hover:bg-white/15">
-          <ArrowLeft size={20} />
-        </button>
-        <div className="min-w-0 flex-1">
-          <PixelTitle as="h2" lines={[{ text: title }]} maxH={30} className="!mx-0" />
-        </div>
-        {score !== undefined && <span className="rounded-xl bg-accent/15 px-3 py-1.5 font-semibold tabular-nums text-accent">{score}</span>}
-        <span className="flex items-center gap-1 text-sm tabular-nums text-muted" title={t('game.best')}>
-          <Trophy size={15} /> {best}
-        </span>
-      </header>
-      {children}
-    </div>
+    <>
+      {/* Same tile pattern as the game selector, quieter so the text on top stays easy to read.
+        Outside the animated box: a transform would pin a fixed layer to the box, not the screen. */}
+      <DiamondBg dim className="pixelated pointer-events-none fixed inset-0 z-0 h-full w-full" />
+      <div className="relative z-10 mx-auto flex max-w-xl flex-col gap-4 animate-rise">
+        <header className="flex items-center gap-3">
+          <button onClick={onBack} aria-label={t('game.back')} className="rpg-wood grid h-11 w-11 shrink-0 place-items-center">
+            <ArrowLeft size={20} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <PixelTitle as="h2" lines={[{ text: title }]} maxH={30} className="!mx-0" />
+          </div>
+          {score !== undefined && <span className="rounded-xl bg-accent/15 px-3 py-1.5 font-semibold tabular-nums text-accent">{score}</span>}
+          <span className="t-sub flex items-center gap-1 text-sm tabular-nums" title={t('game.best')}>
+            <Trophy size={15} /> {best}
+          </span>
+        </header>
+        {children}
+      </div>
+    </>
   );
 }
 

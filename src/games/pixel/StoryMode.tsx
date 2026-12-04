@@ -470,7 +470,7 @@ function Story({ saga, chapter, onExit, onNext }: { saga: Saga; chapter: SChapte
               ))}
             </p>
             <div className="rpg-frame rpg-text mt-3 flex w-full max-w-md flex-col items-center gap-2 p-3 short:mt-2 short:max-w-2xl short:flex-row short:flex-wrap short:justify-center short:gap-2 short:p-2">
-              <p className="w-full text-sm">
+              <p className="w-full text-base leading-snug short:text-sm">
                 <span className="text-[#ffe08a]">{chapter.title}</span>
                 <span className="opacity-80"> · {earned < 3 ? (diff === 0 ? 'No Fácil o máximo é 2 estrelas.' : 'Jogue de novo para tirar 3 estrelas!') : 'Perfeito!'}</span>
               </p>

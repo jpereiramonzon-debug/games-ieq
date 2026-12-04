@@ -10,7 +10,8 @@ import { useEffect, useRef, type RefObject } from 'react';
 /** Drift speed in canvas px per second (the canvas is half the screen resolution). */
 const DRIFT = 7;
 
-export function DiamondBg({ scroller }: { scroller?: RefObject<HTMLElement | null> }) {
+/** `dim`: a quieter version for screens with a lot of text on top (game menus). */
+export function DiamondBg({ scroller, dim = false, className }: { scroller?: RefObject<HTMLElement | null>; dim?: boolean; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
@@ -40,7 +41,7 @@ export function DiamondBg({ scroller }: { scroller?: RefObject<HTMLElement | nul
           if (k <= 0.04) continue;
           const r = Math.max(1, Math.round(S * 0.62 * Math.pow(k, 0.7) * breathe));
           // Lighter blue in the middle, deeper toward the edges.
-          g.fillStyle = `hsl(220 68% ${Math.round(24 + 26 * k)}%)`;
+          g.fillStyle = dim ? `hsl(222 55% ${Math.round(12 + 14 * k)}%)` : `hsl(220 68% ${Math.round(24 + 26 * k)}%)`;
           g.beginPath();
           g.moveTo(x, y - r);
           g.lineTo(x + r, y);
@@ -73,6 +74,6 @@ export function DiamondBg({ scroller }: { scroller?: RefObject<HTMLElement | nul
       el?.removeEventListener('scroll', redraw);
       cancelAnimationFrame(raf);
     };
-  }, [scroller]);
-  return <canvas ref={ref} className="pixelated pointer-events-none absolute inset-0 -z-10 h-full w-full" aria-hidden />;
+  }, [scroller, dim]);
+  return <canvas ref={ref} className={className ?? 'pixelated pointer-events-none absolute inset-0 -z-10 h-full w-full'} aria-hidden />;
 }
