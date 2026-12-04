@@ -13,6 +13,7 @@ import { RotateCw, Settings } from 'lucide-react';
 import { enterFullscreen } from '../ui/fullscreen';
 import { cx } from '../ui/kit';
 import { Mosaic } from './Mosaic';
+import { PixelTitle } from '../ui/PixelTitle';
 
 const VID = '/media/videos/';
 export const INTRO_STILL = '/media/imagens/abertura-final.webp';
@@ -193,9 +194,10 @@ export function Intro({ onDone, onSettings }: { onDone: () => void; onSettings: 
         {isTitle && !out && (
           <>
             <button data-intro-btn aria-label="Jogar" className="absolute inset-0 outline-none" onClick={start} onPointerDown={(e) => e.stopPropagation()} />
-            <p className="intro-tap rpg-text pointer-events-none absolute inset-x-0 bottom-[7%] text-center font-pixel text-[clamp(1.1rem,5.5cqh,2.4rem)] font-bold uppercase tracking-widest text-[#ffd84a] [text-shadow:3px_3px_0_#3a1a02,0_0_14px_#000]">
-              Toque para jogar
-            </p>
+            {/* Gold pixel lettering, like the title; blinks like an old "press start". */}
+            <div className="intro-tap pointer-events-none absolute inset-x-0 bottom-[5%] mx-auto w-[62%]">
+              <PixelTitle as="p" lines={[{ text: 'Toque para jogar' }]} maxH={Math.round(Math.min(innerHeight, innerWidth) * 0.16)} animate={false} />
+            </div>
             <button
               data-intro-btn
               aria-label="Opções"
