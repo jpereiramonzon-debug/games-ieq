@@ -125,8 +125,9 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
     },
   ];
   // Biblical chronology: Genesis (Noah, Joseph), Judges (Samson), Samuel (David), Esther, the
-  // Gospels (Jesus and his run), then Peter (Gospels and Acts); the whole-Bible quiz last.
-  const CHRONO = ['noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter', 'guardiao'];
+  // Gospels (Jesus and his run), then Peter (Gospels and Acts). The whole-Bible game comes first, so it is the cover the
+  // selector opens on.
+  const CHRONO = ['guardiao', 'noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter'];
   covers.sort((a, b) => CHRONO.indexOf(a.id) - CHRONO.indexOf(b.id));
   return (
     <Selector covers={covers} onSettings={onSettings} footer={<p className="shrink-0 px-3 pb-1 text-center text-[10px] text-white/45">Músicas: Purrple Cat (purrplecat.com), licença CC BY 4.0.</p>} />

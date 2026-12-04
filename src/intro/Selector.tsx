@@ -21,7 +21,7 @@ export interface Cover {
 }
 
 /** Index of the cover in the middle (this visit); renamed when the order of the games changed. */
-const KEY = 'gp-cover-2';
+const KEY = 'gp-cover-3';
 
 /** Long names go on two lines, split at the space nearest the middle. */
 function splitTitle(t: string) {
