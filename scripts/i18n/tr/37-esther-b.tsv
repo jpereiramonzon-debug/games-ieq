@@ -1,0 +1,222 @@
+# Ester (part 2)
+Repita a ordem em que os selos acenderam.	Repeat the order in which the seals lit up.	Repite el orden en que se encendieron los sellos.
+capacete dourado	gold helmet	casco dorado
+capacete de prata	silver helmet	casco de plata
+capacete azul	blue helmet	casco azul
+túnica azul	blue tunic	túnica azul
+túnica vermelha	red tunic	túnica roja
+túnica verde	green tunic	túnica verde
+tinha barba	had a beard	tenía barba
+não tinha barba	had no beard	no tenía barba
+carregava escudo	carried a shield	llevaba escudo
+não tinha escudo	had no shield	no tenía escudo
+usava faixa clara no peito	wore a light sash across the chest	llevaba una banda clara en el pecho
+não usava faixa	wore no sash	no llevaba banda
+Teres	Teresh	Teres
+Bigtã	Bigthana	Bigtán
+Escolha exatamente dois porteiros.	Choose exactly two doorkeepers.	Elige exactamente dos porteros.
+Eram eles! Mordecai conta tudo à rainha Ester.	It was them! Mordecai tells Queen Esther everything.	¡Eran ellos! Mardoqueo le cuenta todo a la reina Ester.
+Nenhum dos dois combina com o que Mordecai ouviu.	Neither of them matches what Mordecai heard.	Ninguno de los dos coincide con lo que oyó Mardoqueo.
+Um deles está certo, o outro não. Releia as pistas.	One of them is right, the other isn't. Read the clues again.	Uno de ellos es correcto, el otro no. Relee las pistas.
+O que Mordecai ouviu:	What Mordecai heard:	Lo que oyó Mardoqueo:
+Porteiro {0}	Doorkeeper {0}	Portero {0}
+Toque nos dois porteiros suspeitos.	Tap the two suspicious doorkeepers.	Toca a los dos porteros sospechosos.
+Denunciar	Report	Denunciar
+DESTRUIR TODOS OS JUDEUS	DESTROY ALL THE JEWS	DESTRUIR A TODOS LOS JUDIOS
+NO DIA TREZE DO MES DE ADAR	ON THE THIRTEENTH DAY OF ADAR	EL DIA TRECE DEL MES DE ADAR
+E SAQUEAR OS SEUS BENS	AND PLUNDER THEIR GOODS	Y SAQUEAR SUS BIENES
+Ainda não dá para ler. Gire a roda até surgirem palavras.	You can't read it yet. Turn the wheel until words appear.	Todavía no se puede leer. Gira la rueda hasta que aparezcan palabras.
+Adar, o 12º mês	Adar, the 12th month	Adar, el mes 12
+Nisã, o 1º mês	Nisan, the 1st month	Nisán, el mes 1
+Tebete, o 10º mês	Tebeth, the 10th month	Tebet, el mes 10
+Sivã, o 3º mês	Sivan, the 3rd month	Siván, el mes 3
+A cópia do decreto	The copy of the decree	La copia del decreto
+Girar para trás	Turn back	Girar hacia atrás
+Girar para a frente	Turn forward	Girar hacia adelante
+Roda: A →	Wheel: A →	Rueda: A →
+" · Dica: a chave tem algo a ver com o número de letras de “PUR”... vezes dois, mais um."	" · Hint: the key has to do with the number of letters in “PUR”... times two, plus one."	" · Pista: la clave tiene que ver con el número de letras de «PUR»... por dos, más uno."
+Gire a roda: cada letra anda uma casa no alfabeto.	Turn the wheel: each letter moves one place in the alphabet.	Gira la rueda: cada letra avanza una posición en el alfabeto.
+Decifrei	Decoded	Descifré
+Segundo o decreto, em que mês seria o ataque?	According to the decree, in which month would the attack be?	Según el decreto, ¿en qué mes sería el ataque?
+Adar: o mês tirado pela sorte, o Pur (Ester 3:7).	Adar: the month chosen by lot, the pur (Esther 3:7).	Adar: el mes elegido por suerte, el Pur (Ester 3:7).
+Leia de novo a linha decifrada.	Read the decoded line again.	Lee de nuevo la línea descifrada.
+Anciãos de Susã	Elders of Susa	Ancianos de Susa
+Hatá	Hathak	Hatac
+Família de Jair	Family of Jair	Familia de Jair
+Mercador Natã	Nathan the merchant	Mercader Natán
+Toque primeiro numa carta.	First tap a letter.	Primero toca una carta.
+Decida o remetente de todas as cartas (ou marque a falsa).	Decide the sender of every letter (or mark the fake one).	Decide el remitente de todas las cartas (o marca la falsa).
+Tudo certo! A carta falsa foi descoberta.	All correct! The fake letter was found.	¡Todo correcto! La carta falsa fue descubierta.
+{0} carta{1} com remetente errado. Compare forma, cor e símbolo.	{0} letter{1} with the wrong sender. Compare shape, colour and symbol.	{0} carta{1} con el remitente equivocado. Compara forma, color y símbolo.
+Selos conhecidos	Known seals	Sellos conocidos
+✖ Carta falsa	✖ Fake letter	✖ Carta falsa
+Carta	Letter	Carta
+— remetente?	— sender?	— ¿remitente?
+✖ falsa	✖ fake	✖ falsa
+Toque numa carta e depois no remetente (forma, cor e símbolo: {0}).	Tap a letter and then the sender (shape, colour and symbol: {0}).	Toca una carta y después el remitente (forma, color y símbolo: {0}).
+Um guarda viu Hatá! Ele volta ao começo.	A guard saw Hathak! He goes back to the start.	¡Un guardia vio a Hatac! Vuelve al comienzo.
+Hatá chegou a Mordecai com o recado!	Hathak reached Mordecai with the message!	¡Hatac llegó hasta Mardoqueo con el mensaje!
+O tempo acabou: a porta da cidade fechou. Tente um caminho mais curto.	Time's up: the city gate has closed. Try a shorter route.	Se acabó el tiempo: la puerta de la ciudad se cerró. Prueba un camino más corto.
+Pátio do palácio	Palace courtyard	Patio del palacio
+· pegos:	· caught:	· atrapado:
+Vermelho = onde os guardas olham no próximo passo.	Red = where the guards will look on the next step.	Rojo = donde mirarán los guardias en el siguiente paso.
+Esperar	Wait	Esperar
+Mordecai pede que entres ao rei para suplicar pelo teu povo. O que respondes a ele?	Mordecai asks you to go to the king to plead for your people. What do you answer him?	Mardoqueo te pide que entres al rey para suplicar por tu pueblo. ¿Qué le respondes?
+“Todos sabem: quem entra ao rei sem ser chamado morre, a não ser que ele estenda o cetro de ouro. E eu não fui chamada há trinta dias.”	“Everyone knows: whoever goes to the king without being summoned is put to death, unless he holds out the gold sceptre. And thirty days have passed since I was called.”	«Todos saben: quien entra al rey sin ser llamado muere, a menos que él extienda el cetro de oro. Y yo no he sido llamada en treinta días.»
+Hatá levou as palavras de Ester a Mordecai (Ester 4:11-12).	Hathak took Esther's words to Mordecai (Esther 4:11-12).	Hatac llevó las palabras de Ester a Mardoqueo (Ester 4:11-12).
+“Eu sou a rainha: posso entrar quando quiser.”	“I am the queen: I can go in whenever I want.”	«Soy la reina: puedo entrar cuando quiera.»
+A lei valia até para a rainha: entrar sem ser chamado podia custar a vida (Ester 4:11).	The law applied even to the queen: going in without being summoned could cost her life (Esther 4:11).	La ley valía hasta para la reina: entrar sin ser llamada podía costarle la vida (Ester 4:11).
+“Isso não é problema meu. Estou segura no palácio.”	“That's not my problem. I'm safe in the palace.”	«Ese no es mi problema. Estoy segura en el palacio.»
+Ester amava o seu povo. Ela não respondeu com indiferença: explicou o risco que corria.	Esther loved her people. She didn't answer with indifference: she explained the risk she faced.	Ester amaba a su pueblo. No respondió con indiferencia: explicó el riesgo que corría.
+“Se te calares agora, de outra parte virá socorro aos judeus... e quem sabe se para um tempo como este chegaste ao reino?” O que esta frase quer dizer?	“If you remain silent at this time, relief for the Jews will arise from another place... and who knows but that you have come to your royal position for such a time as this?” What does this sentence mean?	«Si callas en este tiempo, respiro y liberación vendrá de otra parte para los judíos... ¿y quién sabe si para esta hora has llegado al reino?» ¿Qué quiere decir esta frase?
+Que Deus pode ter colocado Ester no palácio exatamente para aquele momento.	That God may have put Esther in the palace for exactly that moment.	Que Dios pudo haber puesto a Ester en el palacio justamente para ese momento.
+Ester entendeu que tinha uma responsabilidade (Ester 4:14).	Esther understood that she had a responsibility (Esther 4:14).	Ester entendió que tenía una responsabilidad (Ester 4:14).
+Que Ester deve fugir do palácio.	That Esther should flee the palace.	Que Ester debe huir del palacio.
+Mordecai não pediu fuga: pediu coragem para agir no lugar em que ela estava.	Mordecai didn't ask her to run: he asked for courage to act where she was.	Mardoqueo no pidió huir: pidió valentía para actuar en el lugar donde ella estaba.
+Que ninguém pode ajudar os judeus.	That no one can help the Jews.	Que nadie puede ayudar a los judíos.
+Ao contrário: Mordecai confiava que o socorro viria, de um jeito ou de outro.	On the contrary: Mordecai trusted that help would come, one way or another.	Al contrario: Mardoqueo confiaba en que el socorro vendría, de una forma u otra.
+Qual é a decisão da rainha?	What is the queen's decision?	¿Cuál es la decisión de la reina?
+“Jejuai por mim três dias. Eu e as minhas servas também. Depois irei ao rei; se perecer, pereci.”	“Fast for me for three days. My maids and I will fast as well. Then I will go to the king; if I perish, I perish.”	«Ayunad por mí tres días. Yo y mis doncellas también. Después iré al rey; y si perezco, que perezca.»
+Coragem com humildade: antes de agir, Ester buscou a Deus com o seu povo (Ester 4:16).	Courage with humility: before acting, Esther sought God with her people (Esther 4:16).	Valentía con humildad: antes de actuar, Ester buscó a Dios con su pueblo (Ester 4:16).
+“Vou hoje mesmo, sem me preparar.”	“I'll go today, without preparing.”	«Voy hoy mismo, sin prepararme.»
+Ester preparou-se com jejum e oração antes do momento decisivo.	Esther prepared with fasting and prayer before the decisive moment.	Ester se preparó con ayuno y oración antes del momento decisivo.
+“Vou pedir a Hamã que desista.”	“I'll ask Haman to give up.”	«Le pediré a Amán que desista.»
+Hamã era o autor do plano. Ester decidiu ir ao rei, que tinha autoridade.	Haman was the author of the plot. Esther decided to go to the king, who had the authority.	Amán era el autor del plan. Ester decidió ir al rey, que tenía la autoridad.
+Avisar Mordecai	Tell Mordecai	Avisar a Mardoqueo
+Reunir as servas	Gather the maids	Reunir a las criadas
+Orar juntas	Pray together	Orar juntas
+Vigiar à noite	Keep watch at night	Velar de noche
+Ensaiar o pedido	Rehearse the request	Ensayar la petición
+Vestes reais	Royal robes	Vestido real
+Mordecai precisa ser avisado no 1º dia.	Mordecai must be told on day 1.	Mardoqueo debe ser avisado el día 1.
+As vestes reais ficam para o 3º dia (Ester 5:1).	The royal robes are for day 3 (Esther 5:1).	El vestido real queda para el día 3 (Ester 5:1).
+Reunir as servas vem antes de orarem juntas (ou no mesmo dia).	Gathering the maids comes before praying together (or on the same day).	Reunir a las criadas va antes de orar juntas (o el mismo día).
+{0} vem num dia antes de {1}.	{0} comes on a day before {1}.	{0} va un día antes que {1}.
+{0} e {1} são no mesmo dia.	{0} and {1} are on the same day.	{0} y {1} son el mismo día.
+{0} e {1} são em dias diferentes.	{0} and {1} are on different days.	{0} y {1} son en días diferentes.
+Os três dias de jejum	The three days of fasting	Los tres días de ayuno
+O que a rainha pediu:	What the queen asked:	Lo que pidió la reina:
+Dia {0}	Day {0}	Día {0}
+A fileira se acendeu!	The row lit up!	¡La fila se encendió!
+Não segue o padrão. Olhe a fileira inteira.	It doesn't follow the pattern. Look at the whole row.	No sigue el patrón. Mira la fila entera.
+Fileira {0}/{1}	Row {0}/{1}	Fila {0}/{1}
+Qual peça completa o padrão?	Which piece completes the pattern?	¿Qué pieza completa el patrón?
+Coragem:	Courage:	Valentía:
+· Solte quando as lanças se cruzarem	· Let go when the spears cross	· Suelta cuando las lanzas se crucen
+Avançar	Move forward	Avanzar
+Ester recuou três vezes. Respire e observe: as lanças baixam devagar antes de se cruzar.	Esther stepped back three times. Breathe and watch: the spears come down slowly before they cross.	Ester retrocedió tres veces. Respira y observa: las lanzas bajan despacio antes de cruzarse.
+“Que é que tens, rainha Ester? Qual é o teu pedido? Até metade do reino te será dada.”	“What is it, Queen Esther? What is your request? Even up to half the kingdom, it will be given you.”	«¿Qué tienes, reina Ester? ¿Cuál es tu petición? Hasta la mitad del reino se te dará.»
+“Se bem parecer ao rei, venha hoje o rei com Hamã ao banquete que lhe preparei.”	“If it pleases the king, let the king, together with Haman, come today to a banquet I have prepared for him.”	«Si place al rey, venga hoy el rey con Amán al banquete que le he preparado.»
+Ester agiu com paciência e sabedoria: preparou o momento certo (Ester 5:4).	Esther acted with patience and wisdom: she prepared the right moment (Esther 5:4).	Ester actuó con paciencia y sabiduría: preparó el momento oportuno (Ester 5:4).
+“Quero metade do reino, como prometeste.”	“I want half the kingdom, as you promised.”	«Quiero la mitad del reino, como prometiste.»
+“Metade do reino” era um modo de dizer generosidade. Ester não buscava riqueza: buscava salvar o seu povo.	“Half the kingdom” was a way of expressing generosity. Esther wasn't after wealth: she wanted to save her people.	«La mitad del reino» era una forma de expresar generosidad. Ester no buscaba riqueza: buscaba salvar a su pueblo.
+“Hamã é um traidor! Prende-o agora!”	“Haman is a traitor! Arrest him now!”	«¡Amán es un traidor! ¡Arréstalo ahora!»
+Ester não acusou de imediato. Ela esperou o momento certo, no banquete.	Esther didn't accuse him right away. She waited for the right moment, at the banquet.	Ester no acusó de inmediato. Esperó el momento oportuno, en el banquete.
+No banquete do vinho, o rei pergunta de novo: “Qual é a tua petição? E se te dará.”	At the banquet of wine, the king asks again: “What is your petition? It will be given you.”	En el banquete del vino, el rey pregunta de nuevo: «¿Cuál es tu petición? Y te será concedida.»
+“Venham o rei e Hamã amanhã a outro banquete, e então farei conforme o rei mandou.”	“Let the king and Haman come tomorrow to another banquet, and then I will do as the king has said.”	«Que venga el rey con Amán mañana a otro banquete, y entonces haré conforme a lo que el rey ha mandado.»
+Mais um dia... e naquela noite o rei não conseguiria dormir (Ester 5:8; 6:1).	One more day... and that night the king would not be able to sleep (Esther 5:8; 6:1).	Un día más... y aquella noche el rey no podría dormir (Ester 5:8; 6:1).
+“Esqueci o que ia pedir.”	“I forgot what I was going to ask.”	«Olvidé lo que iba a pedir.»
+Ester sabia muito bem o que pedir: ela estava preparando o momento.	Esther knew very well what to ask: she was preparing the moment.	Ester sabía muy bien qué pedir: estaba preparando el momento.
+“Peço que Mordecai seja feito rei.”	“I ask that Mordecai be made king.”	«Pido que Mardoqueo sea hecho rey.»
+Ester não pediu poder para ninguém: ela pediu pela vida do seu povo.	Esther didn't ask power for anyone: she asked for the life of her people.	Ester no pidió poder para nadie: pidió por la vida de su pueblo.
+Uvas	Grapes	Uvas
+Os três convidados ficam nos divãs, no fundo.	The three guests are on the couches, at the back.	Los tres invitados están en los divanes, al fondo.
+A comida fica na mesa, na frente.	The food goes on the table, at the front.	La comida va en la mesa, al frente.
+à esquerda	on the left	a la izquierda
+no centro	in the middle	en el centro
+à direita	on the right	a la derecha
+A mesa do banquete	The banquet table	La mesa del banquete
+Instruções da rainha:	The queen's instructions:	Instrucciones de la reina:
+Divã	Couch	Diván
+Mesa	Table	Mesa
+guarda e porteiros	guard and doorkeepers	guardia y porteros
+corte e banquetes	court and banquets	corte y banquetes
+cartas e decretos	letters and decrees	cartas y decretos
+Troca da guarda na porta do rei.	Changing of the guard at the king's gate.	Cambio de guardia en la puerta del rey.
+Um porteiro foi promovido a chefe da porta.	A doorkeeper was promoted to head of the gate.	Un portero fue ascendido a jefe de la puerta.
+Novas lanças para a guarda do palácio.	New spears for the palace guard.	Nuevas lanzas para la guardia del palacio.
+Chegaram tributos das ilhas do mar.	Tribute arrived from the islands of the sea.	Llegaron tributos de las islas del mar.
+Contagem da prata do tesouro real.	Counting of the silver in the royal treasury.	Conteo de la plata del tesoro real.
+Imposto das províncias do oeste.	Tax from the western provinces.	Impuesto de las provincias del oeste.
+Banquete para os príncipes das províncias.	Banquet for the princes of the provinces.	Banquete para los príncipes de las provincias.
+Visita dos sábios que conheciam os tempos.	Visit of the wise men who understood the times.	Visita de los sabios que conocían los tiempos.
+Nova cortina azul e branca no salão.	New blue and white curtain in the hall.	Nueva cortina azul y blanca en el salón.
+Carta enviada às 127 províncias.	Letter sent to the 127 provinces.	Carta enviada a las 127 provincias.
+Decreto sobre as estradas do reino.	Decree about the kingdom's roads.	Decreto sobre los caminos del reino.
+Resposta ao governador de Sardes.	Reply to the governor of Sardis.	Respuesta al gobernador de Sardis.
+Mordecai denunciou Bigtã e Teres, porteiros que queriam matar o rei. Os dois foram enforcados.	Mordecai exposed Bigthana and Teresh, doorkeepers who wanted to kill the king. Both were hanged.	Mardoqueo denunció a Bigtán y Teres, porteros que querían matar al rey. Los dos fueron colgados.
+Foi depois que Ester foi coroada, no 10º mês (Tebete) do 7º ano do rei (Ester 2:16-17).	It was after Esther was crowned, in the 10th month (Tebeth) of the king's 7th year (Esther 2:16-17).	Fue después de que Ester fue coronada, en el mes 10 (Tebet) del año 7 del rey (Ester 2:16-17).
+Foi logo no mês seguinte à coroação.	It was in the month right after the coronation.	Fue justo en el mes siguiente a la coronación.
+Foi no último mês do ano.	It was in the last month of the year.	Fue en el último mes del año.
+O registro fala dos porteiros do rei (selo ⚔).	The record speaks of the king's doorkeepers (seal ⚔).	El registro habla de los porteros del rey (sello ⚔).
+O livro das crônicas	The book of the chronicles	El libro de las crónicas
+Rolos abertos: {0}	Scrolls opened: {0}	Rollos abiertos: {0}
+mês	month	mes
+Rolo do ano {0}, mês {1}, selo {2}	Scroll from year {0}, month {1}, seal {2}	Rollo del año {0}, mes {1}, sello {2}
+Toque num rolo para lê-lo. Abra o mínimo possível!	Tap a scroll to read it. Open as few as possible!	Toca un rollo para leerlo. ¡Abre los menos posibles!
+Ano {0}, mês {1}: {2}	Year {0}, month {1}: {2}	Año {0}, mes {1}: {2}
+Se achei graça aos teus olhos, ó rei,	If I have found favour with you, Your Majesty,	Oh rey, si he hallado gracia en tus ojos,
+e se bem parecer ao rei,	and if it pleases you,	y si al rey place,
+dê-se-me a minha vida como minha petição, e o meu povo como meu requerimento.	grant me my life — this is my petition. And spare my people — this is my request.	séame dada mi vida por mi petición, y mi pueblo por mi demanda.
+Porque fomos vendidos, eu e o meu povo, para destruição.	For I and my people have been sold to be destroyed.	Porque hemos sido vendidos, yo y mi pueblo, para ser destruidos.
+Se fôssemos vendidos como servos e servas, eu me calaria.	If we had merely been sold as male and female slaves, I would have kept quiet.	Si para siervos y siervas fuéramos vendidos, me callaría.
+Exijo metade do reino, como prometeste!	I demand half the kingdom, as you promised!	¡Exijo la mitad del reino, como prometiste!
+Mordecai deve ser rei no teu lugar.	Mordecai should be king in your place.	Mardoqueo debe ser rey en tu lugar.
+Eu nunca quis ser rainha.	I never wanted to be queen.	Yo nunca quise ser reina.
+O pedido de Ester tem {0} partes.	Esther's request has {0} parts.	La petición de Ester tiene {0} partes.
+Ester falou com coragem e verdade.	Esther spoke with courage and truth.	Ester habló con valentía y verdad.
+A parte {0} não foi dita por Ester.	Part {0} was not said by Esther.	La parte {0} no la dijo Ester.
+As primeiras {0} partes estão certas. A {1}ª não.	The first {0} parts are right. Part {1} is not.	Las primeras {0} partes están bien. La {1}.ª no.
+O pedido de Ester (Ester 7:3-6)	Esther's request (Esther 7:3-6)	La petición de Ester (Ester 7:3-6)
+Todas as partes já estão preenchidas. Toque numa para tirar.	All parts are filled in. Tap one to remove it.	Todas las partes ya están completas. Toca una para quitarla.
+Toque nas frases na ordem. Toque numa parte montada para tirá-la.	Tap the phrases in order. Tap a placed part to remove it.	Toca las frases en orden. Toca una parte armada para quitarla.
+Descobriu a conspiração contra o rei	Uncovered the plot against the king	Descubrió la conspiración contra el rey
+Lançou o Pur para escolher o dia do ataque	Cast the pur to choose the day of the attack	Echó el Pur para elegir el día del ataque
+Lembrou ao rei a forca de cinquenta côvados	Reminded the king of the fifty-cubit pole	Le recordó al rey la horca de cincuenta codos
+Estendeu o cetro de ouro para Ester	Held out the gold sceptre to Esther	Extendió el cetro de oro a Ester
+Intercedeu pela vida do seu povo	Pleaded for the life of her people	Intercedió por la vida de su pueblo
+Levou os recados entre Ester e Mordecai	Carried the messages between Esther and Mordecai	Llevó los mensajes entre Ester y Mardoqueo
+Construiu o templo de Jerusalém	Built the temple in Jerusalem	Construyó el templo de Jerusalén
+Interpretou o sonho do Faraó	Interpreted Pharaoh's dream	Interpretó el sueño del faraón
+Atravessou o mar Vermelho	Crossed the Red Sea	Cruzó el mar Rojo
+Toque primeiro numa pessoa.	First tap a person.	Primero toca a una persona.
+Isso aconteceu em outra história da Bíblia!	That happened in another Bible story!	¡Eso pasó en otra historia de la Biblia!
+Não foi essa pessoa. Lembre-se da história.	It wasn't that person. Remember the story.	No fue esa persona. Recuerda la historia.
+Quem fez o quê?	Who did what?	¿Quién hizo qué?
+Toque numa pessoa e depois no que ela fez. Cuidado com o que não é desta história.	Tap a person and then what they did. Watch out for things from other stories.	Toca a una persona y después lo que hizo. Cuidado con lo que no es de esta historia.
+Susã	Susa	Susa
+Babilônia	Babylon	Babilonia
+Ecbátana	Ecbatana	Ecbatana
+Persépolis	Persepolis	Persépolis
+Damasco	Damascus	Damasco
+Sardes	Sardis	Sardis
+Índia	India	India
+Bactra	Bactra	Bactra
+Cuxe	Cush	Cus
+Escolha uma cidade ligada por estrada à última do mensageiro.	Choose a city connected by road to the messenger's last one.	Elige una ciudad unida por camino a la última del mensajero.
+Assim o mensageiro passaria do prazo de {0} dias.	That way the messenger would go past the {0}-day deadline.	Así el mensajero pasaría del plazo de {0} días.
+O decreto chegou a todas as províncias a tempo!	The decree reached every province in time!	¡El decreto llegó a todas las provincias a tiempo!
+Mapa das províncias	Map of the provinces	Mapa de las provincias
+Prazo:	Deadline:	Plazo:
+dias · cidades:	days · cities:	días · ciudades:
+Toque numa cidade vizinha para o mensageiro seguir.	Tap a neighbouring city for the messenger to go to.	Toca una ciudad vecina para que siga el mensajero.
+↶ Voltar	↶ Back	↶ Volver
+A festa de Purim	The feast of Purim	La fiesta de Purim
+Diferenças:	Differences:	Diferencias:
+Continuar ▶	Continue ▶	Continuar ▶
+“Isso mesmo.”	“That's right.”	«Así es.»
+Pense de novo no que a história conta.	Think again about what the story says.	Piensa de nuevo en lo que cuenta la historia.
+{0} fica {1}.	{0} goes {1}.	{0} va {1}.
+{0} não fica {1}.	{0} doesn't go {1}.	{0} no va {1}.
+{0} fica logo à esquerda de {1}.	{0} goes right to the left of {1}.	{0} va justo a la izquierda de {1}.
+{0} fica mais à esquerda que {1}.	{0} goes further left than {1}.	{0} va más a la izquierda que {1}.
+{0} fica atrás de {1}.	{0} goes behind {1}.	{0} va detrás de {1}.
+{0} e {1} não ficam lado a lado.	{0} and {1} are not side by side.	{0} y {1} no van uno al lado del otro.
+Coloque todos os itens primeiro.	Place all the items first.	Coloca todos los objetos primero.
+Tudo no lugar certo!	Everything in the right place!	¡Todo en su lugar!
+{0} pista{1} ainda não {2} certa{3}.	{0} clue{1} {2} still not right.	{0} pista{1} todavía no {2} bien.
+estão	are	están
+está	is	está
+Lugar {0}	Place {0}	Lugar {0}
+Agora toque num lugar para {0}.	Now tap a place for {0}.	Ahora toca un lugar para {0}.
+Toque num item e depois num lugar.	Tap an item and then a place.	Toca un objeto y después un lugar.
