@@ -65,4 +65,4 @@ export const VOICE_TAKES: Record<string, string[]> = {
 };
 
 /** English and Spanish versions (one take, same voice), filled in by the dubbing script. */
-export const VOICE_I18N: Record<string, string[]> = { en: [], es: [] };
+export const VOICE_I18N: Record<string, string[]> = {"en": [], "es": []};
