@@ -90,7 +90,7 @@ export function makeConversation(theme: ThemeId, time: TimeOfDay, actors: Actor[
         <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
         <div className="rpg-frame rpg-text absolute bottom-2 left-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] right-[max(0.5rem,env(safe-area-inset-right))] mx-auto flex max-h-[calc(100%-1rem)] max-w-3xl flex-col gap-1 overflow-y-auto p-2">
           <div className="flex items-start gap-2">
-            <Portrait look={sp.look} mood={why ? 'sad' : 'neutral'} bg={sp.bg} className="h-12 w-12 short:h-10 short:w-10" />
+            <Portrait look={sp.look} img={sp.img} mood={why ? 'sad' : 'neutral'} bg={sp.bg} className="h-12 w-12 short:h-10 short:w-10" />
             <p className="text-base leading-snug short:text-sm">
               <span className="block text-xs text-[#ffe08a]">
                 {sp.name} · {k + 1}/{steps.length}

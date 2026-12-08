@@ -1102,7 +1102,7 @@ export function Delilah({ paused, onWin, diff = 1 }: GameProps) {
   const lie = LIES[Math.min(round, LIES.length - 1)];
   const box = (look: Look, name: string, text: string, buttons: { label: string; fn: () => void }[], mood: 'neutral' | 'happy' | 'sad' | 'stern' = 'neutral') => (
     <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-stretch gap-2">
-      <Portrait look={look} mood={mood} bg={name === 'Dalila' ? '#b88ab8' : '#c8a070'} className="h-24 w-24" />
+      <Portrait look={look} img={look === SLOOKS.dalila ? heroFace('dalila') : undefined} mood={mood} bg={name === 'Dalila' ? '#b88ab8' : '#c8a070'} className="h-24 w-24" />
       <div className="rpg-frame rpg-text flex flex-1 flex-col justify-center gap-2 px-3 py-2 text-lg leading-snug">
         <span className="text-sm text-[#ffe08a]">{name}</span>
         {text}

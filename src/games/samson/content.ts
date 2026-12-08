@@ -6,12 +6,12 @@ import { heroFace } from '../pixel/heroes';
 
 export const SSPEAK: Record<string, { look: Look; name: string; bg: string; img?: string }> = {
   sansao: { look: SLOOKS.sansao, name: 'Sansão', bg: '#c8a070', img: heroFace('sansao') },
-  cego: { look: SLOOKS.careca, name: 'Sansão', bg: '#8a8a7a' },
-  dalila: { look: SLOOKS.dalila, name: 'Dalila', bg: '#b88ab8' },
-  filisteu: { look: SLOOKS.filisteu, name: 'Filisteu', bg: '#c88a6a' },
-  chefe: { look: SLOOKS.chefe, name: 'Chefe filisteu', bg: '#a86a5a' },
+  cego: { look: SLOOKS.careca, name: 'Sansão', bg: '#8a8a7a', img: heroFace('sansao-cego') },
+  dalila: { look: SLOOKS.dalila, name: 'Dalila', bg: '#b88ab8', img: heroFace('dalila') },
+  filisteu: { look: SLOOKS.filisteu, name: 'Filisteu', bg: '#c88a6a', img: heroFace('filisteu') },
+  chefe: { look: SLOOKS.chefe, name: 'Chefe filisteu', bg: '#a86a5a', img: heroFace('chefe-filisteu') },
   judeu: { look: SLOOKS.judeu, name: 'Homem de Judá', bg: '#8a9aa8', img: heroFace('judeu') },
-  menino: { look: SLOOKS.menino, name: 'O menino guia', bg: '#a8b890' },
+  menino: { look: SLOOKS.menino, name: 'O menino guia', bg: '#a8b890', img: heroFace('menino-guia') },
   narrator: { look: SLOOKS.sansao, name: '', bg: '#a8b890' },
 };
 

@@ -9,7 +9,7 @@ export const PSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   jesus: { look: PLOOKS.jesus, name: 'Jesus', bg: '#e0a458', img: heroFace('jesus') },
   andre: { look: PLOOKS.andre, name: 'André', bg: '#a8b890', img: heroFace('andre') },
   joao: { look: PLOOKS.joao, name: 'João', bg: '#d8a890', img: heroFace('joao') },
-  serva: { look: PLOOKS.serva, name: 'Uma serva', bg: '#b8a888' },
+  serva: { look: PLOOKS.serva, name: 'Uma serva', bg: '#b8a888', img: heroFace('serva-pedro') },
   guarda: { look: PLOOKS.guarda, name: 'Guarda', bg: '#a88a7a', img: heroFace('judeu') },
   cobrador: { look: { ...PLOOKS.povo, robe: '#6a5a8a' }, name: 'Cobrador do imposto', bg: '#a898b8', img: heroFace('judeu') },
   povo: { look: PLOOKS.povo, name: 'Povo', bg: '#c8b070', img: heroFace('jovem') },

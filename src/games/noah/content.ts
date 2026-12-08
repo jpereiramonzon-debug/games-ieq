@@ -15,9 +15,9 @@ export const NLOOKS = {
 
 export const NSPEAK: Record<string, { look: Look; name: string; bg: string; img?: string }> = {
   noe: { look: NLOOKS.noe, name: 'Noé', bg: '#a8b890', img: heroFace('noe') },
-  sem: { look: NLOOKS.sem, name: 'Sem', bg: '#a8b890', img: heroFace('jovem') },
-  cam: { look: NLOOKS.cam, name: 'Cam', bg: '#c8a080' },
-  jafe: { look: NLOOKS.jafe, name: 'Jafé', bg: '#8aa8c8' },
+  sem: { look: NLOOKS.sem, name: 'Sem', bg: '#a8b890', img: heroFace('sem') },
+  cam: { look: NLOOKS.cam, name: 'Cam', bg: '#c8a080', img: heroFace('cam') },
+  jafe: { look: NLOOKS.jafe, name: 'Jafé', bg: '#8aa8c8', img: heroFace('jafe') },
   esposa: { look: NLOOKS.esposa, name: 'Esposa de Noé', bg: '#b8a0a8', img: heroFace('esposa') },
   vizinho: { look: NLOOKS.vizinho, name: 'Vizinho', bg: '#c8b070', img: heroFace('judeu') },
   voz: { look: NLOOKS.noe, name: 'A voz do Senhor', bg: '#f0e0a0' },

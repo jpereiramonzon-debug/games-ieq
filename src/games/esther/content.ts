@@ -8,6 +8,7 @@ import type { SChapter } from '../pixel/StoryMode';
 import type { Look } from '../pixel/person';
 import type { Explore } from '../platform/explore';
 import { bindCast } from '../platform/rig';
+import { heroFace } from '../pixel/heroes';
 
 export const ELOOKS = {
   ester: { skin: '#e2a272', hair: '#24140e', robe: '#5a6ab8', trim: '#e0b030', head: 'long' } as Look,
@@ -37,18 +38,18 @@ bindCast(ELOOKS.guarda, 'persa');
 bindCast(ELOOKS.serva, 'serva');
 
 export const ESPEAK: Record<string, { look: Look; name: string; bg: string; img?: string }> = {
-  ester: { look: ELOOKS.ester, name: 'Ester (Hadassa)', bg: '#8a9ad8' },
-  rainha: { look: ELOOKS.rainha, name: 'Rainha Ester', bg: '#b88ad0' },
-  mordecai: { look: ELOOKS.mordecai, name: 'Mordecai', bg: '#8aa8c8' },
-  mordecaiHonra: { look: ELOOKS.mordecaiHonra, name: 'Mordecai', bg: '#d8c070' },
-  assuero: { look: ELOOKS.assuero, name: 'Rei Assuero', bg: '#c8a0d8' },
-  hama: { look: ELOOKS.hama, name: 'Hamã', bg: '#c87a6a' },
-  hegai: { look: ELOOKS.hegai, name: 'Hegai, guarda das mulheres', bg: '#a8c8b8' },
-  hata: { look: ELOOKS.hata, name: 'Hatá, camareiro do rei', bg: '#b8b8a0' },
-  serva: { look: ELOOKS.serva, name: 'Uma serva de Ester', bg: '#d8c0a0' },
-  harbona: { look: ELOOKS.harbona, name: 'Harbona, camareiro', bg: '#c8b0b8' },
-  zeres: { look: ELOOKS.zeres, name: 'Zeres, mulher de Hamã', bg: '#a88090' },
-  escriba: { look: ELOOKS.escriba, name: 'Escriba do rei', bg: '#a8b8d0' },
+  ester: { look: ELOOKS.ester, name: 'Ester (Hadassa)', bg: '#8a9ad8', img: heroFace('hadassa') },
+  rainha: { look: ELOOKS.rainha, name: 'Rainha Ester', bg: '#b88ad0', img: heroFace('rainha-ester') },
+  mordecai: { look: ELOOKS.mordecai, name: 'Mordecai', bg: '#8aa8c8', img: heroFace('mordecai') },
+  mordecaiHonra: { look: ELOOKS.mordecaiHonra, name: 'Mordecai', bg: '#d8c070', img: heroFace('mordecai-honra') },
+  assuero: { look: ELOOKS.assuero, name: 'Rei Assuero', bg: '#c8a0d8', img: heroFace('assuero') },
+  hama: { look: ELOOKS.hama, name: 'Hamã', bg: '#c87a6a', img: heroFace('hama') },
+  hegai: { look: ELOOKS.hegai, name: 'Hegai, guarda das mulheres', bg: '#a8c8b8', img: heroFace('hegai') },
+  hata: { look: ELOOKS.hata, name: 'Hatá, camareiro do rei', bg: '#b8b8a0', img: heroFace('hata') },
+  serva: { look: ELOOKS.serva, name: 'Uma serva de Ester', bg: '#d8c0a0', img: heroFace('serva-ester') },
+  harbona: { look: ELOOKS.harbona, name: 'Harbona, camareiro', bg: '#c8b0b8', img: heroFace('harbona') },
+  zeres: { look: ELOOKS.zeres, name: 'Zeres, mulher de Hamã', bg: '#a88090', img: heroFace('zeres') },
+  escriba: { look: ELOOKS.escriba, name: 'Escriba do rei', bg: '#a8b8d0', img: heroFace('escriba') },
   povo: { look: ELOOKS.povo, name: 'Povo de Susã', bg: '#c8b070' },
   narrator: { look: ELOOKS.mordecai, name: '', bg: '#c8a878' },
 };

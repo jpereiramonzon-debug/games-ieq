@@ -12,6 +12,7 @@ const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} lo
 import { Joystick } from '../pixel/Controls';
 import { Qte } from '../pixel/Qte';
 import { Portrait } from '../pixel/Dialog';
+import { heroFace } from '../pixel/heroes';
 import { drawPerson, type Dir } from '../pixel/person';
 import { BROTHERS, DAVID_HEART, GOLIAS_TAUNTS, HEART, LORD } from './content';
 import { DLOOKS } from './looks';
@@ -459,7 +460,7 @@ export function Anoint({ paused, onWin, diff = 1 }: GameProps) {
             </Panel>
           </div>
           <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-stretch gap-2">
-            <Portrait look={msg?.who === 'lord' || msg?.who === 'samuel' ? DLOOKS.samuel : msg?.who === 'jesse' ? DLOOKS.jesse : b.look} className="h-24 w-24" />
+            <Portrait look={msg?.who === 'lord' || msg?.who === 'samuel' ? DLOOKS.samuel : msg?.who === 'jesse' ? DLOOKS.jesse : b.look} img={msg?.who === 'lord' || msg?.who === 'samuel' ? heroFace('samuel') : msg?.who === 'jesse' ? heroFace('jesse') : undefined} className="h-24 w-24" />
             <div className="rpg-frame rpg-text flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3 py-2 text-base leading-snug">
               {msg ? (
                 <>
@@ -1240,7 +1241,7 @@ export function Cave({ paused, onWin, diff = 1 }: GameProps) {
       )}
       {!paused && phase === 'choice' && (
         <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-stretch gap-2">
-          <Portrait look={DLOOKS.davi} mood={msg ? 'sad' : 'neutral'} className="h-24 w-24" />
+          <Portrait look={DLOOKS.davi} img={heroFace('davi-pastor')} mood={msg ? 'sad' : 'neutral'} className="h-24 w-24" />
           <div className="rpg-frame rpg-text flex flex-1 flex-col justify-center gap-2 px-3 py-2 text-lg leading-snug">
             {msg ?? 'Abisai sussurra: “Deus entregou o teu inimigo na tua mão!” O que Davi faz?'}
             <span className="flex flex-wrap gap-2">

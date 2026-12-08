@@ -707,7 +707,7 @@ export function WhoDidWhat({ paused, onWin, diff = 1 }: GameProps) {
                     onClick={() => (setSel(i), tick())}
                     className={cx('rpg-wood flex items-center gap-1 p-1 text-left text-xs leading-tight', sel === i && 'outline outline-2 outline-[#ffe08a]', done[i] && 'opacity-60')}
                   >
-                    <Portrait look={sp.look} bg={sp.bg} className="h-9 w-9" />
+                    <Portrait look={sp.look} img={sp.img} bg={sp.bg} className="h-9 w-9" />
                     <span className="min-w-0">
                       {sp.name.split(',')[0]}
                       {done[i] && <span className="block text-[10px] text-[#9af06a]">✔</span>}

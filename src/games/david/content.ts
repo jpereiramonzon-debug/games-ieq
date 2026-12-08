@@ -7,15 +7,15 @@ import { heroFace } from '../pixel/heroes';
 export type DWho = 'davi' | 'rei' | 'samuel' | 'jesse' | 'eliabe' | 'saul' | 'golias' | 'soldado' | 'abisai' | 'servo' | 'narrator' | 'voz';
 
 export const DSPEAK: Record<DWho, { look: Look; name: string; bg: string; img?: string }> = {
-  davi: { look: DLOOKS.davi, name: 'Davi', bg: '#8aa898' },
+  davi: { look: DLOOKS.davi, name: 'Davi', bg: '#8aa898', img: heroFace('davi-pastor') },
   rei: { look: DLOOKS.rei, name: 'Rei Davi', bg: '#c8a860', img: heroFace('davi') },
-  samuel: { look: DLOOKS.samuel, name: 'Samuel', bg: '#8aa898', img: heroFace('anciao') },
-  jesse: { look: DLOOKS.jesse, name: 'Jessé', bg: '#a8b890', img: heroFace('judeu') },
+  samuel: { look: DLOOKS.samuel, name: 'Samuel', bg: '#8aa898', img: heroFace('samuel') },
+  jesse: { look: DLOOKS.jesse, name: 'Jessé', bg: '#a8b890', img: heroFace('jesse') },
   eliabe: { look: DLOOKS.eliabe, name: 'Eliabe', bg: '#c89878' },
-  saul: { look: DLOOKS.saul, name: 'Rei Saul', bg: '#8a6a8a' },
-  golias: { look: DLOOKS.golias, name: 'Golias', bg: '#a8785a' },
+  saul: { look: DLOOKS.saul, name: 'Rei Saul', bg: '#8a6a8a', img: heroFace('saul') },
+  golias: { look: DLOOKS.golias, name: 'Golias', bg: '#a8785a', img: heroFace('golias') },
   soldado: { look: DLOOKS.soldado, name: 'Soldado de Israel', bg: '#8a9aa8', img: heroFace('judeu') },
-  abisai: { look: { ...DLOOKS.irmao, robe: '#6a5a3a' }, name: 'Abisai', bg: '#8a9a78', img: heroFace('judeu') },
+  abisai: { look: { ...DLOOKS.irmao, robe: '#6a5a3a' }, name: 'Abisai', bg: '#8a9a78', img: heroFace('abisai') },
   servo: { look: DLOOKS.jonatas, name: 'Servo do rei', bg: '#8a98b8', img: heroFace('jovem') },
   narrator: { look: DLOOKS.davi, name: '', bg: '#8aa898' },
   voz: { look: DLOOKS.samuel, name: 'A voz do Senhor', bg: '#f0e0a0' },
