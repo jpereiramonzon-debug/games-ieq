@@ -62,6 +62,20 @@ export type Hero =
   | 'serva-ester'
   | 'serva-pedro'
   | 'simeao'
-  | 'zeres';
+  | 'zeres'
+  | 'abinadabe'
+  | 'eliabe'
+  | 'eliu'
+  | 'jonatas'
+  | 'malco'
+  | 'menino-vila'
+  | 'mercador-vila'
+  | 'moradora'
+  | 'natanael'
+  | 'ozem'
+  | 'radai'
+  | 'sama'
+  | 'servo-cana'
+  | 'voz-do-senhor';
 export const heroCard = (h: Hero) => `${base}heroes/${h}.webp`;
 export const heroFace = (h: Hero) => `${base}heroes/${h}-face.webp`;

@@ -35,7 +35,7 @@ export const JSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   tentador: { look: JLOOKS.tentador, name: 'Tentador', bg: '#5a4a6a', img: heroFace('tentador') },
   maria: { look: JLOOKS.maria, name: 'Maria', bg: '#8aaad8', img: heroFace('maria') },
   mestre: { look: JLOOKS.mestre, name: 'Mestre-sala', bg: '#b88ac8', img: heroFace('anciao') },
-  servo: { look: JLOOKS.servo, name: 'Servo', bg: '#c8b070', img: heroFace('jovem') },
+  servo: { look: JLOOKS.servo, name: 'Servo', bg: '#c8b070', img: heroFace('servo-cana') },
   paralitico: { look: JLOOKS.paralitico, name: 'Paralítico', bg: '#b8a888', img: heroFace('judeu') },
   amigo: { look: JLOOKS.amigo, name: 'Amigos', bg: '#a8b890', img: heroFace('jovem') },
   fariseu: { look: JLOOKS.fariseu, name: 'Fariseu', bg: '#8a9ab8', img: heroFace('judeu') },
@@ -48,8 +48,8 @@ export const JSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   lazaro: { look: JLOOKS.lazaro, name: 'Lázaro', bg: '#d8d0c0', img: heroFace('lazaro') },
   madalena: { look: JLOOKS.madalena, name: 'Maria Madalena', bg: '#c88a7a', img: heroFace('madalena') },
   anjo: { look: JLOOKS.anjo, name: 'Anjo', bg: '#f0e0a0', img: heroFace('anjo') },
-  malco: { look: JLOOKS.malco, name: 'Malco', bg: '#a89a88', img: heroFace('judeu') },
-  voz: { look: JLOOKS.jesus, name: 'Voz do céu', bg: '#f0e0a0' },
+  malco: { look: JLOOKS.malco, name: 'Malco', bg: '#a89a88', img: heroFace('malco') },
+  voz: { look: JLOOKS.jesus, name: 'Voz do céu', bg: '#f0e0a0', img: heroFace('voz-do-senhor') },
   narrator: { look: JLOOKS.jesus, name: '', bg: '#a8b890', img: heroFace('jesus') },
 };
 

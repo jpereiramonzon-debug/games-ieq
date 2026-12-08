@@ -33,6 +33,9 @@ const VILLAGER_FACES = new Map<Look, Hero>([
   [LOOKS.villager, 'judeu'],
   [LOOKS.elder, 'anciao'],
   [LOOKS.blind, 'cego'],
+  [LOOKS.woman, 'moradora'],
+  [LOOKS.boy, 'menino-vila'],
+  [LOOKS.merchant, 'mercador-vila'],
 ]);
 const villagerFace = (look: Look) => {
   const h = VILLAGER_FACES.get(look);

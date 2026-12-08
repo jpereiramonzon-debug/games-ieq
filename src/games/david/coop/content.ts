@@ -4,13 +4,14 @@ import type { Look } from '../../pixel/person';
 import { bindCast } from '../../platform/rig';
 import { DSPEAK } from '../content';
 import type { DuoLevel } from './DuoStage';
+import { heroFace } from '../../pixel/heroes';
 
 export const JONATAS: Look = { skin: '#e2a272', hair: '#3a2214', robe: '#2e6ab0', cloak: '#7a2a3a', trim: '#e0b030', beard: true, head: 'crown', headColor: '#d8a830' };
 bindCast(JONATAS, 'jonatas');
 
 export const DUO_SPEAK = {
   ...DSPEAK,
-  jonatas: { look: JONATAS, name: 'Jônatas', bg: '#8aa0c8' },
+  jonatas: { look: JONATAS, name: 'Jônatas', bg: '#8aa0c8', img: heroFace('jonatas') },
   menino: { look: DSPEAK.davi.look, name: 'O menino', bg: '#c8b890', img: DSPEAK.davi.img },
 };
 

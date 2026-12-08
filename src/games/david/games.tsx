@@ -335,7 +335,7 @@ export function Anoint({ paused, onWin, diff = 1 }: GameProps) {
   const parts = useRef<Part[]>([]);
   const davidX = useRef(999);
   const zone: [number, number] = byDiff(diff, [[0.55, 0.9], [0.62, 0.84], [0.68, 0.8]]);
-  const all = davidHere ? [...BROTHERS, { name: 'Davi', look: DLOOKS.davi, looks: 'Ruivo, de belos olhos, ainda com cheiro de ovelha.', heart: DAVID_HEART }] : BROTHERS;
+  const all = davidHere ? [...BROTHERS, { name: 'Davi', look: DLOOKS.davi, img: heroFace('davi-pastor'), looks: 'Ruivo, de belos olhos, ainda com cheiro de ovelha.', heart: DAVID_HEART }] : BROTHERS;
 
   const cv = useStage((ctx, w, dt, t) => {
     SC.village(ctx, w, t);
@@ -460,7 +460,7 @@ export function Anoint({ paused, onWin, diff = 1 }: GameProps) {
             </Panel>
           </div>
           <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-stretch gap-2">
-            <Portrait look={msg?.who === 'lord' || msg?.who === 'samuel' ? DLOOKS.samuel : msg?.who === 'jesse' ? DLOOKS.jesse : b.look} img={msg?.who === 'lord' || msg?.who === 'samuel' ? heroFace('samuel') : msg?.who === 'jesse' ? heroFace('jesse') : undefined} className="h-24 w-24" />
+            <Portrait look={msg?.who === 'lord' || msg?.who === 'samuel' ? DLOOKS.samuel : msg?.who === 'jesse' ? DLOOKS.jesse : b.look} img={msg?.who === 'lord' ? heroFace('voz-do-senhor') : msg?.who === 'samuel' ? heroFace('samuel') : msg?.who === 'jesse' ? heroFace('jesse') : b.img} className="h-24 w-24" />
             <div className="rpg-frame rpg-text flex min-w-0 flex-1 flex-col justify-center gap-1.5 px-3 py-2 text-base leading-snug">
               {msg ? (
                 <>

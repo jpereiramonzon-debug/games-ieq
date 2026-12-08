@@ -20,7 +20,7 @@ export const NSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   jafe: { look: NLOOKS.jafe, name: 'Jafé', bg: '#8aa8c8', img: heroFace('jafe') },
   esposa: { look: NLOOKS.esposa, name: 'Esposa de Noé', bg: '#b8a0a8', img: heroFace('esposa') },
   vizinho: { look: NLOOKS.vizinho, name: 'Vizinho', bg: '#c8b070', img: heroFace('judeu') },
-  voz: { look: NLOOKS.noe, name: 'A voz do Senhor', bg: '#f0e0a0' },
+  voz: { look: NLOOKS.noe, name: 'A voz do Senhor', bg: '#f0e0a0', img: heroFace('voz-do-senhor') },
   narrator: { look: NLOOKS.noe, name: '', bg: '#a8b890', img: heroFace('noe') },
 };
 

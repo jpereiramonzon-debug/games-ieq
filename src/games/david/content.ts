@@ -11,14 +11,14 @@ export const DSPEAK: Record<DWho, { look: Look; name: string; bg: string; img?: 
   rei: { look: DLOOKS.rei, name: 'Rei Davi', bg: '#c8a860', img: heroFace('davi') },
   samuel: { look: DLOOKS.samuel, name: 'Samuel', bg: '#8aa898', img: heroFace('samuel') },
   jesse: { look: DLOOKS.jesse, name: 'Jessé', bg: '#a8b890', img: heroFace('jesse') },
-  eliabe: { look: DLOOKS.eliabe, name: 'Eliabe', bg: '#c89878' },
+  eliabe: { look: DLOOKS.eliabe, name: 'Eliabe', bg: '#c89878', img: heroFace('eliabe') },
   saul: { look: DLOOKS.saul, name: 'Rei Saul', bg: '#8a6a8a', img: heroFace('saul') },
   golias: { look: DLOOKS.golias, name: 'Golias', bg: '#a8785a', img: heroFace('golias') },
   soldado: { look: DLOOKS.soldado, name: 'Soldado de Israel', bg: '#8a9aa8', img: heroFace('judeu') },
   abisai: { look: { ...DLOOKS.irmao, robe: '#6a5a3a' }, name: 'Abisai', bg: '#8a9a78', img: heroFace('abisai') },
   servo: { look: DLOOKS.jonatas, name: 'Servo do rei', bg: '#8a98b8', img: heroFace('jovem') },
   narrator: { look: DLOOKS.davi, name: '', bg: '#8aa898', img: heroFace('davi-pastor') },
-  voz: { look: DLOOKS.samuel, name: 'A voz do Senhor', bg: '#f0e0a0' },
+  voz: { look: DLOOKS.samuel, name: 'A voz do Senhor', bg: '#f0e0a0', img: heroFace('voz-do-senhor') },
 };
 
 export interface DLine {
@@ -142,14 +142,14 @@ export const CHAPTERS: Chapter[] = [
 export const HEART = ['humilde', 'confia em Deus', 'cuida dos fracos'];
 
 /** Brothers before Samuel. Each heart has three traits; none has all of HEART except David's. */
-export const BROTHERS: { name: string; look: Look; looks: string; heart: string[] }[] = [
-  { name: 'Eliabe', look: DLOOKS.eliabe, looks: 'Alto, forte e bonito. Parece um rei!', heart: ['orgulhoso', 'forte', 'se irrita fácil'] },
-  { name: 'Abinadabe', look: { ...DLOOKS.irmao, robe: '#7a6a3a' }, looks: 'Tem voz de comandante.', heart: ['confia em Deus', 'ambicioso', 'corajoso'] },
-  { name: 'Samá', look: { ...DLOOKS.irmao, robe: '#4a6a8a' }, looks: 'Parece muito sábio.', heart: ['humilde', 'preguiçoso', 'bom de conversa'] },
-  { name: 'Natanael', look: { ...DLOOKS.irmao, robe: '#8a4a5a', hair: '#4a2a14' }, looks: 'Que porte de rei!', heart: ['cuida dos fracos', 'vaidoso', 'trabalhador'] },
-  { name: 'Radai', look: { ...DLOOKS.irmao, robe: '#5a7a5a', hair: '#2a1a10' }, looks: 'Forte como um touro.', heart: ['confia em Deus', 'cuida dos fracos', 'invejoso'] },
-  { name: 'Ozém', look: { ...DLOOKS.irmao, robe: '#9a7a4a', hair: '#5a3016' }, looks: 'O mais esperto da família, dizem.', heart: ['humilde', 'confia em Deus', 'impaciente'] },
-  { name: 'Eliú', look: { ...DLOOKS.irmao, robe: '#6a5a7a' }, looks: 'Ninguém o vence no braço.', heart: ['humilde', 'cuida dos fracos', 'medroso'] },
+export const BROTHERS: { name: string; look: Look; img?: string; looks: string; heart: string[] }[] = [
+  { name: 'Eliabe', look: DLOOKS.eliabe, img: heroFace('eliabe'), looks: 'Alto, forte e bonito. Parece um rei!', heart: ['orgulhoso', 'forte', 'se irrita fácil'] },
+  { name: 'Abinadabe', look: { ...DLOOKS.irmao, robe: '#7a6a3a' }, img: heroFace('abinadabe'), looks: 'Tem voz de comandante.', heart: ['confia em Deus', 'ambicioso', 'corajoso'] },
+  { name: 'Samá', look: { ...DLOOKS.irmao, robe: '#4a6a8a' }, img: heroFace('sama'), looks: 'Parece muito sábio.', heart: ['humilde', 'preguiçoso', 'bom de conversa'] },
+  { name: 'Natanael', look: { ...DLOOKS.irmao, robe: '#8a4a5a', hair: '#4a2a14' }, img: heroFace('natanael'), looks: 'Que porte de rei!', heart: ['cuida dos fracos', 'vaidoso', 'trabalhador'] },
+  { name: 'Radai', look: { ...DLOOKS.irmao, robe: '#5a7a5a', hair: '#2a1a10' }, img: heroFace('radai'), looks: 'Forte como um touro.', heart: ['confia em Deus', 'cuida dos fracos', 'invejoso'] },
+  { name: 'Ozém', look: { ...DLOOKS.irmao, robe: '#9a7a4a', hair: '#5a3016' }, img: heroFace('ozem'), looks: 'O mais esperto da família, dizem.', heart: ['humilde', 'confia em Deus', 'impaciente'] },
+  { name: 'Eliú', look: { ...DLOOKS.irmao, robe: '#6a5a7a' }, img: heroFace('eliu'), looks: 'Ninguém o vence no braço.', heart: ['humilde', 'cuida dos fracos', 'medroso'] },
 ];
 export const DAVID_HEART = ['humilde', 'confia em Deus', 'cuida dos fracos'];
 

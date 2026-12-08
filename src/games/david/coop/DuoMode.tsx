@@ -100,7 +100,7 @@ export function DuoMode({ onExit, join }: { onExit: () => void; join?: string })
           <div className="m-auto flex w-full max-w-2xl flex-col gap-2">
             <div className="flex items-center gap-2">
               <Portrait look={DSPEAK.davi.look} img={DSPEAK.davi.img} className="h-14 w-14 short:h-11 short:w-11" />
-              <Portrait look={JONATAS} className="h-14 w-14 short:h-11 short:w-11" />
+              <Portrait look={JONATAS} img={DUO_SPEAK.jonatas.img} className="h-14 w-14 short:h-11 short:w-11" />
               <div className="rpg-frame rpg-text flex-1 px-2 py-1 text-sm leading-snug short:text-xs">
                 <span className="text-base text-[#ffe08a]">Modo Dupla — Davi e Jônatas</span>
                 <br />
@@ -291,7 +291,7 @@ function Chapter({ room, chapter, diff, onLeave, onNext }: { room: Room; chapter
           <div className="rpg-frame rpg-text m-auto flex max-w-md flex-col items-center gap-2 p-3 text-center">
             <div className="flex gap-2">
               <Portrait look={DSPEAK.davi.look} img={DSPEAK.davi.img} mood="happy" className="h-14 w-14" />
-              <Portrait look={JONATAS} mood="happy" className="h-14 w-14" />
+              <Portrait look={JONATAS} img={DUO_SPEAK.jonatas.img} mood="happy" className="h-14 w-14" />
             </div>
             <p className="text-xl">Capítulo concluído em dupla!</p>
             <p className="text-3xl text-[#ffd23a]">
