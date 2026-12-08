@@ -26,6 +26,18 @@ const G = 920;
 const JUMP = 352;
 const WALK = 112;
 import { GROUND_GRASS, GROUND_SAND, grassEdge, soilAt, type GroundPal } from '../pixel/art';
+import { heroFace, type Hero } from '../pixel/heroes';
+
+/** Painted face for the people met on the way (drawn sprite when there is none). */
+const VILLAGER_FACES = new Map<Look, Hero>([
+  [LOOKS.villager, 'judeu'],
+  [LOOKS.elder, 'anciao'],
+  [LOOKS.blind, 'cego'],
+]);
+const villagerFace = (look: Look) => {
+  const h = VILLAGER_FACES.get(look);
+  return h ? heroFace(h) : undefined;
+};
 
 const GROUND_NIGHT: GroundPal = { tuftHi: '#5a9a6a', top: '#3a7a4a', lip: '#1e4a34', soil: '#3a3040', soilDark: '#241e2c', soilLight: '#4e4258' };
 
@@ -324,7 +336,7 @@ export function Platform({ spec, cast, style, paused, onWin, diff = 1 }: Platfor
   const sky = SKIES[time];
   const LIVES = [5, 4, 3][diff] ?? 4;
   const [lost, setLost] = useState(false);
-  const [talk, setTalk] = useState<{ text: string; look: Look } | null>(null);
+  const [talk, setTalk] = useState<{ text: string; look: Look; img?: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [, setH] = useState(0);
   const keys = useRef({ x: 0, y: 0, run: false });
@@ -1400,7 +1412,7 @@ export function Platform({ spec, cast, style, paused, onWin, diff = 1 }: Platfor
       flashMsg('“Vai-te, Satanás!”');
     } else if (nr.kind === 'npc') {
       const text = spec.npc?.[nr.n.i] ?? spec.goal ?? 'A paz! Siga em frente: a saída fica do outro lado.';
-      setTalk({ text, look: nr.n.look });
+      setTalk({ text, look: nr.n.look, img: villagerFace(nr.n.look) });
       speakLine(text);
       s.action = { anim: 'interact', t: 0, hit: true };
       engine.playNote(84, 'bell', 0, 0.2);
@@ -1487,7 +1499,7 @@ export function Platform({ spec, cast, style, paused, onWin, diff = 1 }: Platfor
       )}
       {talk && (
         <div className="absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-3xl items-stretch gap-2" onClick={() => (stopLine(), setTalk(null))}>
-          <Portrait look={talk.look} className="h-20 w-20" />
+          <Portrait look={talk.look} img={talk.img} className="h-20 w-20" />
           <div className="rpg-frame rpg-text flex-1 px-3 py-2 text-lg leading-snug">{talk.text}</div>
         </div>
       )}

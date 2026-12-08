@@ -51,7 +51,7 @@ export const ESPEAK: Record<string, { look: Look; name: string; bg: string; img?
   zeres: { look: ELOOKS.zeres, name: 'Zeres, mulher de Hamã', bg: '#a88090', img: heroFace('zeres') },
   escriba: { look: ELOOKS.escriba, name: 'Escriba do rei', bg: '#a8b8d0', img: heroFace('escriba') },
   povo: { look: ELOOKS.povo, name: 'Povo de Susã', bg: '#c8b070' },
-  narrator: { look: ELOOKS.mordecai, name: '', bg: '#c8a878' },
+  narrator: { look: ELOOKS.mordecai, name: '', bg: '#c8a878', img: heroFace('mordecai') },
 };
 
 export const ECHAPTERS: SChapter[] = [

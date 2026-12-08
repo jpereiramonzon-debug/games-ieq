@@ -12,8 +12,9 @@ import { cx } from '../../ui/kit';
 import { drawPerson, shade, type Look } from '../pixel/person';
 import { buzz, byDiff, Retry as RetryBase, Stage, starsOf, useStage, type GameProps } from '../pixel/stage';
 import { XLOOKS } from './content';
+import { heroFace } from '../pixel/heroes';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={XLOOKS.jose} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={XLOOKS.jose} img={heroFace('jose')} />;
 const rnd = (n: number) => Math.floor(Math.random() * n);
 const shuffle = <T,>(a: T[]) => {
   const b = [...a];

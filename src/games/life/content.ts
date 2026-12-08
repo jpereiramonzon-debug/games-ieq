@@ -50,7 +50,7 @@ export const JSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   anjo: { look: JLOOKS.anjo, name: 'Anjo', bg: '#f0e0a0', img: heroFace('anjo') },
   malco: { look: JLOOKS.malco, name: 'Malco', bg: '#a89a88', img: heroFace('judeu') },
   voz: { look: JLOOKS.jesus, name: 'Voz do céu', bg: '#f0e0a0' },
-  narrator: { look: JLOOKS.jesus, name: '', bg: '#a8b890' },
+  narrator: { look: JLOOKS.jesus, name: '', bg: '#a8b890', img: heroFace('jesus') },
 };
 
 export const JCHAPTERS: SChapter[] = [

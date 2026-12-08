@@ -12,8 +12,9 @@ import { drawPerson, type Dir, type Look } from '../pixel/person';
 import { burst, buzz, byDiff, Panel, Retry as RetryBase, Stage, starsOf, stepParts, useKeys, useStage, type GameProps, type Part } from '../pixel/stage';
 import * as SC from '../david/scenes';
 import { JLOOKS } from './content';
+import { heroFace } from '../pixel/heroes';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={JLOOKS.jesus} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={JLOOKS.jesus} img={heroFace('jesus')} />;
 const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));

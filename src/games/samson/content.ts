@@ -12,7 +12,7 @@ export const SSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   chefe: { look: SLOOKS.chefe, name: 'Chefe filisteu', bg: '#a86a5a', img: heroFace('chefe-filisteu') },
   judeu: { look: SLOOKS.judeu, name: 'Homem de Judá', bg: '#8a9aa8', img: heroFace('judeu') },
   menino: { look: SLOOKS.menino, name: 'O menino guia', bg: '#a8b890', img: heroFace('menino-guia') },
-  narrator: { look: SLOOKS.sansao, name: '', bg: '#a8b890' },
+  narrator: { look: SLOOKS.sansao, name: '', bg: '#a8b890', img: heroFace('sansao') },
 };
 
 export const SCHAPTERS: SChapter[] = [

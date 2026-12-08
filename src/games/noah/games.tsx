@@ -6,8 +6,9 @@ import { drawPerson } from '../pixel/person';
 import { burst, buzz, byDiff, starsOf, Panel, Retry as RetryBase, Stage, stepParts, useKeys, useStage, type GameProps, type Part } from '../pixel/stage';
 import * as SC from '../david/scenes';
 import { NLOOKS } from './content';
+import { heroFace } from '../pixel/heroes';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={NLOOKS.noe} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={NLOOKS.noe} img={heroFace('noe')} />;
 const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));

@@ -16,6 +16,7 @@ import { drawChar, type CastId } from '../platform/rig';
 import { drawTorches, useEstherScene } from './scene';
 import { ELOOKS, ESPEAK } from './content';
 import { bad, Box, dev, Head, makeConversation, ok, Placement, placementClues, rnd, shuffle, tick, toLogical, win, type Clue } from './kit';
+import { heroFace } from '../pixel/heroes';
 
 // ------------------------------------------------------------------ 6A. tasks of the three days
 
@@ -353,6 +354,7 @@ export function ThroneWalk({ paused, onWin, diff = 1 }: GameProps) {
       {lost && (
         <Retry
           look={ELOOKS.rainha}
+          img={heroFace('rainha-ester')}
           text="Ester recuou três vezes. Respire e observe: as lanças baixam devagar antes de se cruzar."
           onRetry={() => {
             st.current = { x: 40, hits: 0, hold: false, bump: 0, end: -1, flash: 0 };

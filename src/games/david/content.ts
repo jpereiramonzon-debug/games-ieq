@@ -17,7 +17,7 @@ export const DSPEAK: Record<DWho, { look: Look; name: string; bg: string; img?: 
   soldado: { look: DLOOKS.soldado, name: 'Soldado de Israel', bg: '#8a9aa8', img: heroFace('judeu') },
   abisai: { look: { ...DLOOKS.irmao, robe: '#6a5a3a' }, name: 'Abisai', bg: '#8a9a78', img: heroFace('abisai') },
   servo: { look: DLOOKS.jonatas, name: 'Servo do rei', bg: '#8a98b8', img: heroFace('jovem') },
-  narrator: { look: DLOOKS.davi, name: '', bg: '#8aa898' },
+  narrator: { look: DLOOKS.davi, name: '', bg: '#8aa898', img: heroFace('davi-pastor') },
   voz: { look: DLOOKS.samuel, name: 'A voz do Senhor', bg: '#f0e0a0' },
 };
 

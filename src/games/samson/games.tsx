@@ -15,7 +15,7 @@ import { BIND, FREE, LIES } from './content';
 import { SLOOKS } from './looks';
 import { heroFace } from '../pixel/heroes';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={SLOOKS.sansao} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={SLOOKS.sansao} img={heroFace('sansao')} />;
 const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -1280,6 +1280,7 @@ export function Dagon({ paused, onWin, diff = 1 }: GameProps) {
           title="Senhor, lembra-te de mim!"
           hint="Fortalece-me só esta vez, ó Deus. Toque quando a luz encostar no círculo."
           look={SLOOKS.careca}
+          img={heroFace('sansao-cego')}
           bg="#c8a070"
           times={byDiff(diff, [2, 3, 4])}
           button="Orar"

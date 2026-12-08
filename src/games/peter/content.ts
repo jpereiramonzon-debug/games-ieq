@@ -13,7 +13,7 @@ export const PSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   guarda: { look: PLOOKS.guarda, name: 'Guarda', bg: '#a88a7a', img: heroFace('judeu') },
   cobrador: { look: { ...PLOOKS.povo, robe: '#6a5a8a' }, name: 'Cobrador do imposto', bg: '#a898b8', img: heroFace('judeu') },
   povo: { look: PLOOKS.povo, name: 'Povo', bg: '#c8b070', img: heroFace('jovem') },
-  narrator: { look: PLOOKS.pedro, name: '', bg: '#8aa8b8' },
+  narrator: { look: PLOOKS.pedro, name: '', bg: '#8aa8b8', img: heroFace('pedro') },
 };
 
 export const PCHAPTERS: SChapter[] = [

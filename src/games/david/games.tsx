@@ -8,7 +8,7 @@ import { burst, buzz, byDiff, starsOf, Panel, Retry as RetryBase, Stage, stepPar
 import { engine } from '../../audio/engine';
 import { cx } from '../../ui/kit';
 export type { GameProps };
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={DLOOKS.davi} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={DLOOKS.davi} img={heroFace('davi-pastor')} />;
 import { Joystick } from '../pixel/Controls';
 import { Qte } from '../pixel/Qte';
 import { Portrait } from '../pixel/Dialog';
@@ -1225,6 +1225,7 @@ export function Cave({ paused, onWin, diff = 1 }: GameProps) {
             title="Cortar a orla do manto"
             hint="Corte só quando a marca passar no verde: um corte em falso e ele acorda!"
             look={DLOOKS.davi}
+            img={heroFace('davi-pastor')}
             times={byDiff(diff, [1, 2, 3])}
             button="Cortar"
             onDone={(ok) => {

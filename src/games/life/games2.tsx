@@ -13,7 +13,7 @@ import { burst, buzz, byDiff, Panel, Retry as RetryBase, Stage, starsOf, stepPar
 import * as SC from '../david/scenes';
 import { JLOOKS } from './content';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={JLOOKS.jesus} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={JLOOKS.jesus} img={heroFace('jesus')} />;
 const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));

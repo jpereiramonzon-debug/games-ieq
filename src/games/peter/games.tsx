@@ -12,7 +12,7 @@ import * as SC from '../david/scenes';
 import { ACCUSE, DENY, LOVE, LOVE_FIX, PSPEAK } from './content';
 import { PLOOKS } from './looks';
 
-const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={PLOOKS.pedro} />;
+const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={PLOOKS.pedro} img={heroFace('pedro')} />;
 const rect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -600,7 +600,7 @@ export function Denial({ paused, onWin, diff = 1 }: GameProps) {
       )}
       {!paused && acc && (
         <div className="absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl items-stretch gap-2">
-          <Portrait look={PSPEAK[acc.who].look} bg={PSPEAK[acc.who].bg} className="h-24 w-24" />
+          <Portrait look={PSPEAK[acc.who].look} img={PSPEAK[acc.who].img} bg={PSPEAK[acc.who].bg} className="h-24 w-24" />
           <div className="rpg-frame rpg-text flex flex-1 flex-col justify-center gap-2 px-3 py-2 text-lg leading-snug">
             <span className="text-sm text-[#ffe08a]">{PSPEAK[acc.who].name}</span>
             {brave ? 'Pedro quis dizer isso... mas o medo falou mais alto:' : acc.text}

@@ -41,7 +41,7 @@ export const XSPEAK: Record<string, { look: Look; name: string; bg: string; img?
   farao: { look: XLOOKS.farao, name: 'Faraó', bg: '#e0c070', img: heroFace('farao') },
   egipcio: { look: XLOOKS.egipcio, name: 'Mordomo', bg: '#c8b890', img: heroFace('mordomo') },
   povo: { look: XLOOKS.mercador, name: 'Povo de Canaã', bg: '#c8b070', img: heroFace('jovem') },
-  narrator: { look: XLOOKS.jose, name: '', bg: '#c8a878' },
+  narrator: { look: XLOOKS.jose, name: '', bg: '#c8a878', img: heroFace('jose') },
 };
 
 export const XCHAPTERS: SChapter[] = [

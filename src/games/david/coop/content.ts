@@ -11,7 +11,7 @@ bindCast(JONATAS, 'jonatas');
 export const DUO_SPEAK = {
   ...DSPEAK,
   jonatas: { look: JONATAS, name: 'Jônatas', bg: '#8aa0c8' },
-  menino: { look: DSPEAK.davi.look, name: 'O menino', bg: '#c8b890' },
+  menino: { look: DSPEAK.davi.look, name: 'O menino', bg: '#c8b890', img: DSPEAK.davi.img },
 };
 
 export type DuoGame = 'stage1' | 'defense' | 'arrows' | 'stage2';
