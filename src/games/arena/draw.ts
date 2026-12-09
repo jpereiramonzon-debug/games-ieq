@@ -5,7 +5,8 @@
 import { frame, FW, FH, PIVOT_X, PIVOT_Y } from '../platform/rig';
 import { SCALE } from '../pixel/stage';
 import { FLOOR, type Fight, type FState } from './engine';
-import type { StageId } from './fighters';
+import type { Fighter, StageId } from './fighters';
+import { SHEETS } from './sheets';
 
 const VH = 180;
 /** Fighters are drawn at twice the rig's logical size. */
@@ -226,6 +227,26 @@ function paintStatic(ctx: Ctx, w: number, id: StageId) {
       floor(ctx, w, '#2a3424', '#1a2216', '#4a5a40', 30);
       break;
     }
+    case 'deserto': {
+      // The Judean wilderness at dusk, where Jesus was tempted (Matthew 4:1).
+      grad(ctx, w, ['#2a1a4a', '#c8604a', '#f8c070'], FLOOR);
+      ctx.fillStyle = '#ffe0a0';
+      ctx.beginPath();
+      ctx.arc(w * 0.72, 92, 16, 0, 7);
+      ctx.fill();
+      ridge(ctx, w, 120, 16, '#8a4a3a', 1.7, 0.018);
+      ridge(ctx, w, 140, 10, '#b8704a', 3.9, 0.03);
+      for (const [x, hgt] of [
+        [w * 0.18, 26],
+        [w * 0.86, 20],
+      ] as const) {
+        r(ctx, x, FLOOR - hgt, 14, hgt, '#7a4a32');
+        r(ctx, x + 2, FLOOR - hgt - 6, 10, 6, '#8a5a3a');
+        r(ctx, x + 10, FLOOR - hgt, 4, hgt, '#5a3424');
+      }
+      floor(ctx, w, '#c8905a', '#a8703e', '#e8b87a', 32);
+      break;
+    }
     case 'abismo': {
       grad(ctx, w, ['#05020c', '#1e0a2e', '#3a0a2a'], FLOOR);
       stars(ctx, w, 30, 100, 11);
@@ -398,6 +419,148 @@ function aura(ctx: Ctx, s: FState, color: string, t: number) {
   ctx.fillRect(s.x - 30 * k, s.y - 50 * k, 60 * k, 52 * k);
 }
 
+// ------------------------------------------------------------------ painted spritesheets
+
+const sheetImgs = new Map<string, HTMLImageElement>();
+/** The strip image of a fighter's sheet (loads it the first time; null until ready). */
+export function sheetImage(f: Fighter): HTMLImageElement | null {
+  if (!f.sheet || !SHEETS[f.sheet]) return null;
+  let img = sheetImgs.get(f.sheet);
+  if (!img) {
+    img = new Image();
+    img.src = `${import.meta.env.BASE_URL}media/arena/sheets/${f.sheet}.webp`;
+    sheetImgs.set(f.sheet, img);
+  }
+  return img.complete && img.naturalWidth ? img : null;
+}
+export const SHEET_FRAME = { idle: 0, walk: 1, run: 2, jump: 3, defend: 4, attack: 5, special: 6, hurt: 7 } as const;
+
+/**
+ * Which painted frame to show and how to move it: the sheet has one drawing per action, the
+ * motion in between (breathing, steps, lunge, recoil, fall) is done here.
+ */
+function sheetPose(s: FState, t: number) {
+  let k: number = SHEET_FRAME.idle;
+  let dx = 0;
+  let dy = 0;
+  let sx = 1;
+  let sy = 1;
+  let rot = 0;
+  switch (s.mode) {
+    case 'attack': {
+      const a = s.atk!;
+      if (s.t < a.startup) {
+        k = SHEET_FRAME.defend;
+        dx = -2;
+      } else {
+        k = SHEET_FRAME.attack;
+        const p = Math.min(1, (s.t - a.startup) / (a.active + a.recover * 0.5));
+        dx = Math.sin(p * Math.PI) * (a.kind === 'heavy' ? 9 : 5);
+      }
+      break;
+    }
+    case 'special':
+      k = SHEET_FRAME.special;
+      sy = 1 + Math.sin(s.t * 30) * 0.015;
+      dy = -Math.min(1, s.t * 6) * 2;
+      break;
+    case 'block':
+      k = SHEET_FRAME.defend;
+      dx = s.flash > 0 ? -2 : 0;
+      break;
+    case 'dodge':
+      k = SHEET_FRAME.run;
+      sx = -1;
+      break;
+    case 'hurt':
+    case 'stun':
+      k = SHEET_FRAME.hurt;
+      dx = s.t < 0.15 ? -4 * (1 - s.t / 0.15) + Math.sin(t * 90) : 0;
+      break;
+    case 'ko':
+      k = SHEET_FRAME.hurt;
+      // Falls backwards and lies on the floor (lifted by half the body's thickness).
+      rot = -Math.min(1, s.t * 3) * (Math.PI / 2);
+      dy = -Math.min(1, s.t * 3) * 20;
+      break;
+    case 'win':
+      k = SHEET_FRAME.special;
+      dy = -Math.abs(Math.sin(t * 5)) * 3;
+      break;
+    default:
+      if (s.y < FLOOR - 1) {
+        k = SHEET_FRAME.jump;
+        sy = s.vy < 0 ? 1.04 : 1;
+      } else if (Math.abs(s.vx) > 8) {
+        // Two drawings for the steps: the stride and the passing pose, with a bob.
+        const fast = Math.abs(s.vx) > 80;
+        const ph = Math.floor(s.anim * (fast ? 9 : 6)) % 2;
+        k = fast ? (ph ? SHEET_FRAME.run : SHEET_FRAME.walk) : ph ? SHEET_FRAME.walk : SHEET_FRAME.idle;
+        dy = -Math.abs(Math.sin(s.anim * (fast ? 14 : 9))) * 2;
+      } else {
+        // Breathing.
+        sy = 1 + Math.sin(s.anim * 2.6) * 0.012;
+        sx = 1 - Math.sin(s.anim * 2.6) * 0.006;
+      }
+  }
+  return { k, dx, dy, sx, sy, rot };
+}
+
+function drawSheetFighter(ctx: Ctx, img: HTMLImageElement, s: FState, t: number) {
+  const m = SHEETS[s.f.sheet!];
+  const p = sheetPose(s, t);
+  // Backing pixels to world units; a touch smaller than the rig's 2x frames so heads line up.
+  const k = (s.size * 0.5 * 88) / 88;
+  const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
+  ctx.save();
+  ctx.translate(Math.round(s.x + p.dx * s.face), Math.round(s.y + p.dy));
+  if (p.rot) ctx.rotate(p.rot * s.face);
+  ctx.scale(s.face * p.sx * k, p.sy * k);
+  if (blink) ctx.globalAlpha = 0.45;
+  if (s.flash > 0) ctx.filter = 'brightness(2.6)';
+  ctx.drawImage(img, p.k * m.w, 0, m.w, m.h, -m.ox, -m.oy, m.w, m.h);
+  ctx.restore();
+  // Dust under the feet when running fast, and when landing.
+  if (s.y >= FLOOR - 1 && Math.abs(s.vx) > 80 && Math.floor(t * 20) % 3 === 0) {
+    ctx.fillStyle = '#e8d8b8aa';
+    ctx.fillRect(Math.round(s.x - s.face * 10 + (Math.random() - 0.5) * 6), FLOOR - 2 - Math.random() * 3, 2, 2);
+  }
+}
+
+/** Motion arc in front of the fist while a blow is out (like a pixel smear). */
+function swoosh(ctx: Ctx, s: FState, k: number) {
+  const a = s.atk;
+  if (s.mode !== 'attack' || !a || s.t < a.startup || s.t > a.startup + a.active + a.recover * 0.4) return;
+  const p = (s.t - a.startup) / (a.active + a.recover * 0.4);
+  const heavy = a.kind === 'heavy';
+  const cx = s.x + s.face * (heavy ? 22 : 18) * k * 0.5;
+  const cy = s.y - 28 * k * 0.5 * 1.1;
+  const rad = (heavy ? 16 : 11) * k * 0.5;
+  ctx.globalAlpha = 1 - p;
+  for (let n = 0; n < 3; n++) {
+    ctx.strokeStyle = n === 0 ? '#ffffff' : heavy ? '#ffd23a' : '#9ad8ff';
+    ctx.lineWidth = 3 - n;
+    ctx.beginPath();
+    const st = s.face > 0 ? -1.1 : Math.PI + 1.1;
+    ctx.arc(cx - s.face * n * 3, cy, rad - n * 2, s.face > 0 ? st : st - 2.2, s.face > 0 ? st + 2.2 : st);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** Little dust puffs when running and right after landing. */
+function dust(ctx: Ctx, s: FState, t: number) {
+  if (s.y < FLOOR - 1) return;
+  const run = Math.abs(s.vx) > 80 && s.mode === 'free';
+  if (!run && s.mode !== 'dodge') return;
+  for (let n = 0; n < 3; n++) {
+    const ph = (t * 6 + n / 3) % 1;
+    ctx.globalAlpha = 0.6 * (1 - ph);
+    r(ctx, s.x - s.face * (8 + ph * 14), FLOOR - 2 - ph * 6, 3 - ph * 2, 3 - ph * 2, '#e8dcc0');
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
   const k = SPRITE * s.size;
   // Shadow on the floor.
@@ -408,14 +571,27 @@ export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
   ctx.fill();
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
   if (s.f.wings) wings(ctx, s, t);
+  const sheet = sheetImage(s.f);
+  if (sheet) {
+    drawSheetFighter(ctx, sheet, s, t);
+    overlays(ctx, s, t, k);
+    return;
+  }
   const { anim, i } = f.pose(s);
   const img = frame(s.f.cast, anim, i, s.face < 0);
+  swoosh(ctx, s, k);
+  dust(ctx, s, t);
   const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
   if (blink) ctx.globalAlpha = 0.45;
   if (s.flash > 0) ctx.filter = 'brightness(2.6)';
   ctx.drawImage(img, Math.round(s.x - PIVOT_X * k), Math.round(s.y - (PIVOT_Y + 1) * k), FW * k, FH * k);
   ctx.filter = 'none';
   ctx.globalAlpha = 1;
+  overlays(ctx, s, t, k);
+}
+
+/** Shields, dizziness and the special's charge glow, drawn over any kind of sprite. */
+function overlays(ctx: Ctx, s: FState, t: number, k: number) {
   // Daniel's protection: a ring of light around him.
   if (s.guard > 0) {
     ctx.strokeStyle = `rgba(255, 240, 160, ${0.5 + 0.3 * Math.sin(t * 10)})`;

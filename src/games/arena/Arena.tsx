@@ -19,7 +19,8 @@ import { RotateHint } from '../pixel/orientation';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
 import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
-import { drawEffects, drawFighter, drawPops, drawStage } from './draw';
+import { drawEffects, drawFighter, drawPops, drawStage, sheetImage, SHEET_FRAME } from './draw';
+import { SHEETS } from './sheets';
 
 type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
 
@@ -85,21 +86,36 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 /** Animated sprite of a fighter (rig frames on a small canvas). */
 function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const meta = f.sheet ? SHEETS[f.sheet] : undefined;
+  const W = meta ? meta.w : FW * RES;
+  const H = meta ? meta.h : FH * RES;
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx) return;
     let i = 0;
     const draw = () => {
-      ctx.clearRect(0, 0, FW * RES, FH * RES);
-      ctx.drawImage(frame(f.cast, anim, i, left), 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const img = meta ? sheetImage(f) : null;
+      if (meta) {
+        if (!img) return;
+        // Painted sheet: the matching drawing, breathing between two heights.
+        const k = anim === 'special' || anim === 'victory' ? SHEET_FRAME.special : anim === 'brave' ? SHEET_FRAME.defend : SHEET_FRAME.idle;
+        ctx.save();
+        if (left) {
+          ctx.translate(W, 0);
+          ctx.scale(-1, 1);
+        }
+        const squash = !still && i % 2 ? 2 : 0;
+        ctx.drawImage(img, k * meta.w, 0, meta.w, meta.h, 0, squash, meta.w, meta.h - squash);
+        ctx.restore();
+      } else ctx.drawImage(frame(f.cast, anim, i, left), 0, 0);
       i++;
     };
     draw();
-    if (still) return;
-    const id = window.setInterval(draw, anim === 'idle' ? 200 : 140);
+    const id = window.setInterval(draw, still ? 400 : anim === 'idle' ? 200 : 140);
     return () => window.clearInterval(id);
-  }, [f, anim, left, still]);
-  return <canvas ref={ref} width={FW * RES} height={FH * RES} className={cx('pixelated', className)} aria-hidden />;
+  }, [f, anim, left, still, meta, W, H]);
+  return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
 }
 
 function SideTag({ side }: { side: 'bem' | 'mal' }) {
@@ -179,7 +195,7 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
       </header>
       <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Heróis do bem">
+          <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Heróis do bem">
             {GOOD.map((f) => (
               <button
                 key={f.id}
@@ -191,7 +207,7 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
                 }}
                 className={cx('arena-card flex flex-col items-center gap-0.5 p-1', f.id === hero.id && 'arena-card-on')}
               >
-                <Sprite f={f} anim={f.id === hero.id ? 'brave' : 'idle'} className="h-14 w-auto short:h-11" />
+                <Sprite f={f} anim={f.id === hero.id ? 'brave' : 'idle'} className="h-12 w-auto short:h-10" />
                 <span className="truncate text-xs leading-none">{f.name}</span>
               </button>
             ))}

@@ -9,7 +9,7 @@ import type { CastId } from '../platform/rig';
 export type Side = 'bem' | 'mal';
 /** What the special move does: a thrown projectile, a ground shock, fire from above, a rush, a shield or a stunning flash. */
 export type SpecialKind = 'projectile' | 'quake' | 'beam' | 'dash' | 'guard' | 'flash' | 'wave';
-export type StageId = 'ela' | 'egito' | 'carmelo' | 'jerusalem' | 'babilonia' | 'dagom' | 'sombras' | 'abismo';
+export type StageId = 'ela' | 'egito' | 'carmelo' | 'jerusalem' | 'babilonia' | 'dagom' | 'sombras' | 'abismo' | 'deserto';
 
 export interface Fighter {
   id: string;
@@ -36,9 +36,25 @@ export interface Fighter {
   /** Final boss of the tournament. */
   boss?: boolean;
   stage?: StageId;
+  /** Painted spritesheet (public/media/arena/sheets/<id>.webp, see sheets.ts); without one the rig is used. */
+  sheet?: string;
 }
 
 export const GOOD: Fighter[] = [
+  {
+    id: 'jesus',
+    name: 'Jesus',
+    title: 'A luz do mundo',
+    side: 'bem',
+    cast: 'jesus',
+    forca: 4,
+    velocidade: 4,
+    resistencia: 4,
+    special: { name: 'Luz do Mundo', kind: 'flash', color: '#fff0a0', glow: '#ffffff' },
+    ability: 'O clarão da luz deixa as trevas tontas.',
+    bio: '“Eu sou a luz do mundo” (João 8:12). Venceu o tentador no deserto com a Palavra (Mateus 4:1-11).',
+    sheet: 'jesus',
+  },
   {
     id: 'davi',
     name: 'Davi',
@@ -144,9 +160,76 @@ export const GOOD: Fighter[] = [
     bio: 'O anjo que está diante de Deus e levou as boas notícias a Daniel, Zacarias e Maria (Lucas 1:19).',
     wings: true,
   },
+  {
+    id: 'pedro',
+    name: 'Pedro',
+    title: 'O pescador de homens',
+    side: 'bem',
+    cast: 'pedro',
+    forca: 4,
+    velocidade: 3,
+    resistencia: 4,
+    special: { name: 'Rede do Pescador', kind: 'projectile', color: '#c8a868', glow: '#fff0c0' },
+    ability: 'Lança a rede de longe e puxa a luta para perto.',
+    bio: 'Deixou as redes no mar da Galileia para seguir Jesus (Mateus 4:18-20).',
+  },
+  {
+    id: 'jose',
+    name: 'José',
+    title: 'O sonhador',
+    side: 'bem',
+    cast: 'jose',
+    forca: 3,
+    velocidade: 4,
+    resistencia: 3,
+    special: { name: 'Sete Anos de Fartura', kind: 'wave', color: '#e8b830', glow: '#fff4b0' },
+    ability: 'Uma onda de trigo dourado corre pelo chão.',
+    bio: 'Vendido pelos irmãos, Deus o fez governador do Egito para salvar muitas vidas (Gênesis 50:20).',
+  },
+  {
+    id: 'ester',
+    name: 'Ester',
+    title: 'A rainha corajosa',
+    side: 'bem',
+    cast: 'esterRainha',
+    forca: 2,
+    velocidade: 4,
+    resistencia: 3,
+    special: { name: 'Jejum e Oração', kind: 'guard', color: '#c8a0ff', glow: '#f4e8ff' },
+    ability: 'Fica protegida por um tempo e recupera um pouco de vida.',
+    bio: 'Arriscou a vida diante do rei para salvar o seu povo: “se perecer, pereci” (Ester 4:16).',
+  },
+  {
+    id: 'salomao',
+    name: 'Salomão',
+    title: 'O rei sábio',
+    side: 'bem',
+    cast: 'salomao',
+    forca: 3,
+    velocidade: 3,
+    resistencia: 4,
+    special: { name: 'Sabedoria do Alto', kind: 'beam', color: '#ffe08a', glow: '#ffffff' },
+    ability: 'Uma coluna de luz cai sobre o adversário.',
+    bio: 'Pediu a Deus um coração sábio para governar o povo (1 Reis 3:9).',
+  },
 ];
 
 export const EVIL: Fighter[] = [
+  {
+    id: 'tentador',
+    name: 'Tentador',
+    title: 'O enganador',
+    side: 'mal',
+    cast: 'tentador',
+    forca: 3,
+    velocidade: 5,
+    resistencia: 3,
+    special: { name: 'Sussurro Enganoso', kind: 'projectile', color: '#ff3a3a', glow: '#ffb0a0' },
+    ability: 'Rápido: ataca e some nas sombras.',
+    bio: 'Tentou Jesus no deserto e foi vencido pela Palavra: “Está escrito” (Mateus 4:1-11).',
+    aura: '#8a1a2a',
+    stage: 'deserto',
+  },
   {
     id: 'filisteu',
     name: 'Capitão Filisteu',
@@ -330,4 +413,5 @@ export const STAGE_NAMES: Record<StageId, string> = {
   dagom: 'Templo de Dagom',
   sombras: 'Vale das Sombras',
   abismo: 'Abismo das Trevas',
+  deserto: 'Deserto da Judeia',
 };

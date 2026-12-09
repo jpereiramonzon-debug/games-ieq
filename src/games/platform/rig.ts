@@ -207,6 +207,21 @@ export const CAST = {
   },
   gideao: { skin: '#d49a68', hair: '#5a3418', hairStyle: 'wavy', beard: 'short', tunic: '#5a7a3a', sleeve: 'short', belt: '#6a4424', coat: ['#8a6a3a'], props: ['shield', 'bracers'] },
   gabriel: { skin: '#f0c8a0', hair: '#f0d890', hairStyle: 'wavy', tunic: '#f8f4ec', sleeve: 'long', belt: '#f0c030', robe: true, sash: '#f0c030', cape: '#d8d0f8' },
+  salomao: {
+    skin: '#d8a070',
+    hair: '#2a1a10',
+    hairStyle: 'wavy',
+    beard: 'short',
+    tunic: '#f2e8d0',
+    sleeve: 'long',
+    belt: '#f0c030',
+    robe: true,
+    sash: '#2a4a9a',
+    cape: '#6a1a5a',
+    head: 'crown',
+    headColor: '#f0c030',
+    props: ['scroll'],
+  },
   // Arena: villains (biblical antagonists and original creatures of darkness).
   golias: {
     skin: '#b87a4a',
@@ -1265,7 +1280,16 @@ export type Anim =
   | 'think'
   | 'surprise'
   | 'sad'
-  | 'brave';
+  | 'brave'
+  // Fighting moves (Arena): combat stance, guarded steps, block, jab, heavy blow, power-up, flinch, jump.
+  | 'fIdle'
+  | 'fWalk'
+  | 'fGuard'
+  | 'fJab'
+  | 'fHeavy'
+  | 'fCharge'
+  | 'fHit'
+  | 'fJump';
 
 export const ANIMS: Record<Anim, { frames: number; fps: number; loop: boolean }> = {
   idleFront: { frames: 4, fps: 5, loop: true },
@@ -1291,7 +1315,21 @@ export const ANIMS: Record<Anim, { frames: number; fps: number; loop: boolean }>
   surprise: { frames: 3, fps: 9, loop: false },
   sad: { frames: 4, fps: 3, loop: true },
   brave: { frames: 4, fps: 6, loop: true },
+  fIdle: { frames: 4, fps: 5, loop: true },
+  fWalk: { frames: 6, fps: 10, loop: true },
+  fGuard: { frames: 2, fps: 8, loop: false },
+  fJab: { frames: 4, fps: 16, loop: false },
+  fHeavy: { frames: 4, fps: 10, loop: false },
+  fCharge: { frames: 6, fps: 10, loop: true },
+  fHit: { frames: 3, fps: 12, loop: false },
+  fJump: { frames: 2, fps: 8, loop: false },
 };
+
+/** How a fighter's special looks: its own move (sling, bow, spear...) or the generic power-up. */
+export function specialAnim(id: CastId): 'special' | 'fCharge' {
+  const k = SPECIAL[id];
+  return k === 'sling' || k === 'bow' || k === 'thrust' || k === 'hammer' ? 'special' : 'fCharge';
+}
 
 /** The special move of each hero (and the attack, when they have one). */
 const SPECIAL: Partial<Record<CastId, 'sling' | 'pillar' | 'keys' | 'dream' | 'bless' | 'hammer' | 'thrust' | 'harp' | 'scepter' | 'bow'>> = {
@@ -1311,6 +1349,7 @@ const SPECIAL: Partial<Record<CastId, 'sling' | 'pillar' | 'keys' | 'dream' | 'b
   persa: 'thrust',
   assuero: 'scepter',
   moises: 'bless',
+  salomao: 'scepter',
   elias: 'bless',
   daniel: 'bless',
   josue: 'thrust',
@@ -1422,6 +1461,85 @@ export function poseFor(id: CastId, anim: Anim, i: number): Pose {
       return { by: 1, headDy: 2, lean: 1, armF: L(0.25, 0.3), armB: L(0.15, 0.3), legF: L(0.05), legB: L(-0.05), expr: i === 3 ? 'closed' : 'sad', fxk: 'tear', t: i / 4 };
     case 'brave':
       return { by: i % 2 ? -1 : 0, lean: -1, armF: L(i < 2 ? 0.6 : 1.4, i < 2 ? 1.6 : 0.6), armB: L(-0.3, 0.4), legF: L(0.35), legB: L(-0.3), expr: 'focus', fxk: 'resolve' };
+    // ---------------------------------------------------------------- fighting
+    case 'fIdle':
+      // Combat stance: feet apart, knees soft, fists up by the chin, breathing.
+      return {
+        crouch: 1,
+        by: i === 1 || i === 2 ? 1 : 0,
+        lean: 1,
+        legF: L(0.42, 0.35),
+        legB: L(-0.42, 0.3),
+        armF: L(1.05 + (i === 2 ? 0.05 : 0), 1.75),
+        armB: L(0.75, 1.95),
+        expr: 'focus',
+      };
+    case 'fWalk':
+      // Steps that keep the guard up: short stride, body bobbing.
+      return {
+        crouch: 1,
+        lean: 1,
+        by: Math.abs(s) < 0.5 ? 0 : 1,
+        legF: L(0.35 + 0.35 * s, 0.6 * Math.max(0, -c) + 0.2),
+        legB: L(-0.35 - 0.35 * s, 0.6 * Math.max(0, c) + 0.2),
+        armF: L(1.0 + 0.08 * s, 1.75),
+        armB: L(0.7 - 0.08 * s, 1.95),
+        expr: 'focus',
+      };
+    case 'fGuard':
+      // Block: front hand open and raised, the other fist at the chest, wide low stance.
+      return {
+        crouch: 2,
+        lean: -1,
+        bx: i === 1 ? -1 : 0,
+        legF: L(0.55, 0.5),
+        legB: L(-0.55, 0.35),
+        armF: L(1.75, 0.95),
+        armB: L(0.9, 2.0),
+        headDx: -1,
+        expr: 'focus',
+      };
+    case 'fJab':
+      // Quick straight punch: chamber, snap out, hold, back to guard.
+      return [
+        { crouch: 1, lean: -1, legF: L(0.45, 0.35), legB: L(-0.45, 0.3), armF: L(0.9, 2.0), armB: L(0.8, 1.9), expr: 'focus' as Expr },
+        { crouch: 1, lean: 3, bx: 1, legF: L(0.6, 0.3), legB: L(-0.6, 0.1), armF: L(1.57, 0), armB: L(0.75, 1.95), expr: 'focus' as Expr, fxk: 'punch' as const },
+        { crouch: 1, lean: 3, bx: 1, legF: L(0.6, 0.3), legB: L(-0.6, 0.1), armF: L(1.55, 0.05), armB: L(0.75, 1.95), expr: 'focus' as Expr },
+        { crouch: 1, lean: 1, legF: L(0.45, 0.35), legB: L(-0.42, 0.3), armF: L(1.2, 1.2), armB: L(0.75, 1.95), expr: 'focus' as Expr },
+      ][i];
+    case 'fHeavy':
+      // Big lunging blow: deep wind-up behind, step in, full extension, recover.
+      return [
+        { crouch: 2, lean: -2, bx: -1, legF: L(0.5, 0.6), legB: L(-0.5, 0.5), armF: L(-0.5, 1.4), armB: L(0.9, 1.6), expr: 'focus' as Expr },
+        { crouch: 2, lean: 5, bx: 3, legF: L(0.85, 0.5), legB: L(-0.85, 0.05), armF: L(1.62, 0), armB: L(-0.6, 0.6), expr: 'focus' as Expr, fxk: 'punch' as const },
+        { crouch: 2, lean: 5, bx: 3, legF: L(0.85, 0.5), legB: L(-0.85, 0.05), armF: L(1.6, 0.05), armB: L(-0.5, 0.6), expr: 'focus' as Expr },
+        { crouch: 1, lean: 2, bx: 1, legF: L(0.55, 0.4), legB: L(-0.5, 0.25), armF: L(1.2, 1.0), armB: L(0.6, 1.6), expr: 'focus' as Expr },
+      ][i];
+    case 'fCharge':
+      // Power-up: gather low with eyes closed, then open the arms wide to the sky.
+      return i < 2
+        ? { crouch: 3 - i, lean: 1, headDy: 1, legF: L(0.5, 0.7), legB: L(-0.5, 0.6), armF: L(0.55, 1.5), armB: L(0.45, 1.5), expr: 'closed', fxk: 'bless', t: i / n }
+        : { crouch: 1, by: i % 2 ? -1 : 0, legF: L(0.45, 0.3), legB: L(-0.45, 0.25), armF: L(2.45 + (i % 2) * 0.1, 0.35), armB: L(2.3 + (i % 2) * 0.1, 0.35), expr: i === 5 ? 'focus' : 'closed', fxk: 'bless', t: i / n };
+    case 'fHit':
+      // Flinch: doubled over holding the body, pushed back.
+      return {
+        crouch: 3 - i,
+        lean: 3 - i,
+        bx: -3 + i,
+        headDy: 3 - i,
+        headDx: -1,
+        legF: L(0.4, 0.6),
+        legB: L(-0.5, 0.4),
+        armF: L(0.55, 1.9),
+        armB: L(0.4, 2.0),
+        expr: 'hurt',
+        fxk: i === 0 ? 'sweat' : undefined,
+      };
+    case 'fJump':
+      // Launch, then knees tucked with the fist raised.
+      return i === 0
+        ? { crouch: 3, lean: 1, legF: L(0.5, 1.0), legB: L(-0.4, 0.8), armF: L(0.9, 1.6), armB: L(0.6, 1.7), expr: 'focus' }
+        : { by: -2, lean: 1, legF: L(0.95, 1.9), legB: L(0.35, 1.7), armF: L(2.6, 0.35), armB: L(1.0, 1.4), expr: 'focus' };
     case 'climb':
       return { view: 'back', armF: L(i % 2 ? 2.8 : 0.5, 0), armB: L(i % 2 ? 0.5 : 2.8, 0), legF: L(0, i % 2 ? 1 : 0), legB: L(0, i % 2 ? 0 : 1), by: i % 2 };
     case 'attack': {

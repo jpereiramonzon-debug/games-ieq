@@ -4,7 +4,7 @@
  * full), projectiles and effects, and an AI that plays the evil side. Pure simulation: drawing is
  * in draw.ts and the screen in Arena.tsx.
  */
-import { ANIMS, type Anim } from '../platform/rig';
+import { ANIMS, specialAnim, type Anim } from '../platform/rig';
 import { assertMatch, type Fighter } from './fighters';
 
 export const FLOOR = 160;
@@ -692,22 +692,25 @@ export class Fight {
 
   /** Animation and frame of the rig for a fighter right now. */
   pose(s: FState): { anim: Anim; i: number } {
-    const fps = (a: Anim) => ANIMS[a].fps;
-    const loop = (a: Anim) => ({ anim: a, i: Math.floor(s.anim * fps(a)) });
+    const loop = (a: Anim) => ({ anim: a, i: Math.floor(s.anim * ANIMS[a].fps) });
     switch (s.mode) {
       case 'attack': {
         const a = s.atk!;
-        const p = s.t / (a.startup + a.active + a.recover);
-        return { anim: 'attack', i: s.t < a.startup ? 0 : s.t < a.startup + a.active ? (a.kind === 'heavy' ? 2 : 1) : p < 0.85 ? 2 : 3 };
+        const i = s.t < a.startup ? 0 : s.t < a.startup + a.active ? 1 : s.t < a.startup + a.active + a.recover * 0.5 ? 2 : 3;
+        return { anim: a.kind === 'heavy' ? 'fHeavy' : 'fJab', i };
       }
-      case 'special':
-        return s.f.attackPoseSpecial ? { anim: 'attack', i: Math.min(3, Math.floor(s.t * 8)) } : { anim: 'special', i: Math.floor(s.t * 10) % ANIMS.special.frames };
+      case 'special': {
+        const anim = s.f.attackPoseSpecial ? 'fHeavy' : specialAnim(s.f.cast);
+        if (anim === 'fCharge') return { anim, i: s.t < 0.12 ? 0 : s.t < 0.22 ? 1 : 2 + (Math.floor((s.t - 0.22) * 12) % 4) };
+        if (anim === 'fHeavy') return { anim, i: Math.min(3, Math.floor(s.t * 8)) };
+        return { anim, i: Math.floor(s.t * 10) % ANIMS.special.frames };
+      }
       case 'block':
-        return { anim: 'push', i: 0 };
+        return { anim: 'fGuard', i: s.flash > 0 ? 1 : 0 };
       case 'dodge':
         return { anim: 'run', i: 2 };
       case 'hurt':
-        return { anim: 'hurt', i: s.t < 0.12 ? 0 : 1 };
+        return { anim: 'fHit', i: Math.min(2, Math.floor(s.t * 10)) };
       case 'stun':
         return loop('sad');
       case 'ko':
@@ -715,9 +718,10 @@ export class Fight {
       case 'win':
         return loop('victory');
       default:
-        if (s.y < FLOOR - 1) return { anim: s.vy < 0 ? 'jump' : 'fall', i: 0 };
-        if (Math.abs(s.vx) > 8) return loop('walk');
-        return loop('idle');
+        if (s.y < FLOOR - 1) return s.vy < 60 ? { anim: 'fJump', i: s.vy < -200 ? 0 : 1 } : { anim: 'fall', i: 0 };
+        if (Math.abs(s.vx) > 80) return loop('run');
+        if (Math.abs(s.vx) > 8) return loop('fWalk');
+        return loop('fIdle');
     }
   }
 }
