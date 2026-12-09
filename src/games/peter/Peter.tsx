@@ -4,6 +4,7 @@ import { StoryMenu, type Saga } from '../pixel/StoryMode';
 import { PCHAPTERS, PSPEAK } from './content';
 import { CoinFish, Denial, DoYouLove, NetCast, Pentecost, WaterWalk } from './games';
 import { PLOOKS } from './looks';
+import { PHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'pedro',
@@ -20,6 +21,7 @@ const SAGA: Saga = {
   card: heroCard('pedro'),
   chapters: PCHAPTERS,
   speakers: PSPEAK,
+  hints: PHINTS,
   games: {
     pesca: [NetCast],
     aguas: [WaterWalk],

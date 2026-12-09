@@ -3,6 +3,7 @@ import { JOSEPH_X } from '../platform/explore';
 import { heroCard } from '../pixel/heroes';
 import { XCHAPTERS, XLOOKS, XSPEAK } from './content';
 import { Clues, Desert, Granary, Harvest, Interpret, PharaohDream, Reveal, Seats, Sheaves, Stars, Storeroom, Temptation } from './games';
+import { XHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'jose',
@@ -18,6 +19,7 @@ const SAGA: Saga = {
   chapters: XCHAPTERS,
   speakers: XSPEAK,
   explore: JOSEPH_X,
+  hints: XHINTS,
   games: {
     sonhos: [Sheaves, Stars],
     traicao: [Desert],

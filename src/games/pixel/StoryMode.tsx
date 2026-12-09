@@ -13,6 +13,7 @@ import type { Mood } from './bust';
 import type { Look } from './person';
 import type { GameProps } from './stage';
 import { RotateHint } from './orientation';
+import { HintButton, HintProvider } from './Hints';
 import { WinScene } from './WinScene';
 import { setSpeaker } from './speaker';
 import { preloadLine, speakLine, stopLine, willSpeak } from './voices';
@@ -54,6 +55,8 @@ export interface Saga {
   /** Painted card art for the menu. */
   card?: string;
   games: Record<string, [ComponentType<GameProps>, ComponentType<GameProps>?]>;
+  /** Progressive hints for the thinking challenges, per chapter: [first challenge, second]. */
+  hints?: Record<string, [string[]?, string[]?]>;
   /** Side-view exploration stage played before each chapter's challenge. */
   explore?: Record<string, Explore>;
   /** Sprite of the hero in the side-view stages and how they face enemies. */
@@ -346,6 +349,7 @@ function Story({ saga, chapter, onExit, onNext }: { saga: Saga; chapter: SChapte
     if (log.current[log.current.length - 1] !== l) log.current.push(l);
   };
   const [goalOpen, setGoalOpen] = useState(false);
+  const [hintOpen, setHintOpen] = useState(false);
   const goalLine = [...((phase === 'game2' ? chapter.mid : chapter.intro) ?? [])].reverse().find((l) => l.game) ?? (phase === 'game' || phase === 'game2' ? [...(phase === 'game2' ? (chapter.mid ?? []) : chapter.intro)].reverse().find((l) => l.who === 'narrator') : undefined);
   const win = (next: Phase) => (st?: number) => {
     got.current.push(st ?? 2);
@@ -387,107 +391,111 @@ function Story({ saga, chapter, onExit, onNext }: { saga: Saga; chapter: SChapte
 
   return createPortal(
     <div className="fixed inset-0 z-50 select-none overflow-hidden bg-black font-pixel text-white" role="dialog" aria-modal="true" aria-label={`${saga.title}: ${chapter.title}`}>
-      {phase === 'explore' && level ? (
-        <Platform key={`${chapter.id}-x-${diff}`} spec={level} cast={ex?.cast ?? saga.heroCast} style={saga.style} diff={diff} paused={phase !== 'explore'} onWin={win('intro')} />
-      ) : second && B ? (
-        <B key={`${chapter.id}-b-${diff}`} diff={diff} paused={phase !== 'game2'} onWin={win('outro')} />
-      ) : (
-        <A key={`${chapter.id}-a-${diff}`} diff={diff} paused={phase !== 'game'} onWin={win(B ? 'mid' : 'outro')} />
-      )}
 
-      <button onClick={onExit} aria-label="Sair" className="rpg-wood rpg-text absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2 z-30 grid h-10 w-10 place-items-center">
-        <X size={18} />
-      </button>
-      <button
-        onClick={() => set({ bgm: !bgm })}
-        aria-label={bgm ? 'Desligar música' : 'Ligar música'}
-        aria-pressed={bgm}
-        className={cx('rpg-wood rpg-text absolute left-[max(0.5rem,env(safe-area-inset-left))] top-14 z-30 grid h-10 w-10 place-items-center', !bgm && 'opacity-60')}
-      >
-        {bgm ? <Music size={18} /> : <VolumeX size={18} />}
-      </button>
+      <HintProvider key={`${chapter.id}-${second ? 'b' : 'a'}`} hints={saga.hints?.[chapter.id]?.[second ? 1 : 0]} diff={diff} onOpenChange={setHintOpen}>
+        {phase === 'explore' && level ? (
+          <Platform key={`${chapter.id}-x-${diff}`} spec={level} cast={ex?.cast ?? saga.heroCast} style={saga.style} diff={diff} paused={phase !== 'explore'} onWin={win('intro')} />
+        ) : second && B ? (
+          <B key={`${chapter.id}-b-${diff}`} diff={diff} paused={phase !== 'game2' || hintOpen} onWin={win('outro')} />
+        ) : (
+          <A key={`${chapter.id}-a-${diff}`} diff={diff} paused={phase !== 'game' || hintOpen} onWin={win(B ? 'mid' : 'outro')} />
+        )}
 
-      {phase === 'title' && ex?.place && (
-        <Cinematic
-          key={chapter.id}
-          from={fromTime}
-          to={toTime}
-          theme={ex.theme}
-          cast={ex.cast ?? saga.heroCast}
-          place={ex.place}
-          label={`CAPÍTULO ${idx + 1}`}
-          title={chapter.title}
-          sub={chapter.ref}
-          caption={caption}
-          onDone={() => setPhase((p) => (p === 'title' ? first : p))}
-        />
-      )}
-      {phase === 'title' && !ex?.place && (
-        <div className="animate-pop absolute inset-0 z-20 grid place-items-center bg-black/70" onClick={() => setPhase(first)}>
-          <div className="rpg-frame rpg-text flex items-center gap-4 px-6 py-4 text-center">
-            {saga.card && <img src={saga.card} alt="" className="hidden h-36 w-28 border-[3px] border-[#5b3a1e] object-cover sm:block" />}
-            <div>
-              <p className="text-sm text-[#ffe08a]">Capítulo {idx + 1}</p>
-              <p className="text-3xl">{chapter.title}</p>
-              <p className="text-sm opacity-80">{chapter.ref}</p>
+        <button onClick={onExit} aria-label="Sair" className="rpg-wood rpg-text absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2 z-30 grid h-10 w-10 place-items-center">
+          <X size={18} />
+        </button>
+        <button
+          onClick={() => set({ bgm: !bgm })}
+          aria-label={bgm ? 'Desligar música' : 'Ligar música'}
+          aria-pressed={bgm}
+          className={cx('rpg-wood rpg-text absolute left-[max(0.5rem,env(safe-area-inset-left))] top-14 z-30 grid h-10 w-10 place-items-center', !bgm && 'opacity-60')}
+        >
+          {bgm ? <Music size={18} /> : <VolumeX size={18} />}
+        </button>
+
+        {phase === 'title' && ex?.place && (
+          <Cinematic
+            key={chapter.id}
+            from={fromTime}
+            to={toTime}
+            theme={ex.theme}
+            cast={ex.cast ?? saga.heroCast}
+            place={ex.place}
+            label={`CAPÍTULO ${idx + 1}`}
+            title={chapter.title}
+            sub={chapter.ref}
+            caption={caption}
+            onDone={() => setPhase((p) => (p === 'title' ? first : p))}
+          />
+        )}
+        {phase === 'title' && !ex?.place && (
+          <div className="animate-pop absolute inset-0 z-20 grid place-items-center bg-black/70" onClick={() => setPhase(first)}>
+            <div className="rpg-frame rpg-text flex items-center gap-4 px-6 py-4 text-center">
+              {saga.card && <img src={saga.card} alt="" className="hidden h-36 w-28 border-[3px] border-[#5b3a1e] object-cover sm:block" />}
+              <div>
+                <p className="text-sm text-[#ffe08a]">Capítulo {idx + 1}</p>
+                <p className="text-3xl">{chapter.title}</p>
+                <p className="text-sm opacity-80">{chapter.ref}</p>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-      {phase === 'intro' && <Talk key="intro" speakers={saga.speakers} lines={chapter.intro} onDone={() => setPhase('game')} onLine={addLog} log={log.current} />}
-      {phase === 'mid' && chapter.mid && <Talk key="mid" speakers={saga.speakers} lines={chapter.mid} onDone={() => setPhase('game2')} onLine={addLog} log={log.current} />}
-      {phase === 'outro' && <Talk key="outro" speakers={saga.speakers} lines={chapter.outro} onDone={finish} onLine={addLog} log={log.current} />}
-      {(phase === 'game' || phase === 'game2') && goalLine && (
-        <>
-          <button
-            onClick={() => setGoalOpen(!goalOpen)}
-            aria-label="Objetivo"
-            aria-expanded={goalOpen}
-            className="rpg-wood rpg-text absolute right-[max(0.5rem,env(safe-area-inset-right))] top-2 z-30 grid h-10 w-10 place-items-center"
-          >
-            <Target size={18} />
-          </button>
-          {goalOpen && (
-            <div className="rpg-frame rpg-text absolute right-[max(0.5rem,env(safe-area-inset-right))] top-14 z-30 max-w-xs p-2 text-sm leading-snug" onClick={() => setGoalOpen(false)}>
-              <span className="text-[#ffe08a]">Objetivo: </span>
-              {goalLine.text}
-            </div>
-          )}
-        </>
-      )}
-      {phase === 'end' && (
-        <div className="absolute inset-0 z-20 overflow-hidden">
-          <WinScene />
-          <div className="relative flex h-full flex-col items-center overflow-y-auto px-4 pb-[38%] pt-[max(0.75rem,env(safe-area-inset-top))] text-center landscape:pb-[22vh] short:pt-2">
-            <div className="w-full">
-              <PixelTitle as="h2" lines={[{ text: following ? 'Vitória!' : 'Fim!', k: 2 }]} maxH={Math.min(110, window.innerHeight * 0.2)} sparkles />
-            </div>
-            <p className="mt-2 flex gap-2 text-5xl leading-none short:mt-1 short:text-4xl" aria-label={`${earned} de 3 estrelas`}>
-              {[0, 1, 2].map((k) => (
-                <span key={k} className={cx('win-star animate-pop', k >= earned && 'win-star-off')} style={{ animationDelay: `${200 + k * 180}ms` }}>
-                  ★
-                </span>
-              ))}
-            </p>
-            <div className="rpg-frame rpg-text mt-3 flex w-full max-w-md flex-col items-center gap-2 p-3 short:mt-2 short:max-w-2xl short:flex-row short:flex-wrap short:justify-center short:gap-2 short:p-2">
-              <p className="w-full text-base leading-snug short:text-sm">
-                <span className="text-[#ffe08a]">{chapter.title}</span>
-                <span className="opacity-80"> · {earned < 3 ? (diff === 0 ? 'No Fácil o máximo é 2 estrelas.' : 'Jogue de novo para tirar 3 estrelas!') : 'Perfeito!'}</span>
+        )}
+        {phase === 'intro' && <Talk key="intro" speakers={saga.speakers} lines={chapter.intro} onDone={() => setPhase('game')} onLine={addLog} log={log.current} />}
+        {phase === 'mid' && chapter.mid && <Talk key="mid" speakers={saga.speakers} lines={chapter.mid} onDone={() => setPhase('game2')} onLine={addLog} log={log.current} />}
+        {phase === 'outro' && <Talk key="outro" speakers={saga.speakers} lines={chapter.outro} onDone={finish} onLine={addLog} log={log.current} />}
+        {(phase === 'game' || phase === 'game2') && goalLine && (
+          <>
+            <button
+              onClick={() => setGoalOpen(!goalOpen)}
+              aria-label="Objetivo"
+              aria-expanded={goalOpen}
+              className="rpg-wood rpg-text absolute right-[max(0.5rem,env(safe-area-inset-right))] top-2 z-30 grid h-10 w-10 place-items-center"
+            >
+              <Target size={18} />
+            </button>
+            {goalOpen && (
+              <div className="rpg-frame rpg-text absolute right-[max(0.5rem,env(safe-area-inset-right))] top-14 z-30 max-w-xs p-2 text-sm leading-snug" onClick={() => setGoalOpen(false)}>
+                <span className="text-[#ffe08a]">Objetivo: </span>
+                {goalLine.text}
+              </div>
+            )}
+          </>
+        )}
+        {phase === 'end' && (
+          <div className="absolute inset-0 z-20 overflow-hidden">
+            <WinScene />
+            <div className="relative flex h-full flex-col items-center overflow-y-auto px-4 pb-[38%] pt-[max(0.75rem,env(safe-area-inset-top))] text-center landscape:pb-[22vh] short:pt-2">
+              <div className="w-full">
+                <PixelTitle as="h2" lines={[{ text: following ? 'Vitória!' : 'Fim!', k: 2 }]} maxH={Math.min(110, window.innerHeight * 0.2)} sparkles />
+              </div>
+              <p className="mt-2 flex gap-2 text-5xl leading-none short:mt-1 short:text-4xl" aria-label={`${earned} de 3 estrelas`}>
+                {[0, 1, 2].map((k) => (
+                  <span key={k} className={cx('win-star animate-pop', k >= earned && 'win-star-off')} style={{ animationDelay: `${200 + k * 180}ms` }}>
+                    ★
+                  </span>
+                ))}
               </p>
-              {following ? (
-                <button onClick={() => onNext(following.id)} className="rpg-wood min-h-12 w-full px-3 py-1 text-xl short:min-h-11 short:w-auto short:flex-1 short:text-lg">
-                  Próximo: {following.title}
+              <div className="rpg-frame rpg-text mt-3 flex w-full max-w-md flex-col items-center gap-2 p-3 short:mt-2 short:max-w-2xl short:flex-row short:flex-wrap short:justify-center short:gap-2 short:p-2">
+                <p className="w-full text-base leading-snug short:text-sm">
+                  <span className="text-[#ffe08a]">{chapter.title}</span>
+                  <span className="opacity-80"> · {earned < 3 ? (diff === 0 ? 'No Fácil o máximo é 2 estrelas.' : 'Jogue de novo para tirar 3 estrelas!') : 'Perfeito!'}</span>
+                </p>
+                {following ? (
+                  <button onClick={() => onNext(following.id)} className="rpg-wood min-h-12 w-full px-3 py-1 text-xl short:min-h-11 short:w-auto short:flex-1 short:text-lg">
+                    Próximo: {following.title}
+                  </button>
+                ) : (
+                  <p className="w-full">Você completou a história de {saga.title}!</p>
+                )}
+                <button onClick={onExit} className="rpg-wood h-11 w-full px-3 text-base short:w-auto">
+                  Voltar aos capítulos
                 </button>
-              ) : (
-                <p className="w-full">Você completou a história de {saga.title}!</p>
-              )}
-              <button onClick={onExit} className="rpg-wood h-11 w-full px-3 text-base short:w-auto">
-                Voltar aos capítulos
-              </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+        {(phase === 'game' || phase === 'game2') && <HintButton className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-14 z-30" />}
+      </HintProvider>
       <RotateHint onExit={onExit} />
     </div>,
     document.body,

@@ -7,6 +7,7 @@ import { heroCard } from '../pixel/heroes';
 import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { DuoMode, inviteCode } from './coop/DuoMode';
+import { DHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'davi',
@@ -23,6 +24,7 @@ const SAGA: Saga = {
   card: heroCard('davi'),
   chapters: CHAPTERS,
   speakers: DSPEAK,
+  hints: DHINTS,
   games: {
     pastor: [Shepherd],
     uncao: [Anoint],

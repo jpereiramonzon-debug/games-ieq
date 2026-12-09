@@ -5,6 +5,7 @@ import { engine } from '../../audio/engine';
 import { cx } from '../../ui/kit';
 import { buzz, starsOf, type GameProps, SCALE } from '../pixel/stage';
 import { Portrait } from '../pixel/Dialog';
+import { QuizFeedback, QuizOption, QuizProgress } from '../pixel/Quiz';
 import type { ThemeId, TimeOfDay } from '../platform/level';
 import { useEstherScene, type Actor } from './scene';
 import { ESPEAK } from './content';
@@ -78,63 +79,74 @@ export function makeConversation(theme: ThemeId, time: TimeOfDay, actors: Actor[
     const cv = useEstherScene(theme, time, actors);
     const [k, setK] = useState(0);
     const [miss, setMiss] = useState(0);
-    const [why, setWhy] = useState<string | null>(null);
-    const [reply, setReply] = useState<string | null>(null);
+    const [tried, setTried] = useState<string[]>([]);
+    const [last, setLast] = useState<{ t: string; ok: boolean; text: string } | null>(null);
     const [done, setDone] = useState(false);
     const order = useMemo(() => steps.map((s) => shuffle(s.opts)), []);
     if (paused) return <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />;
     const st = steps[k];
     const sp = ESPEAK[st.who];
+    const answered = !!last?.ok;
+    const next = () => {
+      setLast(null);
+      setTried([]);
+      if (k + 1 < steps.length) setK(k + 1);
+      else {
+        setDone(true);
+        win();
+        window.setTimeout(() => onWin(miss === 0 ? 3 : miss <= 2 ? 2 : 1), 300);
+      }
+    };
     return (
       <>
         <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
-        <div className="rpg-frame rpg-text absolute bottom-2 left-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] right-[max(0.5rem,env(safe-area-inset-right))] mx-auto flex max-h-[calc(100%-1rem)] max-w-3xl flex-col gap-1 overflow-y-auto p-2">
+        <div className="rpg-frame rpg-text absolute bottom-2 left-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] right-[max(0.5rem,env(safe-area-inset-right))] mx-auto flex max-h-[calc(100%-1rem)] max-w-3xl flex-col gap-1.5 overflow-y-auto p-2">
+          <QuizProgress step={k + (answered ? 1 : 0)} total={steps.length} misses={miss} />
           <div className="flex items-start gap-2">
-            <Portrait look={sp.look} img={sp.img} mood={why ? 'sad' : 'neutral'} bg={sp.bg} className="h-12 w-12 short:h-10 short:w-10" />
+            <Portrait look={sp.look} img={sp.img} mood={last && !last.ok ? 'sad' : 'neutral'} bg={sp.bg} className="h-12 w-12 short:h-10 short:w-10" />
             <p className="text-base leading-snug short:text-sm">
-              <span className="block text-xs text-[#ffe08a]">
-                {sp.name} · {k + 1}/{steps.length}
-              </span>
-              {reply ?? why ?? st.q}
+              <span className="block text-xs text-[#8a5a1e]">{sp.name}</span>
+              {st.q}
             </p>
           </div>
-          {reply ? (
-            <button
-              className="rpg-wood px-3 py-1.5 text-base"
-              onClick={() => {
-                setReply(null);
-                setWhy(null);
-                if (k + 1 < steps.length) setK(k + 1);
-                else {
-                  setDone(true);
-                  win();
-                  window.setTimeout(() => onWin(miss === 0 ? 3 : miss <= 2 ? 2 : 1), 300);
-                }
-              }}
-            >
-              Continuar ▶
-            </button>
-          ) : (
-            order[k].map((o) => (
-              <button
+          <div key={k} className="animate-rise flex flex-col gap-1">
+            {order[k].map((o, i) => (
+              <QuizOption
                 key={o.t}
-                disabled={done}
-                className="rpg-wood px-3 py-1 text-left text-sm leading-snug"
+                index={i}
+                className="text-sm"
+                state={tried.includes(o.t) ? (o.ok ? 'right' : 'wrong') : 'idle'}
+                disabled={done || answered}
                 onClick={() => {
+                  setTried((t) => [...t, o.t]);
                   if (o.ok) {
                     ok();
-                    setWhy(null);
-                    setReply(o.reply ?? '“Isso mesmo.”');
+                    setLast({ t: o.t, ok: true, text: o.reply ?? '“Isso mesmo.”' });
                   } else {
                     bad();
                     setMiss((m) => m + 1);
-                    setWhy(o.why ?? 'Pense de novo no que a história conta.');
+                    setLast({ t: o.t, ok: false, text: o.why ?? 'Pense de novo no que a história conta.' });
                   }
                 }}
               >
                 {o.t}
-              </button>
-            ))
+              </QuizOption>
+            ))}
+          </div>
+          {last && (
+            <QuizFeedback
+              key={last.t}
+              right={last.ok}
+              action={
+                last.ok && (
+                  <button className="rpg-wood px-4 py-1 text-base" onClick={next} disabled={done}>
+                    Continuar ▶
+                  </button>
+                )
+              }
+            >
+              {last.text}
+            </QuizFeedback>
           )}
         </div>
       </>

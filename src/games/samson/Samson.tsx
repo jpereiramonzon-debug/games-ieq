@@ -4,6 +4,7 @@ import { SCHAPTERS, SSPEAK } from './content';
 import { Dagon, Delilah, Foxes, Gates, Jawbone, LionFight } from './games';
 import { SLOOKS } from './looks';
 import { heroCard } from '../pixel/heroes';
+import { SHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'sansao',
@@ -19,6 +20,7 @@ const SAGA: Saga = {
   card: heroCard('sansao'),
   chapters: SCHAPTERS,
   speakers: SSPEAK,
+  hints: SHINTS,
   games: {
     leao: [LionFight],
     raposas: [Foxes],

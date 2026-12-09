@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cx } from '../../ui/kit';
 import { Portrait } from './Dialog';
+import { HintLink } from './Hints';
 import type { Look } from './person';
 
 export interface GameProps {
@@ -78,14 +79,16 @@ export function Panel({ children, className }: { children: ReactNode; className?
 
 export function Retry({ text, onRetry, look, img }: { text: string; onRetry: () => void; look: Look; img?: string }) {
   return (
-    <div className="absolute inset-0 z-10 flex overflow-y-auto bg-black/50 p-4 short:p-2">
-      <div className="rpg-frame rpg-text m-auto flex max-w-md flex-col items-center gap-3 p-4 text-center text-lg short:max-w-xl short:flex-row short:p-3 short:text-base">
+    <div className="retry-backdrop absolute inset-0 z-10 flex overflow-y-auto bg-black/55 p-4 backdrop-blur-[2px] short:p-2" role="alertdialog" aria-label="Quase!">
+      <div className="retry-card rpg-frame rpg-text m-auto flex max-w-md flex-col items-center gap-3 p-4 text-center text-lg short:max-w-xl short:flex-row short:p-3 short:text-base">
         <Portrait look={look} img={img} mood="sad" className="h-20 w-20 short:h-14 short:w-14" />
-        <div className="flex flex-col items-center gap-3 short:gap-2">
-          {text}
-          <button onClick={onRetry} className="rpg-wood h-12 w-full text-xl active:translate-y-0.5 short:h-11">
+        <div className="flex flex-col items-center gap-2.5 short:gap-1.5">
+          <span className="text-sm uppercase tracking-wider text-[#a8321f]">Quase!</span>
+          <span className="leading-snug">{text}</span>
+          <button onClick={onRetry} className="rpg-wood h-12 w-full text-xl short:h-11">
             Tentar de novo
           </button>
+          <HintLink />
         </div>
       </div>
     </div>

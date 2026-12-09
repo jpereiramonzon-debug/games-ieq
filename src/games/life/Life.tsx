@@ -4,6 +4,7 @@ import { StoryMenu, type Saga } from '../pixel/StoryMode';
 import { JCHAPTERS, JLOOKS, JSPEAK } from './content';
 import { Baptism, Beatitudes, Cana, Desert, Loaves, Roof, Sower, WordShield } from './games1';
 import { BlindPath, EmptyTomb, Gethsemane, Storm, Tomb } from './games2';
+import { JHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'jesus',
@@ -19,6 +20,7 @@ const SAGA: Saga = {
   card: heroCard('jesus'),
   chapters: JCHAPTERS,
   speakers: JSPEAK,
+  hints: JHINTS,
   games: {
     batismo: [Baptism],
     deserto: [Desert, WordShield],

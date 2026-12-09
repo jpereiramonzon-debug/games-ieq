@@ -13,6 +13,7 @@ import { drawPerson, shade, type Look } from '../pixel/person';
 import { buzz, byDiff, Retry as RetryBase, Stage, starsOf, useStage, type GameProps } from '../pixel/stage';
 import { XLOOKS } from './content';
 import { heroFace } from '../pixel/heroes';
+import { QuizFeedback, QuizOption, QuizProgress } from '../pixel/Quiz';
 
 const Retry = (p: { text: string; onRetry: () => void }) => <RetryBase {...p} look={XLOOKS.jose} img={heroFace('jose')} />;
 const rnd = (n: number) => Math.floor(Math.random() * n);
@@ -169,41 +170,61 @@ const Head = ({ left, right }: { left: React.ReactNode; right?: React.ReactNode 
   </span>
 );
 
-/** Multiple choice moral decision: wrong answers explain and let you try again. */
+/** Multiple choice moral decision: wrong answers explain and let you try again; the right one explains too. */
 export function makeChoice(scene: SceneKind, people: [Look, number, 'left' | 'right' | 'down'][], q: string, opts: { t: string; ok?: boolean; why?: string }[]) {
   return function Choice({ paused, onWin }: GameProps) {
     const cv = useScene(scene, people);
     const order = useMemo(() => shuffle(opts), []);
-    const [miss, setMiss] = useState(0);
-    const [why, setWhy] = useState<string | null>(null);
-    const [done, setDone] = useState(false);
+    const [tried, setTried] = useState<string[]>([]);
+    const [last, setLast] = useState<{ t: string; ok: boolean; why: string } | null>(null);
+    const done = !!last?.ok;
+    const miss = tried.length - (done ? 1 : 0);
     if (paused) return <Stage cv={cv} />;
     return (
       <>
         <Stage cv={cv} />
-        <div className="rpg-frame rpg-text absolute inset-x-2 bottom-2 mx-auto flex max-w-3xl flex-col gap-1.5 p-2">
-          <p className="text-lg leading-snug">{why ?? q}</p>
-          {order.map((o) => (
-            <button
-              key={o.t}
-              disabled={done}
-              className="rpg-wood px-3 py-1.5 text-left text-base"
-              onClick={() => {
-                if (o.ok) {
-                  ok();
-                  setDone(true);
-                  engine.sfx('yay');
-                  window.setTimeout(() => onWin(miss === 0 ? 3 : miss === 1 ? 2 : 1), 500);
-                } else {
-                  bad();
-                  setMiss((m) => m + 1);
-                  setWhy(o.why ?? 'Pense de novo: o que agrada a Deus?');
-                }
-              }}
+        <div className="rpg-frame rpg-text absolute inset-x-2 bottom-2 mx-auto flex max-h-[calc(100%-4rem)] max-w-3xl flex-col gap-1.5 overflow-y-auto p-2">
+          <QuizProgress step={done ? 1 : 0} total={1} misses={miss} />
+          <p className="text-lg leading-snug short:text-base">{q}</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {order.map((o, i) => (
+              <QuizOption
+                key={o.t}
+                index={i}
+                className="text-base short:text-sm"
+                state={tried.includes(o.t) ? (o.ok ? 'right' : 'wrong') : 'idle'}
+                disabled={done}
+                onClick={() => {
+                  setTried((t) => [...t, o.t]);
+                  if (o.ok) {
+                    ok();
+                    engine.sfx('yay');
+                    setLast({ t: o.t, ok: true, why: o.why ?? 'Foi isso que aconteceu, e agradou a Deus.' });
+                  } else {
+                    bad();
+                    setLast({ t: o.t, ok: false, why: o.why ?? 'Pense de novo: o que agrada a Deus?' });
+                  }
+                }}
+              >
+                {o.t}
+              </QuizOption>
+            ))}
+          </div>
+          {last && (
+            <QuizFeedback
+              key={last.t}
+              right={last.ok}
+              action={
+                last.ok && (
+                  <button className="rpg-wood px-4 py-1 text-base" onClick={() => onWin(miss === 0 ? 3 : miss === 1 ? 2 : 1)}>
+                    Continuar ▶
+                  </button>
+                )
+              }
             >
-              {o.t}
-            </button>
-          ))}
+              {last.why}
+            </QuizFeedback>
+          )}
         </div>
       </>
     );
@@ -627,7 +648,7 @@ export const Temptation = makeChoice(
   ],
   'A esposa de Potifar o agarra pela capa: “Fica comigo!” O que José faz?',
   [
-    { t: 'Diz não, deixa a capa na mão dela e foge.', ok: true },
+    { t: 'Diz não, deixa a capa na mão dela e foge.', ok: true, why: 'José respondeu: “Como faria eu tamanho mal e pecaria contra Deus?” e fugiu, deixando a capa na mão dela (Gênesis 39:9-12).' },
     { t: 'Fica, afinal ninguém vai ver.', why: 'Deus vê tudo. José não quis pecar contra Deus nem trair a confiança do seu senhor.' },
     { t: 'Promete pensar no assunto amanhã.', why: 'Adiar a tentação é brincar com ela. A Bíblia diz: fugi da tentação!' },
     { t: 'Conta uma mentira para ganhar tempo.', why: 'José era fiel e verdadeiro, mesmo quando isso lhe custou caro.' },
@@ -1074,7 +1095,7 @@ export const Reveal = makeChoice(
   ],
   'Judá se ofereceu como escravo no lugar de Benjamim. Os irmãos mudaram. O que José diz?',
   [
-    { t: '“Eu sou José, vosso irmão. Deus me enviou adiante de vós.”', ok: true },
+    { t: '“Eu sou José, vosso irmão. Deus me enviou adiante de vós.”', ok: true, why: 'José chorou e disse: “Não vos entristeçais... para conservação da vida Deus me enviou adiante de vós” (Gênesis 45:4-5). Ele perdoou os irmãos.' },
     { t: '“Agora todos vocês serão meus escravos, como me venderam!”', why: 'José podia se vingar, mas escolheu perdoar. O perdão quebra o ciclo do mal.' },
     { t: '“Levem o trigo e nunca mais voltem.”', why: 'José amava a família. Esconder-se para sempre não traria a reconciliação.' },
     { t: 'Ficar calado e deixar Benjamim como escravo.', why: 'Os irmãos já tinham provado o arrependimento. Era a hora de se revelar.' },

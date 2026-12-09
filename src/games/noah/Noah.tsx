@@ -3,6 +3,7 @@ import { heroCard } from '../pixel/heroes';
 import { StoryMenu, type Saga } from '../pixel/StoryMode';
 import { NCHAPTERS, NLOOKS, NSPEAK } from './content';
 import { BuildArk, Dove, Flood, Pairs, Rainbow } from './games';
+import { NHINTS } from './hints';
 
 const SAGA: Saga = {
   heroCast: 'noe',
@@ -19,6 +20,7 @@ const SAGA: Saga = {
   card: heroCard('noe'),
   chapters: NCHAPTERS,
   speakers: NSPEAK,
+  hints: NHINTS,
   games: {
     arca: [BuildArk],
     animais: [Pairs],

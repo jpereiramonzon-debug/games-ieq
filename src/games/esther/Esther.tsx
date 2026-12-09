@@ -3,6 +3,7 @@ import { heroCard } from '../pixel/heroes';
 import { ECHAPTERS, EITEMS, ELOOKS, ESPEAK, ESTHER_X } from './content';
 import { Cipher, Doorkeepers, EstherAnswer, GardenPath, HatachRoute, Letters, Market, RoyalSeals, Shelves, TornLetter } from './games1';
 import { BanquetTable, Chronicles, Couriers, FastTasks, KingAnswer, Petition, PurimDiff, ThroneWalk, VigilLamps, WhoDidWhat } from './games2';
+import { EHINTS } from './hints';
 
 const all = ECHAPTERS.map((c) => c.id);
 
@@ -30,6 +31,7 @@ const SAGA: Saga = {
     { icon: '📖', title: 'Para um tempo como este', desc: 'Termine a história de Ester.', test: (d) => all.every((c) => d.includes(c)) },
     { icon: '⭐', title: 'Sabedoria de rainha', desc: '3 estrelas em todos os capítulos.', test: (_, s) => all.every((c) => s(c) >= 3) },
   ],
+  hints: EHINTS,
   games: {
     jovem: [Market, TornLetter],
     palacio: [GardenPath, Shelves],
