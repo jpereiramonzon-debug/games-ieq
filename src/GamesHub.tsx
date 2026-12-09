@@ -17,8 +17,9 @@ const Joseph = lazy(() => import('./games/joseph/Joseph'));
 const Esther = lazy(() => import('./games/esther/Esther'));
 const Life = lazy(() => import('./games/life/Life'));
 const Guardiao = lazy(() => import('./games/guardiao/Guardiao'));
+const Arena = lazy(() => import('./games/arena/Arena'));
 
-export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run' | 'guardiao';
+export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run' | 'guardiao' | 'arena';
 
 export default function GamesHub({ game, setGame, onSettings, silent = false }: { game: GameId | null; setGame: (g: GameId | null) => void; onSettings: () => void; silent?: boolean }) {
   // An invite to the two-player mode goes straight to David.
@@ -39,7 +40,7 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
   useBgm(game === null && !silent ? 'menu' : null, 0);
   const back = () => setGame(null);
   if (game) {
-    const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun, guardiao: Guardiao }[game];
+    const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun, guardiao: Guardiao, arena: Arena }[game];
     return (
       <Suspense fallback={<Loading />}>
         <G onBack={back} />
@@ -123,11 +124,20 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
       art: <GuardiaoCover />,
       onPlay: () => setGame('guardiao'),
     },
+    {
+      id: 'arena',
+      title: 'Arena do Bem contra o Mal',
+      tag: 'Luta',
+      blurb: 'Escolha um herói da Bíblia e vença os inimigos do bem num torneio de luta até o rei das trevas.',
+      progress: best.arena ? `${best.arena}/5` : null,
+      art: img('/media/arena/capa.webp'),
+      onPlay: () => setGame('arena'),
+    },
   ];
   // Biblical chronology: Genesis (Noah, Joseph), Judges (Samson), Samuel (David), Esther, the
   // Gospels (Jesus and his run), then Peter (Gospels and Acts). The whole-Bible game comes first, so it is the cover the
   // selector opens on.
-  const CHRONO = ['guardiao', 'noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter'];
+  const CHRONO = ['guardiao', 'arena', 'noah', 'joseph', 'samson', 'david', 'esther', 'life', 'run', 'peter'];
   covers.sort((a, b) => CHRONO.indexOf(a.id) - CHRONO.indexOf(b.id));
   return (
     <Selector covers={covers} onSettings={onSettings} footer={<p className="shrink-0 px-3 pb-1 text-center text-[10px] text-white/45">Músicas: Purrple Cat (purrplecat.com), licença CC BY 4.0.</p>} />

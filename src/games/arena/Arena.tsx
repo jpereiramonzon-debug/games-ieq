@@ -1,0 +1,637 @@
+/**
+ * Arena do Bem contra o Mal: an arcade fighting tournament inside Guardiões da Palavra. The player
+ * picks a hero of the good; the tournament puts only villains in front of them, ending with the
+ * final boss. Screens: title, fighter select, tournament tower, fight, champion.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Lock, Shield, Swords, X, Zap } from 'lucide-react';
+import { engine } from '../../audio/engine';
+import { get, set, submitScore, useStore } from '../../store';
+import { cx, Segmented, useMedia } from '../../ui/kit';
+import { PixelTitle } from '../../ui/PixelTitle';
+import { enterFullscreen } from '../../ui/fullscreen';
+import { useBgm } from '../bgm';
+import { frame, FW, FH } from '../platform/rig';
+import { RES } from '../platform/rig';
+import { useStage } from '../pixel/stage';
+import { RotateHint } from '../pixel/orientation';
+import { WinScene } from '../pixel/WinScene';
+import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
+import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
+import { drawEffects, drawFighter, drawPops, drawStage } from './draw';
+
+type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
+
+export default function Arena({ onBack }: { onBack: () => void }) {
+  const [screen, setScreen] = useState<Screen>('title');
+  const [hero, setHero] = useState<Fighter>(GOOD[0]);
+  const [foes, setFoes] = useState<Fighter[]>([]);
+  const [idx, setIdx] = useState(0);
+  const diff = useStore((s) => s.storyDiff);
+  const foe = foes[idx];
+  useBgm(screen === 'fight' ? (foe?.boss ? 'noite' : 'sansao') : screen === 'champion' ? null : 'davi', 1);
+
+  const start = () => {
+    const list = buildTournament(hero);
+    setFoes(list);
+    setIdx(0);
+    setScreen('ladder');
+    engine.sfx('power');
+  };
+
+  return createPortal(
+    <div className="arena fixed inset-0 z-50 select-none overflow-hidden bg-[#0a0612] font-pixel text-white" role="dialog" aria-modal="true" aria-label="Arena do Bem contra o Mal">
+      {screen === 'title' && (
+        <Title
+          onPlay={() => {
+            enterFullscreen();
+            setScreen('select');
+          }}
+          onBack={onBack}
+        />
+      )}
+      {screen === 'select' && <Select hero={hero} setHero={setHero} diff={diff} onStart={start} onBack={() => setScreen('title')} />}
+      {screen === 'ladder' && foe && <Ladder hero={hero} foes={foes} idx={idx} onFight={() => setScreen('fight')} onBack={() => setScreen('select')} />}
+      {screen === 'fight' && foe && (
+        <FightView
+          key={`${idx}-${foe.id}`}
+          hero={hero}
+          foe={foe}
+          level={idx}
+          diff={diff}
+          onEnd={(won) => {
+            if (!won) return;
+            submitScore('arena', idx + 1);
+            if (foe.boss) setScreen('champion');
+            else {
+              setIdx(idx + 1);
+              setScreen('ladder');
+            }
+          }}
+          onRetry={() => setScreen('ladder')}
+          onQuit={() => setScreen('select')}
+        />
+      )}
+      {screen === 'champion' && <Champion hero={hero} onAgain={() => setScreen('select')} onBack={onBack} />}
+      <RotateHint onExit={onBack} />
+    </div>,
+    document.body,
+  );
+}
+
+// ------------------------------------------------------------------ shared bits
+
+/** Animated sprite of a fighter (rig frames on a small canvas). */
+function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d');
+    if (!ctx) return;
+    let i = 0;
+    const draw = () => {
+      ctx.clearRect(0, 0, FW * RES, FH * RES);
+      ctx.drawImage(frame(f.cast, anim, i, left), 0, 0);
+      i++;
+    };
+    draw();
+    if (still) return;
+    const id = window.setInterval(draw, anim === 'idle' ? 200 : 140);
+    return () => window.clearInterval(id);
+  }, [f, anim, left, still]);
+  return <canvas ref={ref} width={FW * RES} height={FH * RES} className={cx('pixelated', className)} aria-hidden />;
+}
+
+function SideTag({ side }: { side: 'bem' | 'mal' }) {
+  return <span className={cx('arena-tag', side === 'bem' ? 'arena-tag-bem' : 'arena-tag-mal')}>{side === 'bem' ? 'Bem' : 'Mal'}</span>;
+}
+
+function Stat({ label, v }: { label: string; v: number }) {
+  return (
+    <div className="flex items-center gap-2 text-xs">
+      <span className="w-20 shrink-0 text-[#f4e4c0]/80">{label}</span>
+      <span className="flex flex-1 gap-0.5" aria-label={`${label}: ${v} de 5`}>
+        {[1, 2, 3, 4, 5].map((k) => (
+          <span key={k} className={cx('h-2 flex-1 rounded-[1px]', k <= v ? 'bg-[#e8b830]' : 'bg-white/10')} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function TopButton({ onClick, label, children }: { onClick: () => void; label: string; children: ReactNode }) {
+  return (
+    <button onClick={onClick} aria-label={label} className="rpg-wood rpg-text grid h-10 w-10 shrink-0 place-items-center">
+      {children}
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ title
+
+function Title({ onPlay, onBack }: { onPlay: () => void; onBack: () => void }) {
+  return (
+    <div className="arena-bg flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-4">
+      <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2">
+        <TopButton onClick={onBack} label="Voltar">
+          <ArrowLeft size={18} />
+        </TopButton>
+      </div>
+      <div className="flex items-end justify-center gap-2 sm:gap-6">
+        <Sprite f={GOOD[0]} anim="brave" className="arena-hero-l h-24 w-auto short:h-16 sm:h-36" />
+        <div className="w-[min(70vw,520px)]">
+          <PixelTitle lines={[{ text: 'Arena do Bem' }, { text: 'contra o Mal', k: 1 }]} maxH={Math.min(120, window.innerHeight * 0.26)} sparkles />
+        </div>
+        <Sprite f={BOSS} anim="brave" left className="arena-hero-r h-24 w-auto short:h-16 sm:h-36" />
+      </div>
+      <p className="max-w-lg text-center text-sm leading-snug text-[#f4e4c0]/85 short:text-xs">
+        Escolha um herói da Bíblia e enfrente os inimigos do bem até o rei das trevas. Aqui o bem só luta contra o mal.
+      </p>
+      <button onClick={onPlay} className="rpg-wood rpg-plaque arena-cta px-8 py-2 text-xl">
+        Jogar
+      </button>
+      <p className="text-center text-[11px] text-white/50">“Não te deixes vencer do mal, mas vence o mal com o bem.” (Romanos 12:21)</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ select
+
+function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHero: (f: Fighter) => void; diff: number; onStart: () => void; onBack: () => void }) {
+  return (
+    <div className="arena-bg flex h-full flex-col gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
+      <header className="flex items-center gap-2">
+        <TopButton onClick={onBack} label="Voltar">
+          <ArrowLeft size={18} />
+        </TopButton>
+        <h2 className="flex-1 text-lg leading-none text-[#ffe08a]">Escolha o seu herói</h2>
+        <Segmented
+          className="w-56 shrink-0"
+          label="Dificuldade"
+          value={diff}
+          onChange={(v) => set({ storyDiff: v })}
+          options={[
+            { value: 0, label: 'Fácil' },
+            { value: 1, label: 'Normal' },
+            { value: 2, label: 'Difícil' },
+          ]}
+        />
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Heróis do bem">
+            {GOOD.map((f) => (
+              <button
+                key={f.id}
+                role="radio"
+                aria-checked={f.id === hero.id}
+                onClick={() => {
+                  setHero(f);
+                  engine.drum('hat', 0, 0.7);
+                }}
+                className={cx('arena-card flex flex-col items-center gap-0.5 p-1', f.id === hero.id && 'arena-card-on')}
+              >
+                <Sprite f={f} anim={f.id === hero.id ? 'brave' : 'idle'} className="h-14 w-auto short:h-11" />
+                <span className="truncate text-xs leading-none">{f.name}</span>
+              </button>
+            ))}
+          </div>
+          <section className="arena-panel p-2" aria-label="Adversários do mal">
+            <p className="mb-1 flex items-center gap-1.5 text-xs text-[#ff9a8a]">
+              <Lock size={12} aria-hidden /> Adversários: personagens do bem só lutam contra o mal.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {[...EVIL, BOSS].map((f) => (
+                <span key={f.id} className={cx('arena-foe grid place-items-center', f.boss && 'arena-foe-boss')} title={f.name}>
+                  <Sprite f={f} still className="h-9 w-auto" />
+                </span>
+              ))}
+            </div>
+          </section>
+        </div>
+        <aside className="arena-panel flex w-full flex-col gap-1.5 p-2 sm:w-[46%] sm:max-w-sm">
+          <div className="flex items-center gap-2">
+            <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-20 w-auto short:h-16" />
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xl leading-none">
+                {hero.name} <SideTag side="bem" />
+              </p>
+              <p className="text-xs text-[#f4e4c0]/70">{hero.title}</p>
+            </div>
+          </div>
+          <Stat label="Força" v={hero.forca} />
+          <Stat label="Velocidade" v={hero.velocidade} />
+          <Stat label="Resistência" v={hero.resistencia} />
+          <p className="text-sm leading-snug">
+            <span className="text-[#ffe08a]">
+              <Zap size={12} className="mr-1 inline" aria-hidden />
+              {hero.special.name}
+            </span>
+            <span className="block text-xs text-[#f4e4c0]/80">{hero.ability}</span>
+          </p>
+          <p className="text-xs leading-snug text-[#f4e4c0]/70">{hero.bio}</p>
+          <button onClick={onStart} className="rpg-wood rpg-plaque arena-cta mt-auto py-2 text-lg">
+            Começar torneio
+          </button>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ tournament tower
+
+function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fighter[]; idx: number; onFight: () => void; onBack: () => void }) {
+  const foe = foes[idx];
+  // The rule is checked again before the button even shows up.
+  const ok = useMemo(() => {
+    try {
+      assertMatch(hero, foe);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [hero, foe]);
+  return (
+    <div className="arena-bg flex h-full gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
+      <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2 z-10">
+        <TopButton onClick={onBack} label="Sair do torneio">
+          <X size={18} />
+        </TopButton>
+      </div>
+      <ol className="arena-panel flex w-40 shrink-0 flex-col-reverse gap-1 self-center p-1.5 pt-1 sm:w-48" aria-label="Torneio">
+        {foes.map((f, i) => (
+          <li key={f.id} className={cx('arena-rung flex items-center gap-1.5 px-1', i < idx && 'arena-rung-done', i === idx && 'arena-rung-now', f.boss && 'arena-rung-boss')}>
+            <Sprite f={f} still className="h-8 w-auto" left />
+            <span className="min-w-0 flex-1 truncate text-xs leading-tight">
+              {f.name}
+              <span className="block text-[10px] opacity-60">{f.boss ? 'Chefe final' : `Luta ${i + 1}`}</span>
+            </span>
+            {i < idx && <span className="text-[#8af06a]">✓</span>}
+          </li>
+        ))}
+      </ol>
+      <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2">
+        <p className="text-sm text-[#ffe08a]">{foe.boss ? 'Chefe final' : `Luta ${idx + 1} de ${foes.length}`} · {STAGE_NAMES[foe.stage ?? 'sombras']}</p>
+        <div className="flex items-end justify-center gap-3 sm:gap-8">
+          <div className="flex flex-col items-center">
+            <Sprite f={hero} anim="brave" className="arena-hero-l h-28 w-auto short:h-20" />
+            <span className="text-lg leading-none">{hero.name}</span>
+            <SideTag side="bem" />
+          </div>
+          <span className="arena-vs pb-8 text-4xl">VS</span>
+          <div className="flex flex-col items-center">
+            <Sprite f={foe} anim="brave" left className="arena-hero-r h-28 w-auto short:h-20" />
+            <span className="text-lg leading-none">{foe.name}</span>
+            <SideTag side="mal" />
+          </div>
+        </div>
+        <p className="max-w-md text-center text-xs leading-snug text-[#f4e4c0]/75">{foe.bio}</p>
+        {ok ? (
+          <button onClick={onFight} className="rpg-wood rpg-plaque arena-cta px-8 py-2 text-xl">
+            <Swords size={18} className="mr-2 inline" aria-hidden />
+            Lutar!
+          </button>
+        ) : (
+          <p className="text-sm text-[#ff8a7a]">Combate inválido: os dois são do mesmo lado.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ fight
+
+const KEYS: Record<string, keyof Input> = {
+  arrowleft: 'left',
+  a: 'left',
+  arrowright: 'right',
+  d: 'right',
+  arrowup: 'jump',
+  w: 'jump',
+  ' ': 'jump',
+  arrowdown: 'block',
+  s: 'block',
+  j: 'light',
+  z: 'light',
+  k: 'heavy',
+  x: 'heavy',
+  l: 'special',
+  c: 'special',
+  i: 'dodge',
+  shift: 'dodge',
+};
+const HELD: (keyof Input)[] = ['left', 'right', 'block'];
+
+interface Hud {
+  a: { hp: number; max: number; en: number; rounds: number };
+  b: { hp: number; max: number; en: number; rounds: number };
+  clock: number;
+  banner: { text: string; sub?: string } | null;
+  phase: string;
+  result: 'win' | 'lose' | null;
+}
+
+function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: Fighter; foe: Fighter; level: number; diff: number; onEnd: (won: boolean) => void; onRetry: () => void; onQuit: () => void }) {
+  const fight = useRef<Fight | null>(null);
+  const held = useRef<Record<string, boolean>>({});
+  const edge = useRef<Partial<Input>>({});
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [over, setOver] = useState<'win' | 'lose' | null>(null);
+  const [paused, setPaused] = useState(false);
+  const touch = useMedia('(pointer: coarse)');
+  const stage: StageId = foe.stage ?? 'sombras';
+  const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--font-pixel') || 'monospace', []);
+  const sound = (e: FightEvent) => {
+    if (e === 'hit') engine.drum('kick', 0, 0.9);
+    else if (e === 'heavy') {
+      engine.drum('kick', 0, 1);
+      engine.fx('impact');
+    } else if (e === 'block') engine.drum('hat', 0, 1);
+    else if (e === 'special') engine.sfx('power');
+    else if (e === 'super') {
+      engine.fx('riser');
+      engine.fx('thunder');
+    } else if (e === 'ko') {
+      engine.drum('crash', 0, 1);
+      engine.fx('subdrop');
+    } else if (e === 'round') engine.playNote(64, 'bell', 0, 0.3);
+    else if (e === 'fight') {
+      engine.drum('clap', 0, 1);
+      engine.playNote(71, 'bell', 0, 0.35);
+    } else if (e === 'dodge') engine.sfx('jump');
+    else if (e === 'time') engine.playNote(57, 'bell', 0, 0.3);
+  };
+  const cv = useStage((ctx, w, dt, t) => {
+    if (!fight.current) fight.current = new Fight(hero, foe, w, level, diff, sound);
+    const f = fight.current;
+    if (import.meta.env.DEV) (window as unknown as { __fight: Fight }).__fight = f;
+    if (f.w !== w) f.resize(w);
+    if (!paused) {
+      const inp = noInput();
+      for (const k of HELD) inp[k] = !!held.current[k];
+      Object.assign(inp, edge.current);
+      edge.current = {};
+      f.update(dt, inp);
+    }
+    ctx.save();
+    if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
+    drawStage(ctx, w, stage, t);
+    const order = [f.a, f.b].sort((x, y) => (x.mode === 'attack' || x.mode === 'special' ? 1 : 0) - (y.mode === 'attack' || y.mode === 'special' ? 1 : 0));
+    for (const s of order) drawFighter(ctx, f, s, t);
+    drawEffects(ctx, f, t);
+    drawPops(ctx, f, font);
+    ctx.restore();
+    if (f.screenFlash > 0) {
+      ctx.globalAlpha = Math.min(0.85, f.screenFlash);
+      ctx.fillStyle = f.screenColor;
+      ctx.fillRect(0, 0, w, 180);
+      ctx.globalAlpha = 1;
+    }
+  });
+  // The HUD reads the engine a dozen times a second.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const f = fight.current;
+      if (!f) return;
+      setHud({
+        a: { hp: f.a.hp, max: f.a.max, en: f.a.en, rounds: f.a.rounds },
+        b: { hp: f.b.hp, max: f.b.max, en: f.b.en, rounds: f.b.rounds },
+        clock: Math.max(0, Math.ceil(f.clock)),
+        banner: f.banner && f.banner.t < 2.4 ? { text: f.banner.text, sub: f.banner.sub } : null,
+        phase: f.phase,
+        result: f.result,
+      });
+      if (f.phase === 'over' && f.phaseT > 2.2 && !over) {
+        setOver(f.result);
+        engine.sfx(f.result === 'win' ? 'yay' : 'sad');
+      }
+    }, 80);
+    return () => window.clearInterval(id);
+  }, [over]);
+  // Keyboard.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return setPaused((p) => !p);
+      const k = KEYS[e.key.toLowerCase()];
+      if (!k) return;
+      e.preventDefault();
+      if (HELD.includes(k)) held.current[k] = true;
+      else if (!e.repeat) edge.current[k] = true;
+    };
+    const up = (e: KeyboardEvent) => {
+      const k = KEYS[e.key.toLowerCase()];
+      if (k) held.current[k] = false;
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+  const press = (k: keyof Input, on: boolean) => {
+    if (HELD.includes(k)) held.current[k] = on;
+    else if (on) edge.current[k] = true;
+  };
+  const ready = (hud?.a.en ?? 0) >= SPECIAL_COST;
+  const full = (hud?.a.en ?? 0) >= 100;
+
+  return (
+    <>
+      <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
+      {hud && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] pt-1.5">
+          <Bar f={hero} s={hud.a} />
+          <div className="arena-clock grid h-9 w-11 shrink-0 place-items-center text-xl tabular-nums" aria-label={`Tempo: ${hud.clock}`}>
+            {hud.clock}
+          </div>
+          <Bar f={foe} s={hud.b} right />
+        </div>
+      )}
+      <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-1.5 z-10">
+        <TopButton onClick={() => setPaused(true)} label="Pausar">
+          <span className="text-base leading-none">II</span>
+        </TopButton>
+      </div>
+      {hud?.banner && !over && (
+        <div key={hud.banner.text} className="arena-banner pointer-events-none absolute inset-x-0 top-[34%] flex flex-col items-center">
+          <PixelTitle lines={[{ text: hud.banner.text, k: 2 }]} maxH={Math.min(90, window.innerHeight * 0.2)} animate={false} />
+          {hud.banner.sub && <p className="mt-1 text-sm text-[#ffe9c0] drop-shadow-[0_2px_0_#000]">{hud.banner.sub}</p>}
+        </div>
+      )}
+      {!over && (
+        <Pad touch={touch} press={press} ready={ready} full={full} />
+      )}
+      {paused && !over && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-black/60 p-4 backdrop-blur-[2px]">
+          <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col gap-2 p-3 text-center">
+            <p className="text-xl">Pausa</p>
+            <Controls />
+            <button className="rpg-wood py-2 text-lg" onClick={() => setPaused(false)}>
+              Continuar
+            </button>
+            <button className="rpg-wood py-1.5 text-sm" onClick={onQuit}>
+              Sair do torneio
+            </button>
+          </div>
+        </div>
+      )}
+      {over && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]">
+          <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col items-center gap-2 p-3 text-center">
+            {over === 'win' ? (
+              <>
+                <p className="text-2xl text-[#3a6a2a]">Vitória!</p>
+                <p className="text-sm leading-snug">
+                  {`${hero.name} venceu ${foe.name}.`} {foe.boss ? 'As trevas não prevaleceram contra a luz!' : 'O próximo adversário espera no torneio.'}
+                </p>
+                <button className="rpg-wood w-full py-2 text-lg" onClick={() => onEnd(true)}>
+                  {foe.boss ? 'Ver a vitória final' : 'Próxima luta'}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-2xl text-[#a8321f]">Derrota</p>
+                <p className="text-sm leading-snug">
+                  {`${foe.name} venceu desta vez.`} Dica: segure Defesa quando o adversário atacar e responda logo depois. Guarde a energia cheia para o golpe supremo.
+                </p>
+                <button className="rpg-wood w-full py-2 text-lg" onClick={onRetry}>
+                  Tentar de novo
+                </button>
+                <button className="rpg-wood w-full py-1.5 text-sm" onClick={onQuit}>
+                  Sair do torneio
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Bar({ f, s, right = false }: { f: Fighter; s: Hud['a']; right?: boolean }) {
+  const hp = Math.max(0, s.hp / s.max);
+  const en = s.en / 100;
+  return (
+    <div className={cx('flex min-w-0 flex-1 flex-col gap-0.5', right && 'items-end')}>
+      <span className={cx('flex items-center gap-1 text-xs leading-none drop-shadow-[0_1px_0_#000]', right && 'flex-row-reverse')}>
+        <span className="truncate">{f.name}</span>
+        <SideTag side={f.side} />
+        <span className="flex gap-0.5" aria-label={`Rounds vencidos: ${s.rounds}`}>
+          {Array.from({ length: ROUNDS_TO_WIN }, (_, k) => (
+            <span key={k} className={cx('arena-pip', k < s.rounds && 'arena-pip-on')} />
+          ))}
+        </span>
+      </span>
+      <div className={cx('arena-hp', right && 'arena-hp-r')} role="meter" aria-label={`Vida de ${f.name}`} aria-valuenow={Math.round(hp * 100)} aria-valuemin={0} aria-valuemax={100}>
+        <span className="arena-hp-trail" style={{ width: `${hp * 100}%` }} />
+        <span className={cx('arena-hp-fill', hp < 0.3 && 'arena-hp-low')} style={{ width: `${hp * 100}%` }} />
+      </div>
+      <div className={cx('arena-en', right && 'arena-hp-r', en >= 1 && 'arena-en-full')} aria-label={`Energia de ${f.name}`}>
+        <span style={{ width: `${en * 100}%` }} />
+        <i style={{ left: right ? `${100 - SPECIAL_COST}%` : `${SPECIAL_COST}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** On-screen buttons on phones and tablets; a short key guide on computers. */
+function Pad({ touch, press, ready, full }: { touch: boolean; press: (k: keyof Input, on: boolean) => void; ready: boolean; full: boolean }) {
+  if (!touch)
+    return (
+      <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-[10px] text-white/55">
+        ← → mover · ↑ pular · ↓ defender · J leve · K forte · L especial · Shift esquiva · Esc pausa
+      </p>
+    );
+  const btn = (k: keyof Input, label: ReactNode, cls: string, aria: string) => (
+    <button
+      aria-label={aria}
+      className={cx('arena-btn grid touch-none place-items-center', cls)}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        press(k, true);
+      }}
+      onPointerUp={() => press(k, false)}
+      onPointerCancel={() => press(k, false)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className="absolute bottom-3 left-[max(0.75rem,env(safe-area-inset-left))] flex items-end gap-2">
+        {btn('left', '◀', 'h-14 w-14 text-xl', 'Esquerda')}
+        <div className="flex flex-col gap-2">
+          {btn('jump', '▲', 'h-12 w-14 text-lg', 'Pular')}
+        </div>
+        {btn('right', '▶', 'h-14 w-14 text-xl', 'Direita')}
+      </div>
+      <div className="absolute bottom-3 right-[max(0.75rem,env(safe-area-inset-right))] grid grid-cols-3 grid-rows-2 gap-1.5">
+        {btn('dodge', 'Esquiva', 'col-start-1 row-start-1 h-11 w-16 text-[10px]', 'Esquivar')}
+        {btn('special', <Zap size={20} />, cx('col-start-2 row-start-1 h-12 w-14', ready ? 'arena-btn-ready' : 'opacity-50', full && 'arena-btn-full'), 'Golpe especial')}
+        {btn('heavy', 'Forte', 'col-start-3 row-start-1 h-12 w-14 text-xs arena-btn-heavy', 'Golpe forte')}
+        {btn('block', <Shield size={18} />, 'col-start-1 row-start-2 h-12 w-16', 'Defender')}
+        {btn('light', 'Leve', 'col-start-2 col-span-2 row-start-2 h-12 text-sm arena-btn-light', 'Golpe leve')}
+      </div>
+    </>
+  );
+}
+
+function Controls() {
+  return (
+    <ul className="grid gap-0.5 text-left text-xs leading-snug">
+      <li>Golpe leve, leve, forte: combo (o 3º golpe vale mais).</li>
+      <li>Defesa: segure para bloquear quase todo o dano.</li>
+      <li>Esquiva: um passo para trás sem levar golpe.</li>
+      <li>Especial ⚡: gasta um terço da energia. Com a barra cheia vira o golpe supremo.</li>
+      <li>A energia enche quando você bate, apanha ou defende.</li>
+    </ul>
+  );
+}
+
+// ------------------------------------------------------------------ champion
+
+function Champion({ hero, onAgain, onBack }: { hero: Fighter; onAgain: () => void; onBack: () => void }) {
+  useEffect(() => {
+    engine.sfx('yay');
+    engine.fx('chimes');
+    set({ best: { ...get().best, arenaChampion: (get().best.arenaChampion ?? 0) + 1 } });
+  }, []);
+  return (
+    <div className="absolute inset-0 overflow-hidden">
+      <WinScene />
+      <div className="relative flex h-full flex-col items-center justify-center gap-2 overflow-y-auto p-4 text-center">
+        <PixelTitle as="h2" lines={[{ text: 'O bem venceu!', k: 2 }]} maxH={Math.min(100, window.innerHeight * 0.2)} sparkles />
+        <Sprite f={hero} anim="victory" className="h-28 w-auto short:h-20" />
+        <div className="rpg-frame rpg-text flex w-full max-w-md flex-col items-center gap-2 p-3">
+          <p className="text-base leading-snug">
+            {`${hero.name} venceu todos os inimigos do torneio, até ${BOSS.name}, o rei das trevas.`}
+          </p>
+          <p className="text-sm italic leading-snug">“A luz resplandece nas trevas, e as trevas não prevaleceram contra ela.” (João 1:5)</p>
+          <div className="flex w-full gap-2">
+            <button className="rpg-wood flex-1 py-2 text-base" onClick={onAgain}>
+              Jogar de novo
+            </button>
+            <button className="rpg-wood flex-1 py-2 text-base" onClick={onBack}>
+              Sair
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Everyone in the roster is on one side only (checked once at load in development).
+if (import.meta.env.DEV) {
+  const ids = new Set<string>();
+  for (const f of ALL) {
+    if (ids.has(f.id)) throw new Error(`Lutador repetido: ${f.id}`);
+    ids.add(f.id);
+  }
+  if (EVIL.length < LADDER) throw new Error('Faltam personagens do mal para o torneio.');
+}
