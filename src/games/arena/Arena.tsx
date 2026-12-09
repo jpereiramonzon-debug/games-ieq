@@ -19,7 +19,7 @@ import { RotateHint } from '../pixel/orientation';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
 import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
-import { drawEffects, drawFighter, drawPops, drawStage, sheetImage, SHEET_FRAME } from './draw';
+import { drawEffects, drawFighter, drawPops, drawStage, sheetImage, sheetFrame } from './draw';
 import { SHEETS } from './sheets';
 
 type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
@@ -99,7 +99,7 @@ function Sprite({ f, anim = 'idle', className, left = false, still = false }: { 
       if (meta) {
         if (!img) return;
         // Painted sheet: the matching drawing, breathing between two heights.
-        const k = anim === 'special' || anim === 'victory' ? SHEET_FRAME.special : anim === 'brave' ? SHEET_FRAME.defend : SHEET_FRAME.idle;
+        const k = anim === 'special' ? sheetFrame(f.sheet!, 'charge', 'special') : anim === 'victory' ? sheetFrame(f.sheet!, 'win', 'special') : anim === 'brave' ? sheetFrame(f.sheet!, 'defend') : sheetFrame(f.sheet!, 'idle');
         ctx.save();
         if (left) {
           ctx.translate(W, 0);

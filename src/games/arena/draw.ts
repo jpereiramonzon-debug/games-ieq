@@ -433,14 +433,24 @@ export function sheetImage(f: Fighter): HTMLImageElement | null {
   }
   return img.complete && img.naturalWidth ? img : null;
 }
-export const SHEET_FRAME = { idle: 0, walk: 1, run: 2, jump: 3, defend: 4, attack: 5, special: 6, hurt: 7 } as const;
+/** Index of a named drawing in a fighter's sheet, trying fallbacks in order (always finds one). */
+export function sheetFrame(sheet: string, ...names: string[]): number {
+  const list = SHEETS[sheet]?.frames ?? [];
+  for (const n of names) {
+    const i = list.indexOf(n);
+    if (i >= 0) return i;
+  }
+  return Math.max(0, list.indexOf('idle'));
+}
 
 /**
  * Which painted frame to show and how to move it: the sheet has one drawing per action, the
  * motion in between (breathing, steps, lunge, recoil, fall) is done here.
  */
 function sheetPose(s: FState, t: number) {
-  let k: number = SHEET_FRAME.idle;
+  const id = s.f.sheet!;
+  const fr = (...n: string[]) => sheetFrame(id, ...n);
+  let k = fr('idle');
   let dx = 0;
   let dy = 0;
   let sx = 1;
@@ -450,55 +460,58 @@ function sheetPose(s: FState, t: number) {
     case 'attack': {
       const a = s.atk!;
       if (s.t < a.startup) {
-        k = SHEET_FRAME.defend;
+        k = fr('defend', 'idle');
         dx = -2;
       } else {
-        k = SHEET_FRAME.attack;
+        k = a.kind === 'heavy' ? fr('heavy', 'attack') : fr('attack');
         const p = Math.min(1, (s.t - a.startup) / (a.active + a.recover * 0.5));
-        dx = Math.sin(p * Math.PI) * (a.kind === 'heavy' ? 9 : 5);
+        dx = Math.sin(p * Math.PI) * (a.kind === 'heavy' ? 7 : 4);
       }
       break;
     }
     case 'special':
-      k = SHEET_FRAME.special;
-      sy = 1 + Math.sin(s.t * 30) * 0.015;
-      dy = -Math.min(1, s.t * 6) * 2;
+      // Gather power, then release.
+      k = s.t < 0.22 ? fr('charge', 'special') : fr('special', 'charge');
+      sy = 1 + Math.sin(s.t * 30) * 0.012;
       break;
     case 'block':
-      k = SHEET_FRAME.defend;
+      k = fr('defend');
       dx = s.flash > 0 ? -2 : 0;
       break;
     case 'dodge':
-      k = SHEET_FRAME.run;
-      sx = -1;
+      k = fr('land', 'run');
+      if (!SHEETS[id].frames.includes('land')) sx = -1;
       break;
     case 'hurt':
     case 'stun':
-      k = SHEET_FRAME.hurt;
+      k = fr('hurt');
       dx = s.t < 0.15 ? -4 * (1 - s.t / 0.15) + Math.sin(t * 90) : 0;
       break;
     case 'ko':
-      k = SHEET_FRAME.hurt;
-      // Falls backwards and lies on the floor (lifted by half the body's thickness).
-      rot = -Math.min(1, s.t * 3) * (Math.PI / 2);
-      dy = -Math.min(1, s.t * 3) * 20;
+      if (SHEETS[id].frames.includes('down') && s.t > 0.25) k = fr('down');
+      else {
+        k = fr('hurt');
+        if (!SHEETS[id].frames.includes('down')) {
+          rot = -Math.min(1, s.t * 3) * (Math.PI / 2);
+          dy = -Math.min(1, s.t * 3) * 20;
+        }
+      }
       break;
     case 'win':
-      k = SHEET_FRAME.special;
+      k = fr('win', 'idle');
       dy = -Math.abs(Math.sin(t * 5)) * 3;
       break;
     default:
       if (s.y < FLOOR - 1) {
-        k = SHEET_FRAME.jump;
+        k = fr('jump');
         sy = s.vy < 0 ? 1.04 : 1;
       } else if (Math.abs(s.vx) > 8) {
-        // Two drawings for the steps: the stride and the passing pose, with a bob.
+        // Alternating drawings for the steps, with a bob.
         const fast = Math.abs(s.vx) > 80;
         const ph = Math.floor(s.anim * (fast ? 9 : 6)) % 2;
-        k = fast ? (ph ? SHEET_FRAME.run : SHEET_FRAME.walk) : ph ? SHEET_FRAME.walk : SHEET_FRAME.idle;
+        k = fast ? (ph ? fr('run') : fr('walk')) : ph ? fr('walk') : fr('idle');
         dy = -Math.abs(Math.sin(s.anim * (fast ? 14 : 9))) * 2;
       } else {
-        // Breathing.
         sy = 1 + Math.sin(s.anim * 2.6) * 0.012;
         sx = 1 - Math.sin(s.anim * 2.6) * 0.006;
       }
