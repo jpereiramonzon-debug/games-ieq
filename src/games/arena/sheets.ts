@@ -8,19 +8,19 @@ export interface SheetMeta {
 }
 export const SHEETS: Record<string, SheetMeta> = {
   "jesus": {
-    "w": 265,
-    "h": 180,
-    "ox": 97.7,
-    "oy": 179,
+    "w": 225,
+    "h": 172,
+    "ox": 106.0,
+    "oy": 170,
     "frames": [
       "idle",
       "walk",
-      "run",
-      "jump",
-      "defend",
       "attack",
       "heavy",
-      "special",
+      "defend",
+      "land",
+      "jump",
+      "run",
       "hurt",
       "down",
       "charge",
@@ -28,23 +28,223 @@ export const SHEETS: Record<string, SheetMeta> = {
     ]
   },
   "davi": {
-    "w": 286,
-    "h": 170,
-    "ox": 107.3,
+    "w": 221,
+    "h": 173,
+    "ox": 95.2,
+    "oy": 172,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "pedro": {
+    "w": 262,
+    "h": 194,
+    "ox": 118.9,
+    "oy": 192,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "daniel": {
+    "w": 255,
+    "h": 171,
+    "ox": 95.7,
     "oy": 169,
     "frames": [
       "idle",
       "walk",
-      "run",
       "attack",
-      "hurt",
       "heavy",
-      "jump",
-      "land",
-      "down",
       "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
       "charge",
-      "special"
+      "win"
+    ]
+  },
+  "elias": {
+    "w": 279,
+    "h": 186,
+    "ox": 116.2,
+    "oy": 184,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "ester": {
+    "w": 227,
+    "h": 171,
+    "ox": 94.2,
+    "oy": 169,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "gabriel": {
+    "w": 214,
+    "h": 168,
+    "ox": 90.7,
+    "oy": 166,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "gideao": {
+    "w": 254,
+    "h": 180,
+    "ox": 97.7,
+    "oy": 178,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "jose": {
+    "w": 224,
+    "h": 177,
+    "ox": 97.4,
+    "oy": 175,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "moises": {
+    "w": 251,
+    "h": 185,
+    "ox": 110.4,
+    "oy": 183,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "salomao": {
+    "w": 231,
+    "h": 176,
+    "ox": 97.1,
+    "oy": 174,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
+    ]
+  },
+  "josue": {
+    "w": 254,
+    "h": 180,
+    "ox": 107.0,
+    "oy": 178,
+    "frames": [
+      "idle",
+      "walk",
+      "attack",
+      "heavy",
+      "defend",
+      "land",
+      "jump",
+      "run",
+      "hurt",
+      "down",
+      "charge",
+      "win"
     ]
   }
 };

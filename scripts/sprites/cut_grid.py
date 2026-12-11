@@ -28,7 +28,16 @@ def backdrop(img):
     refs = cols[np.argsort(-counts)[:3]] + 2
     dist = np.min([np.linalg.norm(a - r, axis=-1) for r in refs], axis=0)
     plain = ((mx - mn) < 24) & (mn > 165)
-    like = plain | (dist < 40)
+    # Textured grey backdrops: greyish pixels about as bright as the border.
+    bright = a.mean(-1)
+    bb = np.concatenate([bright[0], bright[-1], bright[:, 0], bright[:, -1]])
+    lo, hi = np.percentile(bb, 3) - 12, np.percentile(bb, 97) + 12
+    # Includes the soft darker halo some sheets paint around the figures (outlines stay: they are darker).
+    grey = ((mx - mn) < 30) & (bright > max(lo - 70, 78)) & (bright < hi)
+    like = plain | (dist < 40) | grey
+    if os.environ.get('GLOW'):
+        # Pale glow painted around a figure (halos of light) goes with the backdrop.
+        like |= (mn > 140) & ((mx - mn) < 140) & (a.mean(-1) > 185)
     lab, _ = ndimage.label(like)
     edge = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
     bg = np.isin(lab, list(edge))
@@ -37,7 +46,7 @@ def backdrop(img):
     exact = dist < 9
     for i in set(np.unique(lab)) - edge - {0}:
         m = lab == i
-        if m.sum() > 150 and exact[m].mean() > 0.85:
+        if m.sum() > 150 and (exact[m].mean() > 0.85 or (grey[m].mean() > 0.95 and abs(bright[m].mean() - np.median(bb)) < 18 and m.sum() > 400)):
             bg |= m
     bg |= ndimage.binary_dilation(bg, iterations=1) & ((mx - mn) < 30) & (mn > 140)
     return bg
@@ -50,13 +59,27 @@ def main(path, fid, cols, rows, names):
     arr = np.asarray(im)
     fg = ~backdrop(arr)
     lab, n = ndimage.label(fg)
+    # Figures that touch each other across a grid line (a staff reaching the next drawing) are
+    # split along that line; a figure that only spills a little over keeps its whole body.
+    cellmap = (np.arange(H)[:, None] // ch).clip(0, rows - 1) * cols + (np.arange(W)[None, :] // cw).clip(0, cols - 1)
+    nxt = n
+    for i in range(1, n + 1):
+        m = lab == i
+        cnt = np.bincount(cellmap[m], minlength=cols * rows)
+        if cnt.sum() < 60:
+            continue
+        if cnt.max() < cnt.sum() * 0.8:
+            for c in np.nonzero(cnt > cnt.sum() * 0.08)[0][1:]:
+                nxt += 1
+                lab[m & (cellmap == c)] = nxt
+    n = nxt
+    fg = lab > 0
     objs = ndimage.find_objects(lab)
     sizes = ndimage.sum(fg, lab, range(1, n + 1))
     centers = ndimage.center_of_mass(fg, lab, range(1, n + 1))
-    # Each piece belongs to the grid cell where its centre lies (figures may spill over cell lines).
     owner = {}
     for i in range(n):
-        if sizes[i] < 60:
+        if objs[i] is None or sizes[i] < 60:
             continue
         cy, cx = centers[i]
         owner.setdefault(int(cy // ch) * cols + int(cx // cw), []).append(i + 1)
@@ -77,6 +100,22 @@ def main(path, fid, cols, rows, names):
         x0 = min(objs[i - 1][1].start for i in ids)
         x1 = max(objs[i - 1][1].stop for i in ids)
         mask = np.isin(lab[y0:y1, x0:x1], ids)
+        # Shave the grey fringe left from the backdrop's halo (the dark outline itself stays).
+        sub = arr[y0:y1, x0:x1].astype(int)
+        greyish = ((sub.max(-1) - sub.min(-1)) < 30) & (sub.mean(-1) > 72)
+        for _ in range(3):
+            mask &= ~(mask & ~ndimage.binary_erosion(mask) & greyish)
+        mask = ndimage.binary_opening(mask, iterations=1) | (mask & ~greyish)
+        if os.environ.get('GLOW'):
+            # Pale halo patches on the outside of the figure (outlined parts like wings stay).
+            pale = mask & (sub.min(-1) > 95) & (sub.mean(-1) > 155)
+            outside = ndimage.binary_dilation(~mask, iterations=2)
+            plab, pn = ndimage.label(pale)
+            for j in range(1, pn + 1):
+                pm = plab == j
+                if (pm & outside).sum() > pm.sum() * 0.08:
+                    mask &= ~pm
+            mask = ndimage.binary_opening(mask, iterations=1)
         rgba = np.dstack([arr[y0:y1, x0:x1], (mask * 255).astype(np.uint8)])
         ys, xs = np.nonzero(mask)
         bottom = ys.max()

@@ -583,7 +583,8 @@ export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
   ctx.ellipse(s.x, FLOOR + 1, Math.max(6, 13 * k * 0.5 - lift * 0.05), 3, 0, 0, 7);
   ctx.fill();
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
-  if (s.f.wings) wings(ctx, s, t);
+  // Painted sheets bring their own wings.
+  if (s.f.wings && !s.f.sheet) wings(ctx, s, t);
   const sheet = sheetImage(s.f);
   if (sheet) {
     drawSheetFighter(ctx, sheet, s, t);

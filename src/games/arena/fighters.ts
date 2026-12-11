@@ -94,6 +94,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Cajado do Mar Vermelho', kind: 'wave', color: '#3a8ad8', glow: '#bfe6ff' },
     ability: 'A onda do cajado atravessa a arena inteira.',
     bio: 'Estendeu o cajado e o Senhor abriu o mar para o povo passar (Êxodo 14).',
+    sheet: 'moises',
   },
   {
     id: 'elias',
@@ -107,6 +108,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Fogo do Céu', kind: 'beam', color: '#ff8a2a', glow: '#fff0a0' },
     ability: 'O fogo cai do céu bem em cima do adversário.',
     bio: 'Orou no monte Carmelo e o fogo do Senhor desceu (1 Reis 18).',
+    sheet: 'elias',
   },
   {
     id: 'daniel',
@@ -120,6 +122,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Boca dos Leões Fechada', kind: 'guard', color: '#f0d060', glow: '#fff8c0' },
     ability: 'Fica intocável por um tempo e recupera um pouco de vida.',
     bio: 'Deus enviou o seu anjo e fechou a boca dos leões (Daniel 6:22).',
+    sheet: 'daniel',
   },
   {
     id: 'josue',
@@ -133,6 +136,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Muralhas de Jericó', kind: 'quake', color: '#c89a40', glow: '#ffe8a0' },
     ability: 'O grito do povo faz o chão tremer dos dois lados.',
     bio: 'Ao som das trombetas e do grito do povo, os muros caíram (Josué 6).',
+    sheet: 'josue',
   },
   {
     id: 'gideao',
@@ -146,6 +150,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Trombetas e Tochas', kind: 'flash', color: '#ffb040', glow: '#fff4c0' },
     ability: 'O clarão das tochas deixa o inimigo tonto.',
     bio: 'Com trezentos homens, trombetas e tochas, venceu um exército enorme (Juízes 7).',
+    sheet: 'gideao',
   },
   {
     id: 'gabriel',
@@ -160,6 +165,7 @@ export const GOOD: Fighter[] = [
     ability: 'Avança como um raio de luz e atravessa a defesa.',
     bio: 'O anjo que está diante de Deus e levou as boas notícias a Daniel, Zacarias e Maria (Lucas 1:19).',
     wings: true,
+    sheet: 'gabriel',
   },
   {
     id: 'pedro',
@@ -173,6 +179,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Rede do Pescador', kind: 'projectile', color: '#c8a868', glow: '#fff0c0' },
     ability: 'Lança a rede de longe e puxa a luta para perto.',
     bio: 'Deixou as redes no mar da Galileia para seguir Jesus (Mateus 4:18-20).',
+    sheet: 'pedro',
   },
   {
     id: 'jose',
@@ -186,6 +193,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Sete Anos de Fartura', kind: 'wave', color: '#e8b830', glow: '#fff4b0' },
     ability: 'Uma onda de trigo dourado corre pelo chão.',
     bio: 'Vendido pelos irmãos, Deus o fez governador do Egito para salvar muitas vidas (Gênesis 50:20).',
+    sheet: 'jose',
   },
   {
     id: 'ester',
@@ -199,6 +207,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Jejum e Oração', kind: 'guard', color: '#c8a0ff', glow: '#f4e8ff' },
     ability: 'Fica protegida por um tempo e recupera um pouco de vida.',
     bio: 'Arriscou a vida diante do rei para salvar o seu povo: “se perecer, pereci” (Ester 4:16).',
+    sheet: 'ester',
   },
   {
     id: 'salomao',
@@ -212,6 +221,7 @@ export const GOOD: Fighter[] = [
     special: { name: 'Sabedoria do Alto', kind: 'beam', color: '#ffe08a', glow: '#ffffff' },
     ability: 'Uma coluna de luz cai sobre o adversário.',
     bio: 'Pediu a Deus um coração sábio para governar o povo (1 Reis 3:9).',
+    sheet: 'salomao',
   },
 ];
 
