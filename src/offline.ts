@@ -61,6 +61,17 @@ export async function downloadMusic() {
   }
 }
 
+let freshVersion = false;
+let onSelector = () => true;
+/** The hub tells whether the player is on the game selector (safe moment to reload). */
+export function setSelectorCheck(fn: () => boolean) {
+  onSelector = fn;
+}
+/** Reload into the new version if one is waiting (called when the player is back on the selector). */
+export function applyUpdate() {
+  if (freshVersion) location.reload();
+}
+
 export function setupOffline() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !('caches' in window)) {
     update({ app: 'unsupported' });
@@ -68,9 +79,19 @@ export function setupOffline() {
   }
   // Ask the browser not to clear our saved files when space runs low.
   navigator.storage?.persist?.().catch(() => {});
+  // A new version took over: reload into it (right away on the game selector, otherwise as soon
+  // as the player leaves the game, so a match is never cut short).
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) return;
+    freshVersion = true;
+    if (onSelector()) location.reload();
+  });
   window.addEventListener('load', async () => {
     try {
-      await navigator.serviceWorker.register('/sw.js');
+      const reg = await navigator.serviceWorker.register('/sw.js');
+      // Look for a newer version whenever the game comes back to the foreground.
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
       await navigator.serviceWorker.ready;
       update({ app: 'ready' });
       downloadMusic();

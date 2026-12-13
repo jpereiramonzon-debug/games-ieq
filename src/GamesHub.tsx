@@ -5,6 +5,7 @@ import { useBgm } from './games/bgm';
 import { heroCard } from './games/pixel/heroes';
 import { useT } from './i18n';
 import { useStore } from './store';
+import { applyUpdate, setSelectorCheck } from './offline';
 import { Selector, type Cover } from './intro/Selector';
 
 // Each game is downloaded only when it is opened (the offline worker still keeps them all).
@@ -39,6 +40,11 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
   // No music while the opening plays.
   useBgm(game === null && !silent ? 'menu' : null, 0);
   const back = () => setGame(null);
+  // A new version downloaded meanwhile: switch to it once the player is back on the selector.
+  setSelectorCheck(() => game === null);
+  useEffect(() => {
+    if (game === null) applyUpdate();
+  }, [game]);
   if (game) {
     const G = { david: David, samson: Samson, peter: Peter, noah: Noah, joseph: Joseph, esther: Esther, life: Life, run: JesusRun, guardiao: Guardiao, arena: Arena }[game];
     return (
