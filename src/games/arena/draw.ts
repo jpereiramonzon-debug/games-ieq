@@ -2,15 +2,14 @@
  * Drawing of the Arena: the eight stages (static layers rendered once per size, then lights and
  * particles animated on top), the fighters with their sprites, wings and auras, and every effect.
  */
-import { frame, FW, FH, PIVOT_X, PIVOT_Y } from '../platform/rig';
 import { SCALE } from '../pixel/stage';
 import { FLOOR, type Fight, type FState } from './engine';
 import type { Fighter, StageId } from './fighters';
-import { SHEETS } from './sheets';
+import { PIXEL_SHEETS } from './pixelSheets';
+import type { PixelSheetMeta } from './px/sheet';
+import { ANIM_DEFS, type AnimName } from './px/anims';
 
 const VH = 180;
-/** Fighters are drawn at twice the rig's logical size. */
-export const SPRITE = 2;
 
 type Ctx = CanvasRenderingContext2D;
 const r = (ctx: Ctx, x: number, y: number, w: number, h: number, c: string) => {
@@ -378,39 +377,11 @@ export function drawStage(ctx: Ctx, w: number, id: StageId, t: number) {
 
 // ------------------------------------------------------------------ fighters
 
-function wings(ctx: Ctx, s: FState, t: number) {
-  const k = SPRITE * s.size;
-  const flap = Math.sin(t * 4) * 2;
-  const back = -s.face;
-  // Shoulder blades, a little behind the body.
-  const sx = s.x + back * 3 * k;
-  const sy = s.y - 27 * k;
-  for (const [dx, light, dark] of [
-    [4, '#d8d0f0', '#a89ad0'],
-    [0, '#fbf8ff', '#c8c0e8'],
-  ] as const) {
-    const x0 = sx + back * dx;
-    // Wing outline: up and back from the shoulder, feathers fanning down.
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(x0, sy);
-    ctx.lineTo(x0 + back * 10 * k, sy - (16 + flap) * k * 0.5 - 10);
-    ctx.lineTo(x0 + back * 17 * k, sy - (12 + flap) * k * 0.5 - 14);
-    ctx.lineTo(x0 + back * 15 * k, sy + 2);
-    ctx.lineTo(x0 + back * 11 * k, sy + 10 * k * 0.5 + 6);
-    ctx.lineTo(x0 + back * 4 * k, sy + 14 * k * 0.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = dark;
-    for (let f = 0; f < 4; f++) {
-      const fx = x0 + back * (5 + f * 3) * k;
-      ctx.fillRect(Math.round(Math.min(fx, fx + back * 2)), Math.round(sy - 4 - f * 3 - flap), 2, Math.round(10 + f * 3));
-    }
-  }
-}
+/** Body scale used by the effects around a fighter (the pixel sprites are ~70 units tall). */
+const BODY = 1.6;
 
 function aura(ctx: Ctx, s: FState, color: string, t: number) {
-  const k = SPRITE * s.size;
+  const k = BODY * s.size;
   const g = ctx.createRadialGradient(s.x, s.y - 20 * k, 4, s.x, s.y - 20 * k, 30 * k);
   const a = 0.35 + Math.sin(t * 3) * 0.1;
   g.addColorStop(0, color + Math.round(a * 255).toString(16).padStart(2, '0'));
@@ -419,128 +390,71 @@ function aura(ctx: Ctx, s: FState, color: string, t: number) {
   ctx.fillRect(s.x - 30 * k, s.y - 50 * k, 60 * k, 52 * k);
 }
 
-// ------------------------------------------------------------------ painted spritesheets
+// ------------------------------------------------------------------ pixel-art spritesheets
 
 const sheetImgs = new Map<string, HTMLImageElement>();
-/** The strip image of a fighter's sheet (loads it the first time; null until ready). */
-export function sheetImage(f: Fighter): HTMLImageElement | null {
-  if (!f.sheet || !SHEETS[f.sheet]) return null;
-  let img = sheetImgs.get(f.sheet);
+/** A fighter's pixel-art sheet (loads the first time; null until ready). */
+export function pixelSheet(f: Fighter): { img: HTMLImageElement; meta: PixelSheetMeta } | null {
+  const meta = PIXEL_SHEETS[f.id];
+  if (!meta) return null;
+  let img = sheetImgs.get(f.id);
   if (!img) {
     img = new Image();
-    img.src = `${import.meta.env.BASE_URL}media/arena/sheets/${f.sheet}.webp`;
-    sheetImgs.set(f.sheet, img);
+    img.src = `${import.meta.env.BASE_URL}media/arena/pixel/${f.id}.png`;
+    sheetImgs.set(f.id, img);
   }
-  return img.complete && img.naturalWidth ? img : null;
-}
-/** Index of a named drawing in a fighter's sheet, trying fallbacks in order (always finds one). */
-export function sheetFrame(sheet: string, ...names: string[]): number {
-  const list = SHEETS[sheet]?.frames ?? [];
-  for (const n of names) {
-    const i = list.indexOf(n);
-    if (i >= 0) return i;
-  }
-  return Math.max(0, list.indexOf('idle'));
+  return img.complete && img.naturalWidth ? { img, meta } : null;
 }
 
-/**
- * Which painted frame to show and how to move it: the sheet has one drawing per action, the
- * motion in between (breathing, steps, lunge, recoil, fall) is done here.
- */
-function sheetPose(s: FState, t: number) {
-  const id = s.f.sheet!;
-  const fr = (...n: string[]) => sheetFrame(id, ...n);
-  let k = fr('idle');
-  let dx = 0;
-  let dy = 0;
-  let sx = 1;
-  let sy = 1;
-  let rot = 0;
+/** Remembers when a fighter touched down, to play the landing frames. */
+const landing = new WeakMap<FState, { air: boolean; at: number }>();
+
+/** Which animation and frame of the sheet shows a fighter's current state. */
+export function pixelFrame(s: FState, t: number): { anim: AnimName; i: number } {
+  const at = (anim: AnimName, time: number) => {
+    const d = ANIM_DEFS[anim];
+    const i = Math.floor(time * d.fps);
+    return { anim, i: d.loop ? i % d.frames : Math.min(d.frames - 1, i) };
+  };
+  const air = s.y < FLOOR - 1;
+  const l = landing.get(s) ?? { air: false, at: -9 };
+  if (l.air && !air) l.at = t;
+  l.air = air;
+  landing.set(s, l);
   switch (s.mode) {
     case 'attack': {
       const a = s.atk!;
-      if (s.t < a.startup) {
-        k = fr('defend', 'idle');
-        dx = -2;
-      } else {
-        k = a.kind === 'heavy' ? fr('heavy', 'attack') : fr('attack');
-        const p = Math.min(1, (s.t - a.startup) / (a.active + a.recover * 0.5));
-        dx = Math.sin(p * Math.PI) * (a.kind === 'heavy' ? 7 : 4);
-      }
-      break;
+      const heavy = a.kind === 'heavy';
+      const e = s.t - a.startup;
+      if (e < 0) return { anim: heavy ? 'heavy' : 'attack', i: heavy && s.t > a.startup * 0.5 ? 1 : 0 };
+      if (e < a.active) return { anim: heavy ? 'heavy' : 'attack', i: heavy ? 2 : 1 };
+      const r = (e - a.active) / Math.max(0.01, a.recover);
+      return heavy ? { anim: 'heavy', i: r < 0.5 ? 3 : 4 } : { anim: 'attack', i: r < 0.5 ? 2 : 3 };
     }
     case 'special':
-      // Gather power, then release.
-      k = s.t < 0.22 ? fr('charge', 'special') : fr('special', 'charge');
-      sy = 1 + Math.sin(s.t * 30) * 0.012;
-      break;
+      return { anim: 'power', i: Math.min(ANIM_DEFS.power.frames - 1, Math.floor((s.t / 0.6) * ANIM_DEFS.power.frames)) };
     case 'block':
-      k = fr('defend');
-      dx = s.flash > 0 ? -2 : 0;
-      break;
+      return { anim: 'block', i: s.flash > 0 ? 1 : 0 };
     case 'dodge':
-      k = fr('land', 'run');
-      if (!SHEETS[id].frames.includes('land')) sx = -1;
-      break;
+      return { anim: 'dodge', i: Math.min(2, Math.floor((s.t / 0.3) * 3)) };
     case 'hurt':
+      return { anim: 'hurt', i: Math.min(2, Math.floor((s.t / 0.3) * 3)) };
     case 'stun':
-      k = fr('hurt');
-      dx = s.t < 0.15 ? -4 * (1 - s.t / 0.15) + Math.sin(t * 90) : 0;
-      break;
+      return { anim: 'hurt', i: Math.floor(s.anim * 4) % 2 };
     case 'ko':
-      if (SHEETS[id].frames.includes('down') && s.t > 0.25) k = fr('down');
-      else {
-        k = fr('hurt');
-        if (!SHEETS[id].frames.includes('down')) {
-          rot = -Math.min(1, s.t * 3) * (Math.PI / 2);
-          dy = -Math.min(1, s.t * 3) * 20;
-        }
-      }
-      break;
+      return at('death', s.t);
     case 'win':
-      k = fr('win', 'idle');
-      dy = -Math.abs(Math.sin(t * 5)) * 3;
-      break;
+      return at('win', s.anim);
     default:
-      if (s.y < FLOOR - 1) {
-        k = fr('jump');
-        sy = s.vy < 0 ? 1.04 : 1;
-      } else if (Math.abs(s.vx) > 8) {
-        // Alternating drawings for the steps, with a bob.
-        const fast = Math.abs(s.vx) > 80;
-        const ph = Math.floor(s.anim * (fast ? 9 : 6)) % 2;
-        k = fast ? (ph ? fr('run') : fr('walk')) : ph ? fr('walk') : fr('idle');
-        dy = -Math.abs(Math.sin(s.anim * (fast ? 14 : 9))) * 2;
-      } else {
-        sy = 1 + Math.sin(s.anim * 2.6) * 0.012;
-        sx = 1 - Math.sin(s.anim * 2.6) * 0.006;
-      }
-  }
-  return { k, dx, dy, sx, sy, rot };
-}
-
-function drawSheetFighter(ctx: Ctx, img: HTMLImageElement, s: FState, t: number) {
-  const m = SHEETS[s.f.sheet!];
-  const p = sheetPose(s, t);
-  // Backing pixels to world units; a touch smaller than the rig's 2x frames so heads line up.
-  const k = (s.size * 0.5 * 88) / 88;
-  const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
-  ctx.save();
-  ctx.translate(Math.round(s.x + p.dx * s.face), Math.round(s.y + p.dy));
-  if (p.rot) ctx.rotate(p.rot * s.face);
-  ctx.scale(s.face * p.sx * k, p.sy * k);
-  if (blink) ctx.globalAlpha = 0.45;
-  if (s.flash > 0) ctx.filter = 'brightness(2.6)';
-  ctx.drawImage(img, p.k * m.w, 0, m.w, m.h, -m.ox, -m.oy, m.w, m.h);
-  ctx.restore();
-  // Dust under the feet when running fast, and when landing.
-  if (s.y >= FLOOR - 1 && Math.abs(s.vx) > 80 && Math.floor(t * 20) % 3 === 0) {
-    ctx.fillStyle = '#e8d8b8aa';
-    ctx.fillRect(Math.round(s.x - s.face * 10 + (Math.random() - 0.5) * 6), FLOOR - 2 - Math.random() * 3, 2, 2);
+      if (air) return s.vy < -60 ? { anim: 'jump', i: s.vy < -180 ? 1 : 2 } : at('fall', s.anim);
+      if (t - l.at < 0.18) return { anim: 'land', i: Math.min(2, Math.floor(((t - l.at) / 0.18) * 3)) };
+      if (Math.abs(s.vx) > 80) return at('run', s.anim);
+      if (Math.abs(s.vx) > 8) return at('walk', s.anim);
+      return at('idle', s.anim);
   }
 }
 
-/** Motion arc in front of the fist while a blow is out (like a pixel smear). */
+/** Motion arc in front of the fist or weapon while a blow is out (a pixel smear). */
 function swoosh(ctx: Ctx, s: FState, k: number) {
   const a = s.atk;
   if (s.mode !== 'attack' || !a || s.t < a.startup || s.t > a.startup + a.active + a.recover * 0.4) return;
@@ -561,21 +475,24 @@ function swoosh(ctx: Ctx, s: FState, k: number) {
   ctx.globalAlpha = 1;
 }
 
-/** Little dust puffs when running and right after landing. */
+/** Little dust puffs when running, dodging and landing. */
 function dust(ctx: Ctx, s: FState, t: number) {
   if (s.y < FLOOR - 1) return;
+  const l = landing.get(s);
+  const land = l && t - l.at < 0.25;
   const run = Math.abs(s.vx) > 80 && s.mode === 'free';
-  if (!run && s.mode !== 'dodge') return;
+  if (!run && s.mode !== 'dodge' && !land) return;
   for (let n = 0; n < 3; n++) {
     const ph = (t * 6 + n / 3) % 1;
     ctx.globalAlpha = 0.6 * (1 - ph);
     r(ctx, s.x - s.face * (8 + ph * 14), FLOOR - 2 - ph * 6, 3 - ph * 2, 3 - ph * 2, '#e8dcc0');
+    if (land) r(ctx, s.x + s.face * (8 + ph * 14), FLOOR - 2 - ph * 6, 3 - ph * 2, 3 - ph * 2, '#e8dcc0');
   }
   ctx.globalAlpha = 1;
 }
 
-export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
-  const k = SPRITE * s.size;
+export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
+  const k = BODY * s.size;
   // Shadow on the floor.
   const lift = Math.max(0, FLOOR - s.y);
   ctx.fillStyle = '#00000055';
@@ -583,24 +500,22 @@ export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
   ctx.ellipse(s.x, FLOOR + 1, Math.max(6, 13 * k * 0.5 - lift * 0.05), 3, 0, 0, 7);
   ctx.fill();
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
-  // Painted sheets bring their own wings.
-  if (s.f.wings && !s.f.sheet) wings(ctx, s, t);
-  const sheet = sheetImage(s.f);
-  if (sheet) {
-    drawSheetFighter(ctx, sheet, s, t);
-    overlays(ctx, s, t, k);
-    return;
-  }
-  const { anim, i } = f.pose(s);
-  const img = frame(s.f.cast, anim, i, s.face < 0);
-  swoosh(ctx, s, k);
   dust(ctx, s, t);
-  const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
-  if (blink) ctx.globalAlpha = 0.45;
-  if (s.flash > 0) ctx.filter = 'brightness(2.6)';
-  ctx.drawImage(img, Math.round(s.x - PIVOT_X * k), Math.round(s.y - (PIVOT_Y + 1) * k), FW * k, FH * k);
-  ctx.filter = 'none';
-  ctx.globalAlpha = 1;
+  const sheet = pixelSheet(s.f);
+  if (sheet) {
+    const { img, meta } = sheet;
+    const { anim, i } = pixelFrame(s, t);
+    const row = meta.anims[anim];
+    const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
+    ctx.save();
+    ctx.translate(Math.round(s.x), Math.round(s.y));
+    if (s.face < 0) ctx.scale(-1, 1);
+    if (blink) ctx.globalAlpha = 0.45;
+    if (s.flash > 0) ctx.filter = 'brightness(2.6)';
+    ctx.drawImage(img, i * meta.w, row.row * meta.h, meta.w, meta.h, -meta.ox, -meta.oy, meta.w, meta.h);
+    ctx.restore();
+  }
+  swoosh(ctx, s, k);
   overlays(ctx, s, t, k);
 }
 

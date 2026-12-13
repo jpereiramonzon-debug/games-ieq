@@ -12,15 +12,14 @@ import { cx, Segmented, useMedia } from '../../ui/kit';
 import { PixelTitle } from '../../ui/PixelTitle';
 import { enterFullscreen } from '../../ui/fullscreen';
 import { useBgm } from '../bgm';
-import { frame, FW, FH } from '../platform/rig';
-import { RES } from '../platform/rig';
 import { useStage } from '../pixel/stage';
 import { RotateHint } from '../pixel/orientation';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
 import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
-import { drawEffects, drawFighter, drawPops, drawStage, sheetImage, sheetFrame } from './draw';
-import { SHEETS } from './sheets';
+import { drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
+import { PIXEL_SHEETS } from './pixelSheets';
+import { ANIM_DEFS, type AnimName } from './px/anims';
 
 type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
 
@@ -84,35 +83,36 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 // ------------------------------------------------------------------ shared bits
 
 /** Animated sprite of a fighter (rig frames on a small canvas). */
+/** Animated pixel-art fighter (frames from its sheet, cropped around the body). */
 function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const meta = f.sheet ? SHEETS[f.sheet] : undefined;
-  const W = meta ? meta.w : FW * RES;
-  const H = meta ? meta.h : FH * RES;
+  const meta = PIXEL_SHEETS[f.id];
+  const big = (meta?.h ?? 112) / 112;
+  const W = Math.round(70 * big);
+  const H = Math.round(88 * big);
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
-    if (!ctx) return;
+    if (!ctx || !meta) return;
+    const name: AnimName = anim === 'special' ? 'power' : anim === 'victory' ? 'win' : 'idle';
+    const def = ANIM_DEFS[name];
     let i = 0;
     const draw = () => {
+      const sheet = pixelSheet(f);
       ctx.clearRect(0, 0, W, H);
-      const img = meta ? sheetImage(f) : null;
-      if (meta) {
-        if (!img) return;
-        // Painted sheet: the matching drawing, breathing between two heights.
-        const k = anim === 'special' ? sheetFrame(f.sheet!, 'charge', 'special') : anim === 'victory' ? sheetFrame(f.sheet!, 'win', 'special') : anim === 'brave' ? sheetFrame(f.sheet!, 'defend') : sheetFrame(f.sheet!, 'idle');
-        ctx.save();
-        if (left) {
-          ctx.translate(W, 0);
-          ctx.scale(-1, 1);
-        }
-        const squash = !still && i % 2 ? 2 : 0;
-        ctx.drawImage(img, k * meta.w, 0, meta.w, meta.h, 0, squash, meta.w, meta.h - squash);
-        ctx.restore();
-      } else ctx.drawImage(frame(f.cast, anim, i, left), 0, 0);
+      if (!sheet) return;
+      const row = meta.anims[name].row;
+      const k = still ? 0 : def.loop ? i % def.frames : Math.min(def.frames - 1, i % (def.frames + 4));
+      ctx.save();
+      if (left) {
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(sheet.img, k * meta.w + meta.ox - W / 2, row * meta.h + meta.oy - H + 2, W, H, 0, 0, W, H);
+      ctx.restore();
       i++;
     };
     draw();
-    const id = window.setInterval(draw, still ? 400 : anim === 'idle' ? 200 : 140);
+    const id = window.setInterval(draw, still ? 500 : 1000 / def.fps);
     return () => window.clearInterval(id);
   }, [f, anim, left, still, meta, W, H]);
   return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
