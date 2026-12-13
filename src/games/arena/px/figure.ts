@@ -74,6 +74,10 @@ export interface Pose {
 }
 
 type P = [number, number];
+/** Solid block of pixels (eyes, buckles, trims). */
+function fill(px: Px, x: number, y: number, w: number, h: number, z: number, part: number, mat: number, tone: number) {
+  for (let j = 0; j < Math.max(1, Math.round(h)); j++) for (let i = 0; i < Math.max(1, Math.round(w)); i++) px.set(Math.round(x) + i, Math.round(y) + j, z, part, mat, tone);
+}
 const dir = (a: number): P => [Math.sin(a), Math.cos(a)];
 const add = (a: P, b: P, k = 1): P => [a[0] + b[0] * k, a[1] + b[1] * k];
 
@@ -101,13 +105,14 @@ interface Skel {
   p: P;
 }
 
-function dims(s: FigSpec) {
-  const k = s.scale ?? 1;
+function dims(s: FigSpec, res = 1) {
+  const k = (s.scale ?? 1) * res;
   const b = s.build ?? 'normal';
   const w = b === 'huge' ? 1.45 : b === 'strong' ? 1.22 : b === 'slim' ? 0.88 : 1;
   return {
     k,
     w,
+    res,
     headR: 8 * k * (b === 'huge' ? 0.88 : 1),
     torso: 20 * k,
     chest: 7.4 * k * w,
@@ -123,8 +128,8 @@ function dims(s: FigSpec) {
   };
 }
 
-function solve(s: FigSpec, q: Pose): Skel {
-  const d = dims(s);
+function solve(s: FigSpec, q: Pose, res: number): Skel {
+  const d = dims(s, res);
   const hip: P = [0, -(d.thigh + d.shin + 2 * d.k)];
   const u: P = [Math.sin(q.lean), -Math.cos(q.lean)];
   const p: P = [Math.cos(q.lean), Math.sin(q.lean)];
@@ -152,7 +157,7 @@ function solve(s: FigSpec, q: Pose): Skel {
 }
 
 /** Rotate and place the skeleton: ground it (lowest foot on y = 0) unless airborne. */
-function place(sk: Skel, q: Pose, ox: number, gy: number): Skel {
+function place(sk: Skel, q: Pose, ox: number, gy: number, res: number): Skel {
   const pts = Object.entries(sk).filter(([k]) => k !== 'lean' && k !== 'u' && k !== 'p') as [keyof Skel, P][];
   const c = Math.cos(q.rot);
   const sn = Math.sin(q.rot);
@@ -169,7 +174,7 @@ function place(sk: Skel, q: Pose, ox: number, gy: number): Skel {
   }
   for (const [k] of pts) {
     const v = out[k] as P;
-    (out[k] as P) = [v[0] + ox + q.x, v[1] - low + gy - q.y];
+    (out[k] as P) = [v[0] + ox + q.x * res, v[1] - low + gy - q.y * res];
   }
   return out;
 }
@@ -181,11 +186,12 @@ const Z = { wingB: 1, cape: 2, hairBack: 3, armB: 5, shieldB: 6, legB: 7, legF: 
 // Part ids (inner contours appear between different parts).
 const PT = { body: 1, armB: 2, legB: 3, legF: 4, skirt: 5, head: 6, hair: 7, gear: 8, armF: 9, wpn: 10, cape: 11, belt: 12, sash: 13, wing: 14, shield: 15, beard: 16, mantle: 17 };
 
-export function drawFigure(s: FigSpec, q: Pose, w: number, h: number, ox: number, gy: number): ImageData {
+export function drawFigure(s: FigSpec, q: Pose, w: number, h: number, ox: number, gy: number, res = 1): ImageData {
   const px = new Px(w, h);
-  const d = dims(s);
+  const d = dims(s, res);
   const k = d.k;
-  const sk = place(solve(s, q), q, ox, gy);
+  const u = res;
+  const sk = place(solve(s, q, res), q, ox, gy, res);
   const m = (c: string) => px.mat(c);
   const skin = m(s.skin);
   const hairM = m(s.hair);
@@ -241,6 +247,11 @@ export function drawFigure(s: FigSpec, q: Pose, w: number, h: number, ox: number
     // Plates: a lighter rim and a centre line.
     line(px, chestB[0] + 1, chestB[1] + 2, chestF[0] - 1, chestF[1] + 2, Z.torso + 1, PT.body, torsoMat, LIGHT);
     line(px, (chestF[0] + chestB[0]) / 2 + 1, chestF[1] + 3, (waistF[0] + waistB[0]) / 2 + 1, waistF[1] - 2, Z.torso + 1, PT.body, torsoMat, DARK);
+    for (let t = 0.15; t < 0.95; t += 0.28) {
+      const rv: P = [chestB[0] + (chestF[0] - chestB[0]) * t, chestB[1] + (chestF[1] - chestB[1]) * t + 3 * k];
+      px.paint(Math.round(rv[0]), Math.round(rv[1]), torsoMat, LIGHT, PT.body);
+      px.paint(Math.round(rv[0]) + 1, Math.round(rv[1]) + 1, torsoMat, DARK, PT.body);
+    }
   }
   if (s.scales) {
     const sc = m(s.scales);
@@ -263,16 +274,24 @@ export function drawFigure(s: FigSpec, q: Pose, w: number, h: number, ox: number
     };
     poly(px, [add(waistB, sk.p, -0.5), add(waistF, sk.p, 0.5), hemF, [(hemF[0] + hemB[0]) / 2, hemY + 1.5], hemB], Z.skirt, PT.skirt, skirtM, { axis: skAxis });
     // Folds from the waist to the hem.
-    for (const f of [0.22, 0.45, 0.7, 0.88]) {
+    // Folds: a shadow crease with a lit edge beside it, wider toward the hem.
+    for (const f of [0.2, 0.42, 0.66, 0.86]) {
       const a = add(waistB, sk.p, d.waist * 2 * f);
-      line(px, a[0], a[1] + 3, hemB[0] + (hemF[0] - hemB[0]) * f, hemY - 1, Z.skirt, PT.skirt, skirtM, SHADE);
+      const bx = hemB[0] + (hemF[0] - hemB[0]) * f;
+      for (let t = 0; t < u; t++) {
+        line(px, a[0] + t, a[1] + 3 * u, bx + t, hemY - u, Z.skirt, PT.skirt, skirtM, f > 0.6 ? DARK : SHADE);
+        line(px, a[0] - u + t, a[1] + 5 * u, bx - u - t, hemY - u, Z.skirt, PT.skirt, skirtM, LIGHT);
+      }
     }
-    if (s.trim) line(px, hemB[0] + 1, hemY, hemF[0] - 1, hemY, Z.skirt + 0.5, PT.skirt, m(s.trim), BASE);
+    if (s.trim) for (let t = 0; t < u * 1.5; t++) line(px, hemB[0] + 1, hemY - t, hemF[0] - 1, hemY - t, Z.skirt + 0.5, PT.skirt, m(s.trim), t ? BASE : LIGHT);
   }
   if (s.belt) {
     const a = add(waistB, sk.u, 1.2 * k);
     const b = add(waistF, sk.u, 1.2 * k);
     poly(px, [add(a, sk.u, 1.6 * k), add(b, sk.u, 1.6 * k), add(b, sk.u, -0.8 * k), add(a, sk.u, -0.8 * k)], Z.belt, PT.belt, m(s.belt), { axis: torsoAxis });
+    // Buckle.
+    const bk = add(add(b, sk.p, -2.2 * k), sk.u, 0.4 * k);
+    fill(px, bk[0] - u, bk[1] - u, 2 * u, 2 * u, Z.belt + 0.5, PT.belt, m('#e8c040'), LIGHT);
   }
   if (s.sash) {
     const a = add(chestB, sk.u, -1 * k);
@@ -311,7 +330,7 @@ function limbArm(px: Px, s: FigSpec, sh: P, el: P, hand: P, hs: Pose['hF'], z: n
   const hr = d.handR * (hs === 'open' ? 1.15 : 1);
   ellipse(px, hand[0], hand[1], hr, hr * (hs === 'open' ? 1.2 : 1), z + 1, part, skin, dim);
   if (s.claws) for (const o of [-1, 0, 1]) px.set(Math.round(hand[0] + hr + 0.5), Math.round(hand[1] + o * 1.2), z + 1.2, part, px.mat(s.claws), LIGHT);
-  if (hs === 'fist') px.paint(Math.round(hand[0] + 0.5), Math.round(hand[1]), skin, DARK, part);
+  if (hs === 'fist') for (let t = -1; t <= 1; t++) px.paint(Math.round(hand[0] + hr * 0.35), Math.round(hand[1] + t * hr * 0.45), skin, DARK, part);
 }
 
 function limbLeg(px: Px, s: FigSpec, hp: P, kn: P, an: P, toe: P, z: number, part: number, dim: number, d: ReturnType<typeof dims>, legs: number, feet: number) {
@@ -320,7 +339,7 @@ function limbLeg(px: Px, s: FigSpec, hp: P, kn: P, an: P, toe: P, z: number, par
   // Sandal or boot: heel at the ankle, toe forward.
   const k = d.k;
   poly(px, [[an[0] - 2 * k, an[1] - 1.5 * k], [an[0] + 1.5 * k, an[1] - 1.5 * k], [toe[0] + 0.5 * k, toe[1] - 1.8 * k], [toe[0] + 1 * k, toe[1] + 0.6 * k], [an[0] - 2.2 * k, an[1] + 2 * k]], z + 0.6, part, feet, { axis: () => [an[0], 3 * k], tilt: -0.3 }, dim);
-  if (s.legs === s.skin) line(px, an[0] - 1.5 * k, an[1] - 3 * k, an[0] + 1.2 * k, an[1] - 4.5 * k, z + 0.7, part, feet, SHADE);
+  if (s.legs === s.skin) for (const o of [3, 6.5]) line(px, an[0] - 1.6 * k, an[1] - o * k, an[0] + 1.3 * k, an[1] - (o + 1.5) * k, z + 0.7, part, feet, SHADE);
 }
 
 function drawHead(px: Px, s: FigSpec, sk: Skel, q: Pose, d: ReturnType<typeof dims>, skin: number, hairM: number, ink: number, m: (c: string) => number) {
@@ -340,43 +359,45 @@ function drawHead(px: Px, s: FigSpec, sk: Skel, q: Pose, d: ReturnType<typeof di
     poly(px, [[cx - 0.5 * k, cy + 1 * k], [cx + r * 0.95, cy + 2.2 * k], [cx + r * 0.85, cy + r * 0.75 + bl * 0.7], [cx + 2 * k, cy + r * 0.8 + bl], [cx - 1.5 * k, cy + r * 0.5 + bl * 0.6]], Z.beard, PT.beard, hairM, { axis: () => [cx + 1, r] });
     // Mouth gap in the beard.
     line(px, cx + r * 0.55, cy + 4 * k, cx + r * 0.9, cy + 4 * k, Z.beard + 0.1, PT.beard, skin, q.expr === 'shout' ? DARK : SHADE);
-    if (s.beard === 'long') for (const o of [1, 3.5]) line(px, cx + o * k, cy + r * 0.9, cx + (o + 0.5) * k, cy + r * 0.8 + bl - 2, Z.beard + 0.1, PT.beard, hairM, DARK);
+    for (let o = -0.5; o < r * 0.9 / k; o += 1.6) line(px, cx + o * k, cy + r * 0.62, cx + (o + 0.4) * k, cy + r * 0.62 + bl * 0.8, Z.beard + 0.1, PT.beard, hairM, (o * 10) % 2 ? DARK : LIGHT);
   }
-  // Face: eye, brow, mouth (or glowing eyes in a dark face).
-  const ex = Math.round(cx + 2.6 * k);
-  const ey = Math.round(cy - 0.2 * k);
+  // Face: eye (white, iris, glint), brow, nose, mouth; or glowing eyes in a dark face.
+  const u = d.res;
+  const ex = Math.round(cx + 0.36 * r);
+  const ey = Math.round(cy - 0.06 * r);
   if (s.hideFace) {
     poly(px, [[cx + 0.5, cy - 3 * k], [cx + r + 1, cy - 2 * k], [cx + r + 1, cy + r], [cx + 0.5, cy + r]], Z.gear + 1, PT.head, m('#120a14'), DARK);
   }
+  const white = m('#f4f0e8');
   if (s.eyes) {
     const g = m(s.eyes);
-    px.set(ex, ey, Z.gear + 2, PT.head, g, LIGHT);
-    px.set(ex + 1, ey, Z.gear + 2, PT.head, g, LIGHT);
-    px.set(ex + 1, ey + 1, Z.gear + 2, PT.head, g, BASE);
+    fill(px, ex - u, ey, 3 * u, 2 * u, Z.gear + 2, PT.head, g, LIGHT);
+    fill(px, ex, ey, u, u, Z.gear + 2.1, PT.head, white, LIGHT);
   } else if (q.expr === 'closed') {
-    line(px, ex - 1, ey + 1, ex + 1, ey + 1, Z.head + 1, PT.head, ink, BASE);
+    fill(px, ex - u, ey + u, 3 * u, u, Z.head + 1, PT.head, ink, BASE);
   } else if (q.expr === 'hurt') {
-    px.set(ex, ey - 1, Z.head + 1, PT.head, ink, BASE);
-    px.set(ex + 1, ey, Z.head + 1, PT.head, ink, BASE);
-    px.set(ex, ey + 1, Z.head + 1, PT.head, ink, BASE);
+    line(px, ex - u, ey - u, ex + u, ey + 0.5 * u, Z.head + 1, PT.head, ink, BASE);
+    line(px, ex + u, ey + 0.5 * u, ex - u, ey + 2 * u, Z.head + 1, PT.head, ink, BASE);
   } else {
-    px.set(ex, ey, Z.head + 1, PT.head, m('#f4f0e8'), LIGHT);
-    px.set(ex, ey + 1, Z.head + 1, PT.head, m('#f4f0e8'), BASE);
-    px.set(ex + 1, ey, Z.head + 1, PT.head, ink, BASE);
-    px.set(ex + 1, ey + 1, Z.head + 1, PT.head, ink, BASE);
-    px.set(ex + 2, ey + 1, Z.head + 1, PT.head, ink, BASE);
-    if (s.fem) px.set(ex + 2, ey - 1, Z.head + 1, PT.head, ink, BASE);
+    fill(px, ex - u, ey, u, 2 * u, Z.head + 1, PT.head, white, BASE);
+    fill(px, ex, ey, u * 1.5, 2.5 * u, Z.head + 1, PT.head, m('#3a2214'), DARK);
+    fill(px, ex, ey, Math.max(1, u / 2), Math.max(1, u / 2), Z.head + 1.1, PT.head, white, LIGHT);
+    if (s.fem) fill(px, ex + u, ey - u, u, u, Z.head + 1, PT.head, ink, BASE);
   }
   if (!s.hideFace) {
-    const brow = q.expr === 'focus' || q.expr === 'shout';
-    line(px, ex - 1, ey - (brow ? 3 : 2), ex + 2, ey - 2, Z.head + 1, PT.head, hairM, DARK);
+    const angry = q.expr === 'focus' || q.expr === 'shout';
+    for (let t = 0; t < Math.max(1, u * 0.75); t++) line(px, ex - 1.4 * u, ey - (angry ? 2.2 : 1.8) * u + t, ex + 1.8 * u, ey - 1.5 * u + t, Z.head + 1, PT.head, hairM, DARK);
+    // Nose tip and its shadow.
+    fill(px, cx + r * 0.92, cy + 0.12 * r, u, u, Z.head + 0.2, PT.head, skin, BASE);
+    fill(px, cx + r * 0.78, cy + 0.32 * r, u, Math.max(1, u / 2), Z.head + 0.3, PT.head, skin, SHADE);
+    if (s.fem) fill(px, ex - u, ey + 3 * u, 2 * u, u, Z.head + 0.4, PT.head, m('#e88a8a'), BASE);
     if (!s.beard) {
+      const my = Math.round(cy + 0.5 * r);
       if (q.expr === 'shout' || q.expr === 'happy') {
-        px.set(ex + 1, ey + 4, Z.head + 1, PT.head, ink, BASE);
-        px.set(ex + 2, ey + 4, Z.head + 1, PT.head, ink, BASE);
-        px.set(ex + 1, ey + 5, Z.head + 1, PT.head, m('#c8404a'), BASE);
-      } else line(px, ex + 1, ey + 4, ex + 2, ey + 4, Z.head + 1, PT.head, skin, DARK);
-      if (s.fem) px.set(ex + 2, ey + 4, Z.head + 1.1, PT.head, m('#c8505a'), BASE);
+        fill(px, ex, my, 2 * u, 1.5 * u, Z.head + 1, PT.head, ink, BASE);
+        fill(px, ex, my + u, 2 * u, Math.max(1, u / 2), Z.head + 1.1, PT.head, m('#c8404a'), BASE);
+      } else fill(px, ex + u * 0.5, my, 2 * u, Math.max(1, u * 0.75), Z.head + 1, PT.head, skin, DARK);
+      if (s.fem) fill(px, ex + u, my, u, u, Z.head + 1.1, PT.head, m('#c8505a'), BASE);
     }
   }
   // Hair cap and its style.
@@ -393,6 +414,13 @@ function drawHead(px: Px, s: FigSpec, sk: Skel, q: Pose, d: ReturnType<typeof di
     // Fringe over the forehead and the strands.
     poly(px, [[cx + 0.5 * k, cy - r + 0.5], [cx + r * 0.95, cy - 4.2 * k], [cx + r * 0.55, cy - 3 * k], [cx + 0.2 * k, cy - 3.4 * k]], Z.hair + 0.2, PT.hair, hairM, { axis: () => [cx, r] });
     line(px, cx - 3 * k, cy - r + 2, cx + 1 * k, cy - 4 * k, Z.hair + 0.3, PT.hair, hairM, SHADE);
+    // Sheen across the top of the hair, and a few strands.
+    for (let a = -2.3; a < -0.9; a += 0.08) {
+      const hx = cx - 0.9 * k + Math.cos(a) * r * 0.72;
+      const hy = cy - 1.4 * k + Math.sin(a) * r * 0.66;
+      px.paint(Math.round(hx), Math.round(hy), hairM, LIGHT, PT.hair);
+    }
+    for (const o of [-0.55, -0.15]) line(px, cx + o * r, cy - r * 0.75, cx + (o - 0.25) * r, cy - r * 0.1, Z.hair + 0.3, PT.hair, hairM, DARK);
   }
   const g = s.head;
   if (g) headGear(px, g, cx, cy, r, k, q, m);
@@ -424,8 +452,8 @@ function headGear(px: Px, g: NonNullable<FigSpec['head']>, cx: number, cy: numbe
       break;
     case 'helmet':
     case 'plumes':
-      ellipse(px, cx - 0.4 * k, cy - 1.8 * k, r + 1.2 * k, r * 0.95, z, PT.gear, c, 0, (_x, y) => y < cy - 0.4 * k);
-      line(px, cx - r - 1, cy - 0.6 * k, cx + r + 1, cy - 0.6 * k, z + 0.5, PT.gear, c, DARK);
+      ellipse(px, cx - 0.4 * k, cy - 1.8 * k, r + 1.2 * k, r * 0.95, z, PT.gear, c, 0, (x, y) => y < cy - 0.32 * r || (x < cx - 0.1 * r && y < cy + 0.2 * r));
+      for (let t = 0; t < k / 2; t++) line(px, cx - r - 1, cy - 0.32 * r - t, cx + r + 1, cy - 0.32 * r - t, z + 0.5, PT.gear, c, t ? LIGHT : DARK);
       if (g.kind === 'plumes')
         for (let t = -0.8; t <= 0.81; t += 0.4) {
           const x = cx + t * r;

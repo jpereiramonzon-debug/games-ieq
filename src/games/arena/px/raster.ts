@@ -48,7 +48,7 @@ export function ramp(base: string): number[] {
   };
   const [, , l] = rgbHsl(c);
   // Shadows lean toward a cool violet, lights toward a warm cream; outlines stay near black.
-  return [mixc([22, 14, 30], 0.78), mixc([40, 26, 64], 0.42 + (l > 0.7 ? 0.08 : 0)), mixc([60, 42, 92], 0.2 + (l > 0.7 ? 0.06 : 0)), mixc(c, 0), mixc([255, 246, 220], 0.32)];
+  return [mixc([18, 10, 26], 0.88), mixc([40, 26, 64], 0.42 + (l > 0.7 ? 0.08 : 0)), mixc([60, 42, 92], 0.2 + (l > 0.7 ? 0.06 : 0)), mixc(c, 0), mixc([255, 246, 220], 0.32)];
 }
 
 // ------------------------------------------------------------------ buffer
@@ -256,15 +256,14 @@ export function finish(p: Px): ImageData {
       const eR = p.empty(x + 1, y);
       const eU = p.empty(x, y - 1);
       const eD = p.empty(x, y + 1);
-      if (eR || eD) tone[i] = OUTLINE;
-      else if (eL || eU) tone[i] = DARK;
+      if (eR || eD || eL || eU) tone[i] = OUTLINE;
       else {
         // Inner contour: this pixel is in front of a different part right next to it.
         const d = p.depth[i];
         const pt = p.part[i];
         for (const j of [i + 1, i + w, i - 1, i - w]) {
           if (p.ramp[j] !== 255 && p.part[j] !== pt && p.depth[j] < d - 1) {
-            tone[i] = Math.min(tone[i], DARK);
+            tone[i] = p.depth[j] < d - 3 ? OUTLINE : Math.min(tone[i], DARK);
             break;
           }
         }

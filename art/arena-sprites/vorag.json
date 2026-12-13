@@ -1,0 +1,93 @@
+{
+  "w": 311,
+  "h": 242,
+  "ox": 156,
+  "oy": 236,
+  "res": 2,
+  "anims": {
+    "idle": {
+      "row": 0,
+      "frames": 6,
+      "fps": 7,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 8,
+      "fps": 11,
+      "loop": true
+    },
+    "run": {
+      "row": 2,
+      "frames": 8,
+      "fps": 15,
+      "loop": true
+    },
+    "jump": {
+      "row": 3,
+      "frames": 3,
+      "fps": 12,
+      "loop": false
+    },
+    "fall": {
+      "row": 4,
+      "frames": 2,
+      "fps": 8,
+      "loop": true
+    },
+    "land": {
+      "row": 5,
+      "frames": 3,
+      "fps": 16,
+      "loop": false
+    },
+    "attack": {
+      "row": 6,
+      "frames": 4,
+      "fps": 18,
+      "loop": false
+    },
+    "heavy": {
+      "row": 7,
+      "frames": 5,
+      "fps": 13,
+      "loop": false
+    },
+    "power": {
+      "row": 8,
+      "frames": 8,
+      "fps": 13,
+      "loop": false
+    },
+    "block": {
+      "row": 9,
+      "frames": 2,
+      "fps": 10,
+      "loop": false
+    },
+    "dodge": {
+      "row": 10,
+      "frames": 3,
+      "fps": 12,
+      "loop": false
+    },
+    "hurt": {
+      "row": 11,
+      "frames": 3,
+      "fps": 12,
+      "loop": false
+    },
+    "death": {
+      "row": 12,
+      "frames": 6,
+      "fps": 9,
+      "loop": false
+    },
+    "win": {
+      "row": 13,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    }
+  }
+}

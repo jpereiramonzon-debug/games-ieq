@@ -2,377 +2,21 @@
  * Drawing of the Arena: the eight stages (static layers rendered once per size, then lights and
  * particles animated on top), the fighters with their sprites, wings and auras, and every effect.
  */
-import { SCALE } from '../pixel/stage';
+import { drawStageHD } from './stages';
 import { FLOOR, type Fight, type FState } from './engine';
 import type { Fighter, StageId } from './fighters';
-import { PIXEL_SHEETS } from './pixelSheets';
-import type { PixelSheetMeta } from './px/sheet';
+import { ensureAnim, type PixelSheetMeta } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
 
-const VH = 180;
 
 type Ctx = CanvasRenderingContext2D;
 const r = (ctx: Ctx, x: number, y: number, w: number, h: number, c: string) => {
   ctx.fillStyle = c;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
-function grad(ctx: Ctx, w: number, stops: string[], h = VH) {
-  const g = ctx.createLinearGradient(0, 0, 0, h);
-  stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
-}
-/** Ridge line from a few sines (stable per seed). */
-function ridge(ctx: Ctx, w: number, base: number, amp: number, color: string, seed: number, freq = 0.02) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, VH);
-  for (let x = 0; x <= w; x += 2) {
-    const y = base - amp * (0.55 * Math.sin(x * freq + seed) + 0.3 * Math.sin(x * freq * 2.3 + seed * 1.7) + 0.15 * Math.sin(x * freq * 5.1 + seed * 3.1));
-    ctx.lineTo(x, Math.round(y));
-  }
-  ctx.lineTo(w, VH);
-  ctx.fill();
-}
-function stars(ctx: Ctx, w: number, n: number, maxY: number, seed: number) {
-  for (let i = 0; i < n; i++) {
-    const x = (Math.sin(i * 12.9898 + seed) * 43758.5453) % 1;
-    const y = (Math.sin(i * 78.233 + seed) * 12345.678) % 1;
-    r(ctx, Math.abs(x) * w, Math.abs(y) * maxY, 1, 1, i % 5 ? '#ffffff88' : '#ffffffdd');
-  }
-}
-function column(ctx: Ctx, x: number, top: number, h: number, wd: number, light: string, dark: string, cap: string) {
-  r(ctx, x, top, wd, h, light);
-  r(ctx, x + wd * 0.65, top, wd * 0.35, h, dark);
-  for (let k = 0; k < 3; k++) r(ctx, x + 2 + k * (wd / 3), top + 6, 1, h - 12, dark + '88');
-  r(ctx, x - 3, top - 5, wd + 6, 6, cap);
-  r(ctx, x - 3, top + h - 2, wd + 6, 5, cap);
-}
-/** Floor: tiles or ground from FLOOR down, with a lit edge. */
-function floor(ctx: Ctx, w: number, a: string, b: string, edge: string, tile = 24) {
-  r(ctx, 0, FLOOR, w, VH - FLOOR, a);
-  for (let x = 0; x < w; x += tile) {
-    r(ctx, x, FLOOR + 1, 1, VH - FLOOR, b);
-    r(ctx, x + tile / 2, FLOOR + 10, 1, VH - FLOOR, b);
-  }
-  r(ctx, 0, FLOOR + 9, w, 1, b);
-  r(ctx, 0, FLOOR, w, 2, edge);
-}
-function tent(ctx: Ctx, x: number, y: number, s: number, c: string, d: string) {
-  ctx.fillStyle = c;
-  ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + 14 * s, y - 14 * s);
-  ctx.lineTo(x + 28 * s, y);
-  ctx.fill();
-  ctx.fillStyle = d;
-  ctx.beginPath();
-  ctx.moveTo(x + 14 * s, y - 14 * s);
-  ctx.lineTo(x + 28 * s, y);
-  ctx.lineTo(x + 18 * s, y);
-  ctx.fill();
-}
-
-function paintStatic(ctx: Ctx, w: number, id: StageId) {
-  switch (id) {
-    case 'ela': {
-      grad(ctx, w, ['#5aa0e0', '#9ad0f0', '#e8f0e0'], FLOOR);
-      ctx.fillStyle = '#fff8d0';
-      ctx.beginPath();
-      ctx.arc(w * 0.82, 30, 12, 0, 7);
-      ctx.fill();
-      ridge(ctx, w, 98, 18, '#8aa8b8', 1.3, 0.015);
-      ridge(ctx, w, 120, 14, '#7a9a5a', 2.1, 0.02);
-      ridge(ctx, w, 140, 8, '#6a8a44', 4.2, 0.03);
-      for (let k = 0; k < 4; k++) tent(ctx, 12 + k * 24, 140, 0.8, '#e8dcc0', '#b8a888');
-      for (let k = 0; k < 4; k++) tent(ctx, w - 110 + k * 24, 140, 0.8, '#c86a4a', '#8a3a2a');
-      r(ctx, w * 0.45, 150, w * 0.1, 4, '#5a9ad0');
-      floor(ctx, w, '#c8a868', '#a88a48', '#e8d090', 30);
-      break;
-    }
-    case 'egito': {
-      grad(ctx, w, ['#e8783a', '#f8b860', '#fde8b0'], FLOOR);
-      ctx.fillStyle = '#fff0b0';
-      ctx.beginPath();
-      ctx.arc(w * 0.5, 70, 18, 0, 7);
-      ctx.fill();
-      for (const [x, s] of [
-        [w * 0.12, 1],
-        [w * 0.3, 0.7],
-        [w * 0.78, 0.85],
-      ] as const) {
-        ctx.fillStyle = '#d89a50';
-        ctx.beginPath();
-        ctx.moveTo(x - 40 * s, 140);
-        ctx.lineTo(x, 140 - 56 * s);
-        ctx.lineTo(x + 40 * s, 140);
-        ctx.fill();
-        ctx.fillStyle = '#b87a38';
-        ctx.beginPath();
-        ctx.moveTo(x, 140 - 56 * s);
-        ctx.lineTo(x + 40 * s, 140);
-        ctx.lineTo(x + 6 * s, 140);
-        ctx.fill();
-      }
-      for (let x = 6; x < w; x += 64) {
-        column(ctx, x, 40, 120, 14, '#f0dcb0', '#c8a878', '#e8b830');
-        for (let y = 60; y < 150; y += 18) r(ctx, x, y, 14, 3, ['#2a5ad8', '#3aa04a', '#d8382a'][(y / 18) % 3 | 0]);
-      }
-      r(ctx, 0, 34, w, 6, '#e8b830');
-      floor(ctx, w, '#d8b070', '#b8904a', '#f0d090', 24);
-      break;
-    }
-    case 'carmelo': {
-      grad(ctx, w, ['#3a2a6a', '#a84a6a', '#f8a060'], FLOOR);
-      stars(ctx, w, 20, 40, 3);
-      ctx.fillStyle = '#4a2a3a';
-      ctx.beginPath();
-      ctx.moveTo(w * 0.2, 160);
-      ctx.lineTo(w * 0.5, 50);
-      ctx.lineTo(w * 0.8, 160);
-      ctx.fill();
-      ridge(ctx, w, 135, 12, '#5a3a3a', 5.1, 0.025);
-      // The altar of twelve stones on the top (1 Kings 18:31).
-      for (let k = 0; k < 4; k++) for (let j = 0; j < 3; j++) r(ctx, w * 0.5 - 12 + j * 8, 50 - k * 4, 7, 4, k % 2 ? '#8a7a6a' : '#a89a8a');
-      floor(ctx, w, '#6a5040', '#4a3424', '#a88a68', 28);
-      break;
-    }
-    case 'jerusalem': {
-      grad(ctx, w, ['#0a0e2a', '#1e2a5a', '#3a3a6a'], FLOOR);
-      stars(ctx, w, 50, 70, 7);
-      ctx.fillStyle = '#f0f0e0';
-      ctx.beginPath();
-      ctx.arc(w * 0.15, 28, 9, 0, 7);
-      ctx.fill();
-      r(ctx, 0, 62, w, 98, '#3a3248');
-      for (let x = 0; x < w; x += 46) {
-        r(ctx, x + 8, 76, 30, 84, '#141024');
-        ctx.fillStyle = '#141024';
-        ctx.beginPath();
-        ctx.arc(x + 23, 76, 15, Math.PI, 0);
-        ctx.fill();
-        column(ctx, x, 62, 98, 8, '#e8e0d0', '#a8a090', '#e8b830');
-      }
-      r(ctx, 0, 56, w, 7, '#e8b830');
-      floor(ctx, w, '#d8d0c8', '#a8a098', '#f8f0e8', 20);
-      for (let x = 0; x < w; x += 40) r(ctx, x, FLOOR + 2, 20, VH - FLOOR, '#c8c0b844');
-      break;
-    }
-    case 'babilonia': {
-      grad(ctx, w, ['#3a1018', '#a83a2a', '#f8904a'], FLOOR);
-      // Ziggurat.
-      for (let k = 0; k < 5; k++) r(ctx, w * 0.5 - 70 + k * 14, 140 - k * 18, 140 - k * 28, 18, k % 2 ? '#8a4a2a' : '#a85a32');
-      // Walls of blue glazed bricks with golden lions, like the Ishtar Gate.
-      for (const gx of [0, w * 0.78]) {
-        const gw = w * 0.22;
-        r(ctx, gx, 70, gw, 90, '#2a4aa8');
-        for (let y = 70; y < 160; y += 5) {
-          r(ctx, gx, y, gw, 1, '#1e3a8a');
-          for (let x = gx + ((y / 5) % 2) * 5; x < gx + gw; x += 10) r(ctx, x, y, 1, 5, '#1e3a8a');
-        }
-        r(ctx, gx, 70, gw, 4, '#e8b830');
-        r(ctx, gx, 156, gw, 4, '#e8b830');
-        for (const ly of [92, 124]) {
-          const lx = gx + gw / 2 - 12;
-          r(ctx, lx, ly, 18, 7, '#e8b830');
-          r(ctx, lx + 14, ly - 4, 8, 8, '#e8b830');
-          r(ctx, lx + 19, ly - 2, 2, 2, '#2a4aa8');
-          r(ctx, lx + 1, ly + 7, 3, 5, '#e8b830');
-          r(ctx, lx + 13, ly + 7, 3, 5, '#e8b830');
-          r(ctx, lx - 4, ly - 1, 5, 2, '#e8b830');
-        }
-      }
-      floor(ctx, w, '#8a5a3a', '#6a3a22', '#c8905a', 16);
-      break;
-    }
-    case 'dagom': {
-      r(ctx, 0, 0, w, FLOOR, '#2a2018');
-      for (let y = 0; y < FLOOR; y += 12) for (let x = ((y / 12) % 2) * 14; x < w; x += 28) r(ctx, x + 1, y + 1, 26, 10, (x + y) % 3 ? '#3a2e22' : '#44362a');
-      // The two middle pillars (Judges 16:29).
-      column(ctx, w * 0.12, 20, 140, 22, '#8a7a6a', '#5a4a3a', '#a89060');
-      column(ctx, w * 0.82, 20, 140, 22, '#8a7a6a', '#5a4a3a', '#a89060');
-      r(ctx, 0, 12, w, 10, '#5a4a3a');
-      floor(ctx, w, '#4a3a2a', '#2e2418', '#7a6a50', 26);
-      break;
-    }
-    case 'sombras': {
-      grad(ctx, w, ['#0a1410', '#1e2e24', '#3a4a3a'], FLOOR);
-      ridge(ctx, w, 110, 20, '#16241c', 2.4, 0.02);
-      ridge(ctx, w, 135, 12, '#1e2e22', 6.2, 0.03);
-      // Dead trees: crooked trunks with bare branches.
-      ctx.strokeStyle = '#0e1a12';
-      ctx.lineCap = 'round';
-      for (const [x, s2] of [
-        [w * 0.1, 1],
-        [w * 0.36, 0.75],
-        [w * 0.68, 0.9],
-        [w * 0.93, 1.1],
-      ] as const) {
-        const branch = (x0: number, y0: number, a: number, len: number, wd: number, depth: number) => {
-          const x1 = x0 + Math.cos(a) * len;
-          const y1 = y0 + Math.sin(a) * len;
-          ctx.lineWidth = wd;
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.stroke();
-          if (depth > 0) {
-            branch(x1, y1, a - 0.5, len * 0.68, wd * 0.6, depth - 1);
-            branch(x1, y1, a + 0.45, len * 0.62, wd * 0.6, depth - 1);
-          }
-        };
-        branch(x, FLOOR, -Math.PI / 2 + 0.08, 28 * s2, 4 * s2, 3);
-      }
-      floor(ctx, w, '#2a3424', '#1a2216', '#4a5a40', 30);
-      break;
-    }
-    case 'deserto': {
-      // The Judean wilderness at dusk, where Jesus was tempted (Matthew 4:1).
-      grad(ctx, w, ['#2a1a4a', '#c8604a', '#f8c070'], FLOOR);
-      ctx.fillStyle = '#ffe0a0';
-      ctx.beginPath();
-      ctx.arc(w * 0.72, 92, 16, 0, 7);
-      ctx.fill();
-      ridge(ctx, w, 120, 16, '#8a4a3a', 1.7, 0.018);
-      ridge(ctx, w, 140, 10, '#b8704a', 3.9, 0.03);
-      for (const [x, hgt] of [
-        [w * 0.18, 26],
-        [w * 0.86, 20],
-      ] as const) {
-        r(ctx, x, FLOOR - hgt, 14, hgt, '#7a4a32');
-        r(ctx, x + 2, FLOOR - hgt - 6, 10, 6, '#8a5a3a');
-        r(ctx, x + 10, FLOOR - hgt, 4, hgt, '#5a3424');
-      }
-      floor(ctx, w, '#c8905a', '#a8703e', '#e8b87a', 32);
-      break;
-    }
-    case 'abismo': {
-      grad(ctx, w, ['#05020c', '#1e0a2e', '#3a0a2a'], FLOOR);
-      stars(ctx, w, 30, 100, 11);
-      // Floating rocks.
-      for (const [x, y, s] of [
-        [w * 0.15, 60, 1],
-        [w * 0.6, 40, 0.7],
-        [w * 0.85, 80, 0.9],
-      ] as const) {
-        ctx.fillStyle = '#2a1a2a';
-        ctx.beginPath();
-        ctx.moveTo(x - 20 * s, y);
-        ctx.lineTo(x + 20 * s, y);
-        ctx.lineTo(x + 6 * s, y + 22 * s);
-        ctx.lineTo(x - 8 * s, y + 18 * s);
-        ctx.fill();
-        r(ctx, x - 20 * s, y, 40 * s, 2, '#5a2a4a');
-      }
-      ridge(ctx, w, 140, 16, '#14081a', 3.3, 0.03);
-      floor(ctx, w, '#1a0e1a', '#0a040a', '#5a1a3a', 28);
-      break;
-    }
-  }
-}
-
-const cache = new Map<string, HTMLCanvasElement>();
-function staticLayer(id: StageId, w: number) {
-  const key = `${id}|${w}`;
-  let c = cache.get(key);
-  if (!c) {
-    c = document.createElement('canvas');
-    c.width = w * SCALE;
-    c.height = VH * SCALE;
-    const ctx = c.getContext('2d')!;
-    ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    paintStatic(ctx, w, id);
-    if (cache.size > 12) cache.clear();
-    cache.set(key, c);
-  }
-  return c;
-}
-
-/** Animated lights of each stage: torches, the altar fire, the furnace, lava cracks, fog. */
-function paintLive(ctx: Ctx, w: number, id: StageId, t: number) {
-  const flame = (x: number, y: number, s = 1) => {
-    const f = Math.sin(t * 12 + x) * 0.5 + 0.5;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, 22 * s);
-    g.addColorStop(0, '#ffcc6688');
-    g.addColorStop(1, '#ff660000');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - 22 * s, y - 22 * s, 44 * s, 44 * s);
-    r(ctx, x - 2 * s, y - (4 + f * 3) * s, 4 * s, (5 + f * 3) * s, '#ff8a2a');
-    r(ctx, x - 1 * s, y - (3 + f * 2) * s, 2 * s, (3 + f * 2) * s, '#ffe080');
-  };
-  switch (id) {
-    case 'carmelo':
-      flame(w * 0.5, 46, 1.6);
-      break;
-    case 'jerusalem':
-      for (let x = 23; x < w; x += 92) flame(x, 96, 1);
-      break;
-    case 'dagom':
-      flame(w * 0.12 + 11, 60, 1.2);
-      flame(w * 0.82 + 11, 60, 1.2);
-      break;
-    case 'babilonia': {
-      // The furnace glowing at the foot of the ziggurat (Daniel 3).
-      const x = w * 0.5;
-      const g = ctx.createRadialGradient(x, 132, 2, x, 132, 40);
-      g.addColorStop(0, '#ffe080cc');
-      g.addColorStop(0.5, '#ff6a1a66');
-      g.addColorStop(1, '#ff3a0000');
-      ctx.fillStyle = g;
-      ctx.fillRect(x - 40, 92, 80, 70);
-      r(ctx, x - 12, 124, 24, 16, '#2a0a04');
-      for (let k = 0; k < 4; k++) r(ctx, x - 10 + k * 6, 132 - Math.abs(Math.sin(t * 9 + k)) * 6, 4, 8, k % 2 ? '#ffb040' : '#ff6a1a');
-      break;
-    }
-    case 'abismo': {
-      for (let x = 10; x < w; x += 54) {
-        ctx.globalAlpha = 0.45 + 0.4 * Math.sin(t * 2 + x);
-        ctx.strokeStyle = '#ff3a5a';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(x, FLOOR + 4);
-        ctx.lineTo(x + 7, FLOOR + 8);
-        ctx.lineTo(x + 5, FLOOR + 13);
-        ctx.lineTo(x + 14, FLOOR + 17);
-        ctx.moveTo(x + 7, FLOOR + 8);
-        ctx.lineTo(x + 16, FLOOR + 7);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-      if (Math.sin(t * 0.9) > 0.985) {
-        ctx.fillStyle = '#c86aff33';
-        ctx.fillRect(0, 0, w, VH);
-      }
-      break;
-    }
-    case 'sombras': {
-      ctx.globalAlpha = 0.18;
-      for (let k = 0; k < 3; k++) r(ctx, ((t * (6 + k * 3) + k * 90) % (w + 120)) - 120, 128 + k * 10, 120, 8, '#a8c8b8');
-      ctx.globalAlpha = 1;
-      break;
-    }
-  }
-}
-
-/** Floating particles: dust, embers, fireflies. */
-function paintAmbient(ctx: Ctx, w: number, id: StageId, t: number) {
-  const kind = id === 'babilonia' || id === 'abismo' || id === 'carmelo' ? 'ember' : id === 'sombras' ? 'fly' : 'dust';
-  for (let i = 0; i < 18; i++) {
-    const s = Math.sin(i * 91.7) * 0.5 + 0.5;
-    const x = (s * w + Math.sin(t * 0.6 + i) * 14 + (kind === 'dust' ? t * 8 : 0)) % w;
-    const y = kind === 'ember' ? VH - ((t * (12 + s * 18) + i * 23) % VH) : 40 + ((i * 37) % 110) + Math.sin(t * 1.3 + i) * 6;
-    const c = kind === 'ember' ? (id === 'abismo' ? '#c86aff' : '#ffb040') : kind === 'fly' ? '#d8ff8a' : '#fff8e0';
-    ctx.globalAlpha = kind === 'fly' ? 0.4 + 0.6 * (Math.sin(t * 3 + i) * 0.5 + 0.5) : 0.6;
-    r(ctx, x, y, 1, 1, c);
-  }
-  ctx.globalAlpha = 1;
-}
-
-export function drawStage(ctx: Ctx, w: number, id: StageId, t: number) {
-  ctx.drawImage(staticLayer(id, w), 0, 0, w, VH);
-  paintLive(ctx, w, id, t);
-  paintAmbient(ctx, w, id, t);
+/** Draw a stage (pixel-art layers with parallax, see stages.ts); cam is -1..1 across the arena. */
+export function drawStage(ctx: Ctx, w: number, id: StageId, t: number, cam = 0) {
+  drawStageHD(ctx, w, id, t, cam);
 }
 
 // ------------------------------------------------------------------ fighters
@@ -392,18 +36,10 @@ function aura(ctx: Ctx, s: FState, color: string, t: number) {
 
 // ------------------------------------------------------------------ pixel-art spritesheets
 
-const sheetImgs = new Map<string, HTMLImageElement>();
-/** A fighter's pixel-art sheet (loads the first time; null until ready). */
-export function pixelSheet(f: Fighter): { img: HTMLImageElement; meta: PixelSheetMeta } | null {
-  const meta = PIXEL_SHEETS[f.id];
-  if (!meta) return null;
-  let img = sheetImgs.get(f.id);
-  if (!img) {
-    img = new Image();
-    img.src = `${import.meta.env.BASE_URL}media/arena/pixel/${f.id}.png`;
-    sheetImgs.set(f.id, img);
-  }
-  return img.complete && img.naturalWidth ? { img, meta } : null;
+/** A fighter's pixel-art sheet with the given animation row drawn. */
+export function pixelSheet(f: Fighter, anim: AnimName = 'idle'): { img: HTMLCanvasElement; meta: PixelSheetMeta } | null {
+  const s = ensureAnim(f.id, anim);
+  return s ? { img: s.canvas, meta: s.meta } : null;
 }
 
 /** Remembers when a fighter touched down, to play the landing frames. */
@@ -501,18 +137,19 @@ export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
   ctx.fill();
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
   dust(ctx, s, t);
-  const sheet = pixelSheet(s.f);
+  const { anim, i } = pixelFrame(s, t);
+  const sheet = pixelSheet(s.f, anim);
   if (sheet) {
     const { img, meta } = sheet;
-    const { anim, i } = pixelFrame(s, t);
     const row = meta.anims[anim];
+    const k2 = 1 / meta.res;
     const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
     ctx.save();
     ctx.translate(Math.round(s.x), Math.round(s.y));
     if (s.face < 0) ctx.scale(-1, 1);
     if (blink) ctx.globalAlpha = 0.45;
     if (s.flash > 0) ctx.filter = 'brightness(2.6)';
-    ctx.drawImage(img, i * meta.w, row.row * meta.h, meta.w, meta.h, -meta.ox, -meta.oy, meta.w, meta.h);
+    ctx.drawImage(img, i * meta.w, row.row * meta.h, meta.w, meta.h, -meta.ox * k2, -meta.oy * k2, meta.w * k2, meta.h * k2);
     ctx.restore();
   }
   swoosh(ctx, s, k);

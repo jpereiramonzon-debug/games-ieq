@@ -18,7 +18,7 @@ import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
 import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
 import { drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
-import { PIXEL_SHEETS } from './pixelSheets';
+import { sheetFor, warmSheet } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
 
 type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
@@ -86,10 +86,11 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 /** Animated pixel-art fighter (frames from its sheet, cropped around the body). */
 function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const meta = PIXEL_SHEETS[f.id];
-  const big = (meta?.h ?? 112) / 112;
-  const W = Math.round(70 * big);
-  const H = Math.round(88 * big);
+  const meta = sheetFor(f.id)?.meta;
+  const big = meta ? meta.h / (112 * meta.res) : 1;
+  const res = meta?.res ?? 1;
+  const W = Math.round(70 * big * res);
+  const H = Math.round(88 * big * res);
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
     if (!ctx || !meta) return;
@@ -97,7 +98,7 @@ function Sprite({ f, anim = 'idle', className, left = false, still = false }: { 
     const def = ANIM_DEFS[name];
     let i = 0;
     const draw = () => {
-      const sheet = pixelSheet(f);
+      const sheet = pixelSheet(f, name);
       ctx.clearRect(0, 0, W, H);
       if (!sheet) return;
       const row = meta.anims[name].row;
@@ -107,14 +108,14 @@ function Sprite({ f, anim = 'idle', className, left = false, still = false }: { 
         ctx.translate(W, 0);
         ctx.scale(-1, 1);
       }
-      ctx.drawImage(sheet.img, k * meta.w + meta.ox - W / 2, row * meta.h + meta.oy - H + 2, W, H, 0, 0, W, H);
+      ctx.drawImage(sheet.img, k * meta.w + meta.ox - W / 2, row * meta.h + meta.oy - H + 2 * res, W, H, 0, 0, W, H);
       ctx.restore();
       i++;
     };
     draw();
     const id = window.setInterval(draw, still ? 500 : 1000 / def.fps);
     return () => window.clearInterval(id);
-  }, [f, anim, left, still, meta, W, H]);
+  }, [f, anim, left, still, meta, W, H, res]);
   return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
 }
 
@@ -259,6 +260,11 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
 
 function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fighter[]; idx: number; onFight: () => void; onBack: () => void }) {
   const foe = foes[idx];
+  // Draw both fighters' full sheets in the background while the player looks at the match.
+  useEffect(() => {
+    warmSheet(hero.id);
+    warmSheet(foe.id);
+  }, [hero, foe]);
   // The rule is checked again before the button even shows up.
   const ok = useMemo(() => {
     try {
@@ -392,7 +398,7 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
     }
     ctx.save();
     if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
-    drawStage(ctx, w, stage, t);
+    drawStage(ctx, w, stage, t, Math.max(-1, Math.min(1, ((f.a.x + f.b.x) / 2 / w - 0.5) * 2)));
     const order = [f.a, f.b].sort((x, y) => (x.mode === 'attack' || x.mode === 'special' ? 1 : 0) - (y.mode === 'attack' || y.mode === 'special' ? 1 : 0));
     for (const s of order) drawFighter(ctx, f, s, t);
     drawEffects(ctx, f, t);
