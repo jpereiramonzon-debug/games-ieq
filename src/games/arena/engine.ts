@@ -5,6 +5,7 @@
  * in draw.ts and the screen in Arena.tsx.
  */
 import { assertMatch, type Fighter } from './fighters';
+import { movesOf, type FxStyle, type HeavyMod, type OnHit } from './moves';
 
 export const FLOOR = 160;
 export const ROUND_TIME = 60;
@@ -37,6 +38,11 @@ interface Atk {
   push: number;
   hit: boolean;
   combo: number;
+  mod: HeavyMod | null;
+  /** Double blows: hits still to land and when the next one may land. */
+  left: number;
+  next: number;
+  swung: boolean;
 }
 
 export interface FState {
@@ -66,24 +72,54 @@ export interface FState {
   anim: number;
   rounds: number;
   size: number;
+  /** Damage over time (poison or fire): seconds left, damage per second, which one. */
+  dot: number;
+  dotDps: number;
+  dotKind: '' | 'poison' | 'burn';
+  /** Caught in Peter's net (seconds, for the drawing). */
+  netT: number;
+  /** Solomon's counter stance: seconds it stays ready. */
+  counterT: number;
+  /** Cannot be knocked out of the current move (seconds). */
+  armorT: number;
 }
 
-export interface Shot {
+/** What a special leaves on the opponent when it lands. */
+interface HitFx {
+  onHit?: OnHit;
+  push?: number;
+  pierce?: boolean;
+  unblockable?: boolean;
+  steal?: number;
+}
+export interface Shot extends HitFx {
   kind: 'projectile' | 'wave';
+  style: FxStyle;
   owner: FState;
   x: number;
   y: number;
   vx: number;
+  vy: number;
+  grav: number;
+  homing: boolean;
+  /** Keeps going after it hits (walls of water, trumpet blasts). */
+  through: boolean;
+  hit: boolean;
   dmg: number;
   color: string;
   glow: string;
   big: boolean;
   life: number;
+  t: number;
 }
-export interface Strike {
+export interface Strike extends HitFx {
   kind: 'beam';
+  style: FxStyle;
+  /** Falls from the sky or bursts out of the ground. */
+  from: 'sky' | 'ground';
   owner: FState;
   x: number;
+  /** Negative while waiting its turn in a series. */
   t: number;
   warn: number;
   dmg: number;
@@ -91,6 +127,11 @@ export interface Strike {
   glow: string;
   big: boolean;
   done: boolean;
+  /** Follows the opponent until its warning starts. */
+  track: boolean;
+  /** Strikes of one group hit only once in all (a row of rocks). */
+  group: number;
+  heal: number;
 }
 export interface Spark {
   x: number;
@@ -121,7 +162,7 @@ export interface Ring {
 }
 
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
-export type FightEvent = 'hit' | 'heavy' | 'block' | 'special' | 'super' | 'ko' | 'round' | 'fight' | 'whiff' | 'dodge' | 'time';
+export type FightEvent = 'hit' | 'heavy' | 'block' | 'special' | 'super' | 'ko' | 'round' | 'fight' | 'whiff' | 'dodge' | 'time' | 'swing' | 'hswing' | 'sphit' | 'jump' | 'land' | 'counter';
 
 const rand = Math.random;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -153,6 +194,12 @@ function fighter(f: Fighter, x: number, face: 1 | -1, bonus: number): FState {
     anim: 0,
     rounds: 0,
     size: f.size ?? 1,
+    dot: 0,
+    dotDps: 0,
+    dotKind: '',
+    netT: 0,
+    counterT: 0,
+    armorT: 0,
   };
 }
 
@@ -160,8 +207,22 @@ function fighter(f: Fighter, x: number, face: 1 | -1, bonus: number): FState {
 function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
   const quick = 1.15 - s.f.velocidade * 0.06;
   const str = s.f.forca;
-  if (kind === 'light') return { kind, startup: 0.07 * quick, active: 0.08, recover: 0.13 * quick, reach: 30 * s.size, dmg: 4 + str * 0.6, push: 24, hit: false, combo };
-  return { kind, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, reach: 37 * s.size, dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80, hit: false, combo };
+  const base = { hit: false, combo, mod: null, left: 1, next: 0, swung: false };
+  if (kind === 'light') return { ...base, kind, startup: 0.07 * quick, active: 0.08, recover: 0.13 * quick, reach: 30 * s.size, dmg: 4 + str * 0.6, push: 24 };
+  // Each fighter's heavy blow has its own trait (see moves.ts).
+  const mod = movesOf(s.f.id).mod;
+  const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, reach: 37 * s.size, dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
+  if (mod === 'reach') {
+    a.reach += 14 * s.size;
+    a.startup *= 1.1;
+  } else if (mod === 'double') {
+    a.left = 2;
+    a.active = 0.2;
+    a.dmg *= 0.62;
+  } else if (mod === 'push') a.push *= 1.8;
+  else if (mod === 'launch') a.dmg *= 0.92;
+  else if (mod === 'lunge') a.startup *= 1.12;
+  return a;
 }
 
 export class Fight {
@@ -188,6 +249,10 @@ export class Fight {
   /** The player (side a) won the match. */
   result: 'win' | 'lose' | null = null;
   perfect = 0;
+  /** Darkness over the arena (the final boss's special). */
+  darken = 0;
+  private groups = new Set<number>();
+  private groupN = 0;
   /** Two people play (online): no AI, no difficulty bonus. */
   readonly pvp: boolean;
   private ai: Ai | null;
@@ -260,6 +325,7 @@ export class Fight {
     if (this.banner) this.banner.t += dtRaw;
     this.shake = Math.max(0, this.shake - dtRaw * 30);
     this.screenFlash = Math.max(0, this.screenFlash - dtRaw * 2.5);
+    this.darken = Math.max(0, this.darken - dtRaw * 0.8);
 
     if (this.phase === 'intro') {
       if (this.phaseT > 1.2 && this.banner?.text !== 'Lute!') {
@@ -347,6 +413,19 @@ export class Fight {
     s.flash = Math.max(0, s.flash - dt);
     s.dodgeCd = Math.max(0, s.dodgeCd - dt);
     s.guard = Math.max(0, s.guard - dt);
+    s.netT = Math.max(0, s.netT - dt);
+    s.armorT = Math.max(0, s.armorT - dt);
+    if (s.counterT > 0 && (s.counterT -= dt) <= 0 && s.mode === 'special') this.counterMiss(s, o);
+    if (s.dot > 0) {
+      s.dot -= dt;
+      // Poison and fire wear down but never knock out on their own.
+      if (this.phase === 'fight' && s.hp > 1) s.hp = Math.max(1, s.hp - s.dotDps * dt);
+      if (rand() < dt * 14) {
+        const burn = s.dotKind === 'burn';
+        this.sparks.push({ x: s.x + (rand() - 0.5) * 16 * s.size, y: s.y - rand() * 60 * s.size, vx: (rand() - 0.5) * 10, vy: burn ? -60 - rand() * 40 : -20 - rand() * 20, life: 0.5, max: 0.5, color: burn ? (rand() < 0.5 ? '#ff8a2a' : '#ffe080') : rand() < 0.5 ? '#8af03a' : '#d8ffb0', size: 2 });
+      }
+      if (s.dot <= 0) s.dotKind = '';
+    }
     s.comboT -= dt;
     if (s.comboT <= 0) s.combo = 0;
     if (s.buffer && (s.buffer.t -= dt) <= 0) s.buffer = null;
@@ -396,6 +475,7 @@ export class Fight {
             s.mode = 'attack';
             s.t = 0;
             if (ground) s.vx = 0;
+            if (s.atk.mod === 'armor') s.armorT = s.atk.startup + s.atk.active;
             break;
           }
         }
@@ -406,21 +486,34 @@ export class Fight {
           if (inp.jump) {
             s.vy = -255;
             s.vx = dir * sp * 1.1;
+            this.emit('jump', s);
           }
         }
         break;
       }
       case 'attack': {
-        const a = s.atk!;
+        const a = s.atk;
+        if (!a) {
+          s.mode = 'free';
+          s.t = 0;
+          break;
+        }
         const total = a.startup + a.active + a.recover;
-        if (s.t >= a.startup && s.t < a.startup + a.active && !a.hit) this.tryHit(s, o, a);
+        if (!a.swung && s.t >= a.startup * 0.6) {
+          a.swung = true;
+          this.emit(a.kind === 'heavy' ? 'hswing' : 'swing', s);
+        }
+        // Lunging blows cover ground while winding up.
+        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = s.face * 250;
+        if (s.t >= a.startup && s.t < a.startup + a.active && !a.hit && s.t >= a.next) this.tryHit(s, o, a);
         if (s.t >= total) {
           if (!a.hit) this.emit('whiff', s);
           s.mode = 'free';
           s.t = 0;
           s.atk = null;
         }
-        if (s.y >= FLOOR) s.vx *= 0.7;
+        if (s.y >= FLOOR && a.mod !== 'lunge') s.vx *= 0.7;
+        else if (a.mod === 'lunge' && s.t >= a.startup + a.active) s.vx *= 0.7;
         break;
       }
       case 'special':
@@ -465,6 +558,7 @@ export class Fight {
     s.vy += 760 * dt;
     s.y += s.vy * dt;
     if (s.y > FLOOR) {
+      if (s.vy > 240) this.emit('land', s);
       s.y = FLOOR;
       s.vy = 0;
     }
@@ -491,19 +585,44 @@ export class Fight {
     const third = a.combo >= 2;
     const heavy = a.kind === 'heavy';
     const mult = third ? 1.5 : 1;
-    const landed = this.damage(s, o, a.dmg * mult, a.push * (third ? 1.8 : 1), { heavy: heavy || third });
+    const landed = this.damage(s, o, a.dmg * mult, a.push * (third ? 1.8 : 1), { heavy: heavy || third, onHit: a.mod === 'burn' ? 'burn' : undefined });
+    if (a.left > 1) {
+      // Two-hit blows: the second one comes a moment later.
+      a.left--;
+      a.hit = false;
+      a.next = s.t + 0.08;
+    }
     if (landed) {
       s.combo = a.combo + 1;
       s.comboT = 0.6;
       if (s.combo >= 2) this.pop(o, `Combo ${s.combo}`, '#ffe08a', s.combo >= 3);
+      if (a.mod === 'launch' && o.hp > 0) {
+        o.vy = -270;
+        o.y -= 1;
+      } else if (a.mod === 'sweep' && o.hp > 0 && o.y >= FLOOR - 2) {
+        o.mode = 'stun';
+        o.t = 0.4;
+        this.pop(o, 'Rasteira!', '#ffe08a');
+      }
     }
   }
 
   /** Apply a hit; returns true when it got through (not blocked or dodged). */
-  private damage(from: FState, to: FState, dmg: number, push: number, opt: { heavy?: boolean; unblockable?: boolean; pierce?: boolean; color?: string } = {}): boolean {
+  private damage(
+    from: FState,
+    to: FState,
+    dmg: number,
+    push: number,
+    opt: { heavy?: boolean; unblockable?: boolean; pierce?: boolean; color?: string; special?: boolean; onHit?: OnHit; steal?: number } = {},
+  ): boolean {
     if (this.phase !== 'fight') return false;
     if (to.inv > 0 || to.mode === 'ko' || to.guard > 0) {
       if (to.guard > 0) this.burst(to.x, to.y - 40 * to.size, '#fff2a0', 8, 2);
+      return false;
+    }
+    // Solomon's wisdom: the blow is read and answered.
+    if (to.counterT > 0 && to.mode === 'special') {
+      this.counterHit(to, from);
       return false;
     }
     const dir = to.x >= from.x ? 1 : -1;
@@ -517,18 +636,24 @@ export class Fight {
       from.en = Math.min(100, from.en + 2);
       this.burst(to.x - dir * 10, y, '#9ad8ff', 8, 1.5);
       this.rings.push({ x: to.x - dir * 8, y, r: 6, grow: 90, life: 0.25, max: 0.25, color: '#9ad8ff' });
-      this.pop(to, 'Defesa', '#9ad8ff');
+      this.pop(to, opt.pierce ? 'Atravessou!' : 'Defesa', '#9ad8ff');
       this.hitstop = 0.04;
       this.emit('block', to);
       return false;
     }
     const k = 1.15 - to.f.resistencia * 0.06;
+    const done = Math.min(to.hp, dmg * k);
     to.hp = Math.max(0, to.hp - dmg * k);
-    to.mode = to.hp <= 0 ? 'ko' : 'hurt';
-    to.t = 0;
-    to.atk = null;
-    to.vx = dir * push;
-    if (opt.heavy) to.vy = Math.min(to.vy, -110);
+    if (opt.steal) from.hp = Math.min(from.max, from.hp + done * opt.steal);
+    // Armoured moves take the damage without stopping (unless it knocks out).
+    const armored = to.armorT > 0 && to.hp > 0;
+    if (!armored) {
+      to.mode = to.hp <= 0 ? 'ko' : 'hurt';
+      to.t = 0;
+      to.atk = null;
+      to.vx = dir * push;
+      if (opt.heavy) to.vy = Math.min(to.vy, -110);
+    } else this.pop(to, 'Firme!', '#ffd23a');
     to.flash = 0.12;
     from.en = Math.min(100, from.en + (opt.heavy ? 10 : 7));
     to.en = Math.min(100, to.en + 5);
@@ -536,9 +661,51 @@ export class Fight {
     this.rings.push({ x: to.x - dir * 6, y, r: 4, grow: opt.heavy ? 160 : 100, life: 0.2, max: 0.2, color: opt.heavy ? '#ffd23a' : '#ffffff' });
     this.hitstop = opt.heavy ? 0.09 : 0.05;
     this.shake = opt.heavy ? 6 : 3;
-    this.emit(opt.heavy ? 'heavy' : 'hit', to);
-    if (to.hp <= 0) this.knockOut(from, to);
+    if (opt.special) this.emit('sphit', from);
+    else this.emit(opt.heavy ? 'heavy' : 'hit', to);
+    if (to.hp <= 0) {
+      this.knockOut(from, to);
+      return true;
+    }
+    // Armour keeps the fighter on their feet, but poison, fire and draining still get through.
+    if (opt.onHit && (!armored || opt.onHit === 'poison' || opt.onHit === 'burn' || opt.onHit === 'drain')) this.afflict(from, to, opt.onHit, dir);
     return true;
+  }
+
+  /** What a special leaves on the one it hits. */
+  private afflict(from: FState, to: FState, what: OnHit, dir: number) {
+    switch (what) {
+      case 'stun':
+        to.mode = 'stun';
+        to.t = 0.35;
+        this.pop(to, 'Tonto!', '#ffe08a');
+        break;
+      case 'net':
+        to.mode = 'stun';
+        to.t = -0.2;
+        to.netT = 1.15;
+        to.vx = -dir * 110;
+        this.pop(to, 'Preso na rede!', '#e8d8b0');
+        break;
+      case 'poison':
+        to.dot = 3.5;
+        to.dotDps = 3;
+        to.dotKind = 'poison';
+        this.pop(to, 'Envenenado', '#8af03a');
+        break;
+      case 'burn':
+        to.dot = Math.max(to.dot, 2.2);
+        to.dotDps = 4;
+        to.dotKind = 'burn';
+        break;
+      case 'drain': {
+        const took = Math.min(30, to.en);
+        to.en -= took;
+        from.en = Math.min(100, from.en + 20);
+        this.pop(to, 'Energia roubada', '#ff8a8a');
+        break;
+      }
+    }
   }
 
   private knockOut(win: FState, lose: FState) {
@@ -557,12 +724,15 @@ export class Fight {
 
   private startSpecial(s: FState) {
     const full = s.en >= 100;
+    const m = movesOf(s.f.id).special;
     s.superMove = full;
     s.en -= full ? 100 : SPECIAL_COST;
     s.mode = 'special';
     s.t = 0;
     s.fired = false;
     s.vx = 0;
+    if (m.kind === 'counter') s.counterT = (m.guardT ?? 0.9) * (full ? 1.6 : 1);
+    if (m.darken) this.darken = full ? 1.6 : 1.1;
     this.pop(s, full ? `${s.f.special.name}!` : s.f.special.name, full ? '#ffe08a' : s.f.special.glow, full);
     if (full) {
       this.screenFlash = 0.6;
@@ -572,93 +742,261 @@ export class Fight {
     this.emit(full ? 'super' : 'special', s);
   }
 
+  /** How long the special keeps the fighter busy. */
+  private specialTime(s: FState) {
+    const m = movesOf(s.f.id).special;
+    if (m.kind === 'dive') return 0.8;
+    if (m.kind === 'dash') return 0.55;
+    if (m.kind === 'counter') return 0.15 + (m.guardT ?? 0.9) * (s.superMove ? 1.6 : 1);
+    return 0.6;
+  }
+
   private tickSpecial(s: FState, o: FState) {
     const sp = s.f.special;
+    const m = movesOf(s.f.id).special;
     const big = s.superMove;
     const pw = (big ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
-    const dur = sp.kind === 'dash' ? 0.55 : 0.6;
+    const dmg = 14 * pw * (m.dmg ?? 1);
+    const n = big ? (m.superN ?? m.n ?? 1) : (m.n ?? 1);
+    const fx = { onHit: m.onHit, push: m.push, pierce: m.pierce, unblockable: m.unblockable, steal: m.steal };
     if (!s.fired && s.t >= 0.22) {
       s.fired = true;
       const hy = s.y - 46 * s.size;
-      switch (sp.kind) {
-        case 'projectile':
-          this.shots.push({ kind: 'projectile', owner: s, x: s.x + s.face * 22 * s.size, y: hy, vx: s.face * (170 + s.f.velocidade * 26), dmg: 13 * pw, color: sp.color, glow: sp.glow, big, life: 3 });
+      switch (m.kind) {
+        case 'shot':
+          for (let i = 0; i < n; i++) {
+            const fan = n > 1 && m.style !== 'sound' ? i - (n - 1) / 2 : 0;
+            this.shots.push({
+              ...fx,
+              kind: 'projectile',
+              style: m.style,
+              owner: s,
+              // Trumpet blasts follow one another; stones and poison fan out.
+              x: s.x + s.face * 22 * s.size,
+              y: m.style === 'spear' ? hy - 4 : hy,
+              vx: s.face * (m.speed ?? 200) * (1 + s.f.velocidade * 0.04) * (m.grav ? 1 + fan * 0.18 : 1),
+              vy: (m.vy ?? 0) + (m.grav ? 0 : fan * 55),
+              grav: m.grav ?? 0,
+              homing: !!m.homing,
+              through: !!m.through,
+              hit: false,
+              dmg: n > 1 ? dmg / (n * 0.7) : dmg,
+              color: sp.color,
+              glow: sp.glow,
+              big,
+              life: 3.2,
+              // Trumpet blasts leave one after another.
+              t: m.style === 'sound' ? -i * 0.14 : 0,
+            });
+          }
           break;
         case 'wave':
-          this.shots.push({ kind: 'wave', owner: s, x: s.x + s.face * 20, y: s.y, vx: s.face * 150, dmg: 14 * pw, color: sp.color, glow: sp.glow, big, life: 3 });
+          this.shots.push({ ...fx, kind: 'wave', style: m.style, owner: s, x: s.x + s.face * 20, y: s.y, vx: s.face * (m.speed ?? 150), vy: 0, grav: 0, homing: false, through: !!m.through, hit: false, dmg, color: sp.color, glow: sp.glow, big, life: 3, t: 0 });
           break;
-        case 'beam':
-          this.strikes.push({ kind: 'beam', owner: s, x: o.x, t: 0, warn: big ? 0.25 : 0.4, dmg: 15 * pw, color: sp.color, glow: sp.glow, big, done: false });
+        case 'strike': {
+          const g = ++this.groupN;
+          const rain = m.style === 'grain' || m.style === 'hail';
+          // Only one of a spread group can land, so each keeps the full damage; tracking series split it;
+          // in a rain each drop counts (the supreme rain has more drops, not stronger ones).
+          const each = rain ? dmg * ((m.n ?? n) / n) : m.track && n > 1 ? dmg / (n * 0.75) : dmg;
+          for (let i = 0; i < n; i++) {
+            // Rain falls around the foe (every other drop close to them); other spreads are evenly spaced.
+            const off = !m.spread || n === 1 ? 0 : rain ? (rand() - 0.5) * 2 * m.spread * (i % 2 ? 1 : 0.3) : (i - (n - 1) / 2) * ((m.spread * 2) / (n - 1));
+            this.strikes.push({
+              ...fx,
+              kind: 'beam',
+              style: m.style,
+              from: m.from ?? 'sky',
+              owner: s,
+              x: o.x + off,
+              t: -i * (m.gap ?? 0.15),
+              warn: m.from === 'ground' ? 0.32 : rain ? 0.22 : big ? 0.25 : 0.4,
+              dmg: each,
+              color: sp.color,
+              glow: sp.glow,
+              big,
+              done: false,
+              track: !!m.track,
+              group: rain ? 0 : n > 1 && !m.track ? g : 0,
+              heal: m.heal ? m.heal / n : 0,
+            });
+          }
           break;
-        case 'quake':
-          this.shake = big ? 12 : 8;
-          this.rings.push({ x: s.x, y: s.y, r: 8, grow: 320, life: 0.45, max: 0.45, color: sp.glow });
-          for (let k = 0; k < 18; k++) this.sparks.push({ x: s.x + (rand() - 0.5) * 140, y: s.y, vx: (rand() - 0.5) * 60, vy: -80 - rand() * 160, life: 0.7, max: 0.7, color: k % 2 ? sp.color : '#8a6a3a', size: 2 });
-          if (o.y >= FLOOR - 4 && Math.abs(o.x - s.x) < (big ? 150 : 100)) this.damage(s, o, 13 * pw, 150, { heavy: true, unblockable: true, color: sp.glow });
+        }
+        case 'row': {
+          const g = ++this.groupN;
+          for (let i = 0; i < n; i++)
+            this.strikes.push({ ...fx, kind: 'beam', style: m.style, from: 'ground', owner: s, x: s.x + s.face * (30 + i * 27) * s.size, t: -i * (m.gap ?? 0.07), warn: 0.04, dmg, color: sp.color, glow: sp.glow, big, done: false, track: false, group: g, heal: 0 });
+          if (m.style === 'rock') this.shake = big ? 9 : 6;
+          if (m.style === 'torch') {
+            this.screenFlash = big ? 0.7 : 0.45;
+            this.screenColor = sp.glow;
+          }
+          break;
+        }
+        case 'dive':
+          s.vy = -360;
+          s.vx = s.face * 80;
+          s.inv = 0.3;
           break;
         case 'dash':
           s.vx = s.face * 380;
-          s.inv = 0.2;
+          if (m.style === 'shield') s.armorT = 0.5;
+          else s.inv = 0.2;
           break;
-        case 'guard':
-          s.guard = big ? 2.6 : 1.7;
-          s.hp = Math.min(s.max, s.hp + (big ? 16 : 7));
+        case 'guard': {
+          s.guard = (m.guardT ?? 1.7) * (big ? 1.55 : 1);
+          s.hp = Math.min(s.max, s.hp + (m.heal ?? 7) * (big ? 2 : 1));
           this.rings.push({ x: s.x, y: s.y - 40 * s.size, r: 10, grow: 60, life: 0.5, max: 0.5, color: sp.glow });
+          if (m.style === 'prayer') for (let k = 0; k < 14; k++) this.sparks.push({ x: s.x + (rand() - 0.5) * 30, y: s.y - rand() * 20, vx: (rand() - 0.5) * 20, vy: -50 - rand() * 60, life: 1, max: 1, color: k % 2 ? sp.color : '#ffffff', size: 2 });
+          // Daniel's lions roar: whoever stands close is thrown back.
+          if (m.radius && Math.abs(o.x - s.x) < m.radius * (big ? 1.3 : 1)) this.damage(s, o, dmg, m.push ?? 200, { heavy: true, unblockable: true, special: true, color: sp.glow });
+          if (m.radius) this.rings.push({ x: s.x, y: s.y - 30 * s.size, r: 12, grow: 260, life: 0.4, max: 0.4, color: sp.color });
           break;
+        }
         case 'flash':
           this.screenFlash = big ? 0.9 : 0.6;
           this.screenColor = sp.glow;
-          if (Math.abs(o.x - s.x) < (big ? 170 : 115) && o.inv <= 0 && o.mode !== 'ko') {
-            this.damage(s, o, 6 * pw, 40, { unblockable: true, color: sp.glow });
-            if (o.hp > 0) {
-              o.mode = 'stun';
-              o.t = big ? -0.6 : 0;
-              this.pop(o, 'Tonto!', sp.glow);
-            }
+          if (m.heal) s.hp = Math.min(s.max, s.hp + m.heal * (big ? 2 : 1));
+          if (Math.abs(o.x - s.x) < (m.radius ?? 115) * (big ? 1.45 : 1) && o.inv <= 0 && o.mode !== 'ko') {
+            this.damage(s, o, dmg, 40, { unblockable: true, special: true, color: sp.glow, onHit: 'stun' });
+            if (big && o.mode === 'stun') o.t = -0.6;
           }
+          break;
+        case 'counter':
           break;
       }
     }
-    if (sp.kind === 'dash' && s.fired && s.t < 0.42) {
+    // Rushes and dives hit what they touch.
+    if ((m.kind === 'dash' && s.fired && s.t < 0.42) || (m.kind === 'dive' && s.t >= 0.4)) {
+      if (m.kind === 'dive' && !s.atk && s.t < 0.43) {
+        // Top of the flight: turn towards the foe and come down.
+        const dx = o.x - s.x;
+        s.vx = Math.sign(dx || s.face) * Math.min(430, Math.abs(dx) * 2.6 + 60);
+        s.face = (Math.sign(dx) || s.face) as 1 | -1;
+        s.vy = 430;
+      }
       for (let k = 0; k < 2; k++) this.sparks.push({ x: s.x - s.face * 10, y: s.y - 10 - rand() * 60 * s.size, vx: -s.face * 60, vy: (rand() - 0.5) * 30, life: 0.35, max: 0.35, color: sp.glow, size: 2 });
-      if (!s.atk && Math.abs(o.x - s.x) < 26 * s.size && Math.abs(o.y - s.y) < 50) {
-        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0 };
-        this.damage(s, o, 14 * pw, 180, { heavy: true, pierce: true, color: sp.glow });
+      if (!s.atk && Math.abs(o.x - s.x) < 28 * s.size && Math.abs(o.y - s.y) < 55) {
+        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true };
+        this.damage(s, o, dmg, m.push ?? 180, { heavy: true, pierce: m.pierce, special: true, color: sp.glow });
+      }
+      if (m.kind === 'dive' && s.y >= FLOOR - 0.5 && s.t > 0.45) {
+        this.rings.push({ x: s.x, y: FLOOR, r: 8, grow: 220, life: 0.35, max: 0.35, color: sp.glow });
+        s.t = Math.max(s.t, 0.72);
+        s.vx *= 0.2;
       }
     }
-    if (s.t >= dur) {
+    if (s.t >= this.specialTime(s) && s.mode === 'special') {
       s.mode = 'free';
       s.t = 0;
       s.atk = null;
       s.vx *= 0.3;
+      s.counterT = 0;
     }
+  }
+
+  /** The counter stance read a blow: answer it at once. */
+  private counterHit(s: FState, o: FState) {
+    const m = movesOf(s.f.id).special;
+    const pw = (s.superMove ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
+    s.counterT = 0;
+    s.t = this.specialTime(s) - 0.25;
+    s.face = o.x >= s.x ? 1 : -1;
+    // Even an armoured blow is broken by the counter.
+    o.armorT = 0;
+    this.pop(s, 'Sabedoria!', '#ffe08a', true);
+    this.rings.push({ x: s.x, y: s.y - 40 * s.size, r: 8, grow: 200, life: 0.35, max: 0.35, color: s.f.special.glow });
+    this.screenFlash = 0.35;
+    this.screenColor = s.f.special.glow;
+    this.emit('counter', s);
+    this.damage(s, o, 14 * pw * (m.dmg ?? 1), 160, { heavy: true, unblockable: true, special: true, color: s.f.special.glow, onHit: 'stun' });
+  }
+
+  /** The stance ran out without a blow to answer: a smaller column of light falls on the foe. */
+  private counterMiss(s: FState, o: FState) {
+    const sp = s.f.special;
+    const pw = (s.superMove ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
+    this.strikes.push({ kind: 'beam', style: 'light', from: 'sky', owner: s, x: o.x, t: 0, warn: 0.3, dmg: 9 * pw, color: sp.color, glow: sp.glow, big: s.superMove, done: false, track: false, group: 0, heal: 0 });
   }
 
   private tickShots(dt: number) {
     for (const p of this.shots) {
-      p.x += p.vx * dt;
+      p.t += dt;
+      if (p.t < 0) continue;
       p.life -= dt;
       const o = this.other(p.owner);
-      const near = p.kind === 'wave' ? Math.abs(o.x - p.x) < 14 * o.size && o.y > FLOOR - 30 : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
-      if (near && o.mode !== 'ko' && o.inv <= 0) {
-        p.life = 0;
-        this.damage(p.owner, o, p.dmg, 110, { heavy: p.big, color: p.glow });
+      if (p.homing && p.t > 0.15) {
+        // The whisper drifts towards the foe's head.
+        const ty = o.y - 44 * o.size;
+        p.vy += (ty - p.y) * 4 * dt;
+        p.vy *= 1 - 1.5 * dt;
+        p.vx *= 1 + 0.5 * dt;
       }
-      if (p.kind === 'projectile' && rand() < 0.7) this.sparks.push({ x: p.x, y: p.y + (rand() - 0.5) * 4, vx: -p.vx * 0.1, vy: (rand() - 0.5) * 20, life: 0.3, max: 0.3, color: p.glow, size: 1.5 });
-      if (p.kind === 'wave' && rand() < 0.9) this.sparks.push({ x: p.x, y: p.y - rand() * 20, vx: -p.vx * 0.15, vy: -40 - rand() * 60, life: 0.5, max: 0.5, color: rand() < 0.5 ? p.color : p.glow, size: 2 });
+      if (p.grav) p.vy += p.grav * dt;
+      p.x += p.vx * dt;
+      if (p.kind === 'projectile') p.y += p.vy * dt;
+      if (p.kind === 'projectile' && p.grav && p.y >= FLOOR - 2) {
+        // Poison splashes on the floor.
+        p.life = 0;
+        this.burst(p.x, FLOOR - 3, p.color, 8, 1.2);
+      }
+      const tall = p.kind === 'wave' || p.style === 'sound';
+      const near = tall ? Math.abs(o.x - p.x) < (p.style === 'water' ? 20 : 14) * o.size && o.y > FLOOR - (p.style === 'sound' ? 70 : p.style === 'water' ? 60 : 30) : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
+      if (near && !p.hit && o.mode !== 'ko' && o.inv <= 0) {
+        if (p.through) p.hit = true;
+        else p.life = 0;
+        this.damage(p.owner, o, p.dmg, p.push ?? 110, { heavy: p.big || p.style === 'spear' || p.style === 'water', color: p.glow, special: true, onHit: p.onHit, pierce: p.pierce, unblockable: p.unblockable, steal: p.steal });
+      }
+      if (rand() < 0.7) this.trail(p);
     }
     this.shots = this.shots.filter((p) => p.life > 0 && p.x > -20 && p.x < this.w + 20);
     for (const b of this.strikes) {
       b.t += dt;
       const o = this.other(b.owner);
+      if (b.track && b.t < 0) b.x = o.x;
       if (!b.done && b.t >= b.warn) {
         b.done = true;
-        this.shake = b.big ? 10 : 6;
-        for (let k = 0; k < 14; k++) this.sparks.push({ x: b.x + (rand() - 0.5) * 20, y: FLOOR - 4, vx: (rand() - 0.5) * 120, vy: -60 - rand() * 120, life: 0.6, max: 0.6, color: k % 2 ? b.color : b.glow, size: 2 });
-        if (Math.abs(o.x - b.x) < (b.big ? 26 : 18) * o.size) this.damage(b.owner, o, b.dmg, 60, { heavy: true, color: b.glow });
+        const ground = b.from === 'ground';
+        const rain = b.style === 'grain' || b.style === 'hail';
+        if (!rain) this.shake = Math.max(this.shake, b.big ? 10 : 6);
+        for (let k = 0; k < (rain ? 5 : 14); k++) this.sparks.push({ x: b.x + (rand() - 0.5) * 20, y: FLOOR - 4, vx: (rand() - 0.5) * 120, vy: -60 - rand() * (ground ? 220 : 120), life: 0.6, max: 0.6, color: k % 2 ? b.color : b.glow, size: 2 });
+        const reach = (rain ? 14 : b.big ? 26 : 18) * o.size;
+        const free = !b.group || !this.groups.has(b.group);
+        // Bursts from the ground miss a foe in the air.
+        if (free && Math.abs(o.x - b.x) < reach && (!ground || o.y > FLOOR - 50)) {
+          if (b.group) this.groups.add(b.group);
+          if (b.heal) b.owner.hp = Math.min(b.owner.max, b.owner.hp + b.heal);
+          this.damage(b.owner, o, b.dmg, b.push ?? (rain ? 30 : 60), { heavy: !rain, color: b.glow, special: true, onHit: b.onHit, pierce: b.pierce, unblockable: b.unblockable, steal: b.steal });
+        }
       }
     }
     this.strikes = this.strikes.filter((b) => b.t < b.warn + 0.35);
+  }
+
+  /** Little particles behind what flies. */
+  private trail(p: Shot) {
+    const back = -p.vx * 0.1;
+    switch (p.style) {
+      case 'water':
+      case 'furnace':
+      case 'grain':
+        this.sparks.push({ x: p.x, y: p.y - rand() * (p.style === 'water' ? 40 : 20), vx: -p.vx * 0.15, vy: -40 - rand() * 60, life: 0.5, max: 0.5, color: rand() < 0.5 ? p.color : p.glow, size: 2 });
+        break;
+      case 'whisper':
+      case 'dark':
+        this.sparks.push({ x: p.x, y: p.y + (rand() - 0.5) * 8, vx: back, vy: -10 - rand() * 20, life: 0.6, max: 0.6, color: rand() < 0.5 ? '#2a0a2a' : p.color, size: 2 });
+        break;
+      case 'poison':
+        this.sparks.push({ x: p.x, y: p.y, vx: back, vy: 30 + rand() * 20, life: 0.35, max: 0.35, color: p.color, size: 1.5 });
+        break;
+      case 'stone':
+      case 'spear':
+        if (rand() < 0.4) this.sparks.push({ x: p.x - Math.sign(p.vx) * 6, y: p.y, vx: back, vy: 0, life: 0.15, max: 0.15, color: '#ffffff', size: 1 });
+        break;
+      default:
+        this.sparks.push({ x: p.x, y: p.y + (rand() - 0.5) * 4, vx: back, vy: (rand() - 0.5) * 20, life: 0.3, max: 0.3, color: p.glow, size: 1.5 });
+    }
   }
 
   /** Sparks, rings and pop-up texts (also run on the guest's screen online). */
@@ -736,8 +1074,8 @@ class Ai {
     const toward: keyof Input = foe.x > me.x ? 'right' : 'left';
     const away: keyof Input = toward === 'right' ? 'left' : 'right';
     const range = 34 * me.size;
-    const kind = me.f.special.kind;
-    const ranged = kind === 'projectile' || kind === 'wave' || kind === 'beam';
+    const kind = movesOf(me.f.id).special.kind;
+    const ranged = kind === 'shot' || kind === 'wave' || kind === 'strike';
     const threat = (foe.mode === 'attack' || foe.mode === 'special') && dist < 70 * foe.size;
     const incoming = f.shots.some((p) => p.owner === foe && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x));
     if ((threat || incoming) && Math.random() < this.blockP) {
@@ -746,7 +1084,8 @@ class Ai {
       return inp;
     }
     if (me.en >= SPECIAL_COST && Math.random() < 0.18 + this.aggr * 0.25) {
-      const close = kind === 'quake' || kind === 'flash' ? dist < 90 : kind === 'dash' ? dist < 160 : kind === 'guard' ? me.hp < me.max * 0.5 : dist > 70;
+      const close =
+        kind === 'row' || kind === 'flash' ? dist < 110 : kind === 'dash' || kind === 'dive' ? dist < 170 : kind === 'guard' ? me.hp < me.max * 0.55 || dist < 70 : kind === 'counter' ? threat : dist > 70;
       if (close || (ranged && dist > 60)) {
         inp.special = true;
         return inp;

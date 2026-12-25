@@ -8,8 +8,13 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
   o jogo trafega direto entre os celulares. STUN do Google para atravessar roteadores.
 - Sala = código de 5 letras (sem letras confusas: sem O/0, I/1). O id PeerJS do anfitrião é `jogosieq-davi-<CÓDIGO>`.
 - Convite: link `…/?sala=CÓDIGO` (botão de compartilhar) ou digitar o código.
-- Limitação conhecida: em algumas redes móveis (NAT simétrico) a conexão direta pode falhar sem um servidor TURN.
-  A interface avisa e sugere usar Wi‑Fi. Um TURN pode ser ligado depois em `src/net/room.ts` (ICE servers).
+- **TURN (para o 4G):** em redes móveis com NAT simétrico a conexão direta falha; um servidor TURN retransmite o jogo.
+  Configurado por variáveis de ambiente no build (Vercel → Settings → Environment Variables), lidas em `src/net/room.ts`:
+  - `VITE_TURN_API`: URL que devolve a lista de ICE servers em JSON (ex.: Metered,
+    `https://<app>.metered.live/api/v1/turn/credentials?apiKey=<chave>`), pedida ao abrir a sala;
+  - ou credenciais fixas: `VITE_TURN_URLS` (lista separada por vírgula), `VITE_TURN_USER`, `VITE_TURN_PASS`.
+  Sem nada configurado o jogo usa só STUN (como antes) e mostra a dica de usar Wi‑Fi.
+  Testado com um coturn local e `iceTransportPolicy: 'relay'` (só retransmissão) em dois navegadores.
 - Testes: `window.__peerConfig` aponta para um servidor PeerJS local.
 
 ## Protocolo (versão 1, mensagens JSON)
@@ -53,4 +58,5 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
   o convidado envia `in {h, e}` (botões segurados e toques novos) quando mudam, e um sinal a cada 120 ms.
 - O convidado reproduz as fotografias ~70 ms atrasado, interpolando as posições; faíscas, anéis, textos e sons viajam uma vez, quando aparecem.
   Posições são convertidas para a largura da tela de cada aparelho.
+- Versão das mensagens da luta: `ARENA_V` em `net.ts` (aparelhos com versões diferentes recebem o aviso para atualizar).
 - Arquivos: `src/games/arena/net.ts` (entrada, fotografia, reprodução) e `src/games/arena/Online.tsx` (sala).

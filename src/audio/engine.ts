@@ -800,6 +800,26 @@ class Engine {
 
   // ---------- one-shot effects ----------
 
+  /** Play a decoded sound file on the effects bus (pitch via rate, stereo via pan). */
+  sample(buf: AudioBuffer, level = 1, rate = 1, pan = 0) {
+    const ctx = this.init();
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = level;
+    let out: AudioNode = g;
+    if (pan && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, pan));
+      g.connect(p);
+      out = p;
+    }
+    out.connect(this.fxBus);
+    src.connect(g);
+    src.start(ctx.currentTime + 0.002);
+  }
+
   fx(id: FxId) {
     const ctx = this.init();
     const t = ctx.currentTime + 0.01;

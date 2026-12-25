@@ -15,13 +15,51 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 export const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
-function options(): PeerOptions {
+const STUN: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+
+/**
+ * ICE servers: Google STUN always, plus a TURN relay when one is configured at build time. TURN
+ * carries the game when a direct connection is impossible (common on 4G, where carriers put
+ * phones behind symmetric NAT). Two ways to configure it (Vercel → Settings → Environment
+ * Variables):
+ *  - VITE_TURN_API: a URL that answers with a JSON list of ICE servers, e.g. Metered's
+ *    https://<app>.metered.live/api/v1/turn/credentials?apiKey=<key> (fresh credentials per call);
+ *  - or fixed credentials: VITE_TURN_URLS (comma separated turn:/turns: URLs), VITE_TURN_USER, VITE_TURN_PASS.
+ */
+let ice: Promise<RTCIceServer[]> | null = null;
+export function iceServers(): Promise<RTCIceServer[]> {
+  if (ice) return ice;
+  const env = import.meta.env;
+  const fixed: RTCIceServer[] = env.VITE_TURN_URLS
+    ? [{ urls: String(env.VITE_TURN_URLS).split(',').map((u: string) => u.trim()).filter(Boolean), username: env.VITE_TURN_USER, credential: env.VITE_TURN_PASS }]
+    : [];
+  const api = env.VITE_TURN_API as string | undefined;
+  ice = (async () => {
+    if (!api) return [...STUN, ...fixed];
+    try {
+      const ctl = new AbortController();
+      const timer = window.setTimeout(() => ctl.abort(), 4000);
+      const res = await fetch(api, { signal: ctl.signal });
+      window.clearTimeout(timer);
+      const list = (await res.json()) as RTCIceServer[];
+      if (!Array.isArray(list)) throw new Error('bad TURN answer');
+      return [...STUN, ...fixed, ...list];
+    } catch {
+      // Without the relay the game still works on Wi-Fi and most networks.
+      ice = null;
+      return [...STUN, ...fixed];
+    }
+  })();
+  return ice;
+}
+/** True when a TURN relay is configured (the lobby tip changes). */
+export const hasTurn = () => !!(import.meta.env.VITE_TURN_API || import.meta.env.VITE_TURN_URLS);
+
+async function options(): Promise<PeerOptions> {
+  // Tests point PeerJS at a local server; the ICE servers still come from the build settings unless given.
   const test = (window as unknown as { __peerConfig?: PeerOptions }).__peerConfig;
-  if (test) return test;
-  return {
-    debug: 0,
-    config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] },
-  };
+  if (test) return { ...test, config: { ...test.config, iceServers: test.config?.iceServers ?? (await iceServers()) } };
+  return { debug: 0, config: { iceServers: await iceServers() } };
 }
 
 type Listener = (m: Msg) => void;
@@ -41,11 +79,14 @@ export class Room {
 
   /** Peer id prefix: each game has its own rooms (the default is the David duo mode). */
   readonly prefix: string;
+  /** Protocol version of the game using the room (both phones must match). */
+  readonly v: number;
 
-  constructor(role: Role, code: string, prefix = PREFIX) {
+  constructor(role: Role, code: string, prefix = PREFIX, v = PROTOCOL) {
     this.role = role;
     this.code = code;
     this.prefix = prefix;
+    this.v = v;
   }
 
   /** Subscribe to one message type ('*' for all); returns the unsubscribe function. */
@@ -95,11 +136,11 @@ export class Room {
         return;
       }
       if (m.t === 'hello' && this.role === 'host') {
-        if (m.v !== PROTOCOL) {
+        if (m.v !== this.v) {
           this.send({ t: 'refuse', reason: 'version' });
           return;
         }
-        this.send({ t: 'welcome', v: PROTOCOL });
+        this.send({ t: 'welcome', v: this.v });
         this.setStatus('open');
       }
       if (m.t === 'welcome' && this.role === 'guest') this.setStatus('open');
@@ -111,7 +152,7 @@ export class Room {
     conn.on('error', () => this.setStatus('lost'));
     const opened = () => {
       this.lastSeen = performance.now();
-      if (this.role === 'guest') this.send({ t: 'hello', v: PROTOCOL });
+      if (this.role === 'guest') this.send({ t: 'hello', v: this.v });
     };
     if (conn.open) opened();
     else conn.on('open', opened);
@@ -124,7 +165,11 @@ export class Room {
 
   /** Host: register the room code and wait for the guest. */
   host() {
-    const peer = new Peer(this.prefix + this.code, options());
+    void options().then((o) => this.status !== 'closed' && this.startHost(o));
+    return this;
+  }
+  private startHost(o: PeerOptions) {
+    const peer = new Peer(this.prefix + this.code, o);
     this.peer = peer;
     peer.on('open', () => this.setStatus('waiting'));
     peer.on('connection', (conn) => {
@@ -143,14 +188,17 @@ export class Room {
       else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') this.setStatus('error', 'Sem acesso ao servidor de salas. Verifique a internet.');
       else if (this.status !== 'open') this.setStatus('error', 'Não foi possível criar a sala.');
     });
-    return this;
   }
 
   /** Guest: connect to the host's room code. */
   join() {
-    const peer = new Peer(options());
-    this.peer = peer;
     this.setStatus('connecting');
+    void options().then((o) => this.status !== 'closed' && this.startJoin(o));
+    return this;
+  }
+  private startJoin(o: PeerOptions) {
+    const peer = new Peer(o);
+    this.peer = peer;
     peer.on('open', () => {
       const conn = peer.connect(this.prefix + this.code, { reliable: true, serialization: 'json' });
       this.attach(conn);
@@ -163,7 +211,6 @@ export class Room {
       else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') this.setStatus('error', 'Sem acesso ao servidor de salas. Verifique a internet.');
       else this.setStatus('error', 'Não foi possível conectar.');
     });
-    return this;
   }
 }
 

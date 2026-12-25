@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Share2, Users, Wifi, WifiOff, X } from 'lucide-react';
 import { engine } from '../../../audio/engine';
-import { cleanCode, newCode, Room } from '../../../net/room';
+import { cleanCode, newCode, Room, hasTurn } from '../../../net/room';
 import { get, set, useStore } from '../../../store';
 import { cx } from '../../../ui/kit';
 import { Talk } from '../../pixel/StoryMode';
@@ -193,7 +193,7 @@ export function DuoMode({ onExit, join }: { onExit: () => void; join?: string })
               </>
             )}
             {status === 'lost' && <p className="rpg-frame rpg-text px-2 py-1 text-sm">A conexão está instável... tentando continuar.</p>}
-            <p className="px-1 text-xs opacity-70">Dica: se não conectar pelo 4G, tentem os dois no mesmo Wi‑Fi.</p>
+            {!hasTurn() && <p className="px-1 text-xs opacity-70">Dica: se não conectar pelo 4G, tentem os dois no mesmo Wi‑Fi.</p>}
           </div>
         </div>
       )}

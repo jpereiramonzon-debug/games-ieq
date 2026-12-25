@@ -5,6 +5,7 @@
  */
 import { drawFigure } from './figure';
 import { ANIM_DEFS, ANIM_ORDER, buildAnims, type AnimName } from './anims';
+import { MOVES } from '../moves';
 import { ART } from './specs';
 
 export interface PixelSheetMeta {
@@ -30,7 +31,7 @@ export function frameBox(id: string) {
 export function renderSheet(id: string): { canvas: HTMLCanvasElement; meta: PixelSheetMeta } {
   const art = ART[id];
   const box = frameBox(id);
-  const anims = buildAnims(art.fig, art.power);
+  const anims = buildAnims(art.fig, art.power, MOVES[id]);
   const cols = Math.max(...ANIM_ORDER.map((a) => ANIM_DEFS[a].frames));
   const canvas = document.createElement('canvas');
   canvas.width = box.w * cols;
@@ -68,7 +69,7 @@ export function sheetFor(id: string): Live | null {
     canvas.height = box.h * ANIM_ORDER.length;
     const meta = { ...box, anims: {} } as PixelSheetMeta;
     ANIM_ORDER.forEach((name, row) => (meta.anims[name] = { row, ...ANIM_DEFS[name] }));
-    s = { canvas, meta, poses: buildAnims(art.fig, art.power), done: new Set() };
+    s = { canvas, meta, poses: buildAnims(art.fig, art.power, MOVES[id]), done: new Set() };
     live.set(id, s);
   }
   return s;

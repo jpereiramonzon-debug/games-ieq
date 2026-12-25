@@ -1,0 +1,20 @@
+Sons de efeito da Arena do Bem contra o Mal. Todos em domínio público (CC0 1.0).
+Cortados, convertidos para mono e com o volume ajustado para o jogo.
+
+Kenney (kenney.nl), Impact Sounds: heavy1, heavy2
+SFX Kit (github.com/wyzowl/sfx-kit), sons sintetizados: thud, whoosh, dodge, ko, super, boom, holy, sparkle
+OpenGameArt.org (cópia em github.com/zuujis-cc0):
+  qubodup, Punch / Impact / 37 hits-punches / 3 dark magic spells / 6 water splashes / bamboo swooshes:
+    punch1-3, splat, heavy3, dark, dark2, water, swing1-3
+  StarNinjas, 10 Impact-Shield Blocks / 20 Sword Sound Effects / 16 Monster Growls: block1-2, clash, blade1-2, roar
+  Macro, Jump Landing: land
+  JaggedStone, Magic Spell SFX: magic
+  artisticdude, RPG Sound Pack / Freeze Spell: spell, sling, freeze
+  diligentcircle, Fireball / Teleport: fire, dash
+  LEGIT Audio, Fire Staff Sound Effects: flame
+  mieki256, Earthquake and Open sesame: quake
+  themightyglider, Breaking Rock: rock
+  pauliuw, Monster or beast sounds / Skill hit: shout, growl, zap
+  AntumDeluge, Bear Growls: lion
+  bart, Ice spells / Space Ship Shield Sounds: ice, shield
+  HaelDB, Spell sounds: heal

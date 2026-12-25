@@ -16,8 +16,10 @@ import { useStage } from '../pixel/stage';
 import { RotateHint } from '../pixel/orientation';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
-import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Input } from './engine';
-import { drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
+import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type FState, type Input } from './engine';
+import { drawDarken, drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
+import { loadSfx, play } from './sfx';
+import { movesOf } from './moves';
 import { sheetFor, warmSheet } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
 import type { Room } from '../../net/room';
@@ -280,6 +282,7 @@ function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fig
   useEffect(() => {
     warmSheet(hero.id);
     warmSheet(foe.id);
+    void loadSfx();
   }, [hero, foe]);
   // The rule is checked again before the button even shows up.
   const ok = useMemo(() => {
@@ -412,28 +415,58 @@ export function FightView({
   const touch = useMedia('(pointer: coarse)');
   const stage: StageId = foe.stage ?? 'sombras';
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--font-pixel') || 'monospace', []);
-  const sound = (e: FightEvent) => {
-    if (e === 'hit') engine.drum('kick', 0, 0.9);
-    else if (e === 'heavy') {
-      engine.drum('kick', 0, 1);
-      engine.fx('impact');
-    } else if (e === 'block') engine.drum('hat', 0, 1);
-    else if (e === 'special') engine.sfx('power');
-    else if (e === 'super') {
-      engine.fx('riser');
-      engine.fx('thunder');
-    } else if (e === 'ko') {
-      engine.drum('crash', 0, 1);
-      engine.fx('subdrop');
+  useEffect(() => void loadSfx(), []);
+  /** Sounds of the fight: recorded blows and spells (sfx.ts), the bells of the rounds synthesised. */
+  const sound = (e: FightEvent, s?: FState) => {
+    const f = fight.current;
+    const at = s && f ? s.x / f.w : 0.5;
+    // Hit events name who was hit; the sound depends on who struck.
+    const striker = s && f ? (s === f.a ? f.b : f.a) : null;
+    const style = striker ? movesOf(striker.f.id).hit : 'punch';
+    const mine = s ? movesOf(s.f.id).special : null;
+    if (e === 'hit') {
+      if (!play(style === 'blade' ? 'blade' : style === 'staff' ? 'thud' : 'punch', 0.9, at)) engine.drum('kick', 0, 0.9);
+      if (style === 'claw') play('swing', 0.4, at);
+    } else if (e === 'heavy') {
+      if (!play('heavy', 1, at)) {
+        engine.drum('kick', 0, 1);
+        engine.fx('impact');
+      }
+      if (style === 'blade') play('clash', 0.5, at);
+      else if (style === 'staff') play('thud', 0.7, at);
+    } else if (e === 'block') {
+      if (!play(style === 'blade' ? 'clash' : 'block', 0.8, at)) engine.drum('hat', 0, 1);
+    } else if (e === 'swing') play('swing', 0.45, at);
+    else if (e === 'hswing') play('whoosh', 0.55, at);
+    else if (e === 'special' || e === 'super') {
+      const cast = mine?.cast ?? [];
+      cast.forEach((c, i) => play(c, i ? 0.7 : 1, at));
+      if (e === 'super' && !play('super', 0.9, at)) {
+        engine.fx('riser');
+        engine.fx('thunder');
+      }
+      if (!cast.length) engine.sfx('power');
+    } else if (e === 'sphit') {
+      const hit = mine?.impact ?? [];
+      if (!hit.length || !hit.map((c, i) => play(c, i ? 0.7 : 1, at)).some(Boolean)) engine.drum('kick', 0, 1);
+    } else if (e === 'counter') play('holy', 0.9, at);
+    else if (e === 'ko') {
+      if (!play('ko', 1, 0.5)) {
+        engine.drum('crash', 0, 1);
+        engine.fx('subdrop');
+      }
     } else if (e === 'round') engine.playNote(64, 'bell', 0, 0.3);
     else if (e === 'fight') {
       engine.drum('clap', 0, 1);
       engine.playNote(71, 'bell', 0, 0.35);
-    } else if (e === 'dodge') engine.sfx('jump');
+    } else if (e === 'dodge') {
+      if (!play('dodge', 0.7, at)) engine.sfx('jump');
+    } else if (e === 'jump') play('dodge', 0.25, at);
+    else if (e === 'land') play('land', 0.5, at);
     else if (e === 'time') engine.playNote(57, 'bell', 0, 0.3);
   };
   const playback = useRef<Playback | null>(null);
-  if (isGuest && !playback.current) playback.current = new Playback((e) => sound(e));
+  if (isGuest && !playback.current) playback.current = new Playback((e, side) => sound(e, side && fight.current ? fight.current[side] : undefined));
   // Host: the guest's buttons. Guest: the host's snapshots.
   useMsg(isHost ? net!.room : null, 'in', (m) => pad.current.set(m.h as number, m.e as number));
   useMsg(isGuest ? net!.room : null, 's', (m) => playback.current?.push(m as unknown as Snap));
@@ -487,6 +520,7 @@ export function FightView({
     ctx.save();
     if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
     drawStage(ctx, w, stage, t, Math.max(-1, Math.min(1, ((f.a.x + f.b.x) / 2 / w - 0.5) * 2)));
+    drawDarken(ctx, f, w);
     const order = [f.a, f.b].sort((x, y) => (x.mode === 'attack' || x.mode === 'special' ? 1 : 0) - (y.mode === 'attack' || y.mode === 'special' ? 1 : 0));
     for (const s of order) drawFighter(ctx, f, s, t);
     drawEffects(ctx, f, t);

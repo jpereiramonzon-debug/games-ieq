@@ -7,13 +7,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Copy, Share2, Users, Wifi, WifiOff } from 'lucide-react';
 import { engine } from '../../audio/engine';
-import { cleanCode, newCode, Room } from '../../net/room';
+import { cleanCode, newCode, Room, hasTurn } from '../../net/room';
 import { cx, Segmented } from '../../ui/kit';
 import { useMsg, useRoomStatus } from '../david/coop/link';
 import { BOSS, EVIL, GOOD, STAGE_NAMES, assertMatch, type Fighter } from './fighters';
 import { FightView, SideTag, Sprite, TopButton } from './Arena';
 import { warmSheet } from './px/sheet';
-import { ARENA_PREFIX, type Side } from './net';
+import { ARENA_PREFIX, ARENA_V, type Side } from './net';
 
 const EVIL_ALL = [...EVIL, BOSS];
 const byId = (id: string) => [...GOOD, ...EVIL_ALL].find((f) => f.id === id);
@@ -113,14 +113,14 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
   const host = () => {
     engine.init();
     setLobby(START);
-    setRoom(new Room('host', newCode(), ARENA_PREFIX).host());
+    setRoom(new Room('host', newCode(), ARENA_PREFIX, ARENA_V).host());
   };
   const enter = () => {
     const c = cleanCode(code);
     if (c.length !== 5) return;
     engine.init();
     setLobby(START);
-    setRoom(new Room('guest', c, ARENA_PREFIX).join());
+    setRoom(new Room('guest', c, ARENA_PREFIX, ARENA_V).join());
   };
   const leave = () => {
     room?.close();
@@ -227,7 +227,7 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
               </div>
             </div>
           </div>
-          <p className="px-1 text-center text-xs opacity-70">Dica: se não conectar pelo 4G, tentem os dois no mesmo Wi‑Fi.</p>
+          {!hasTurn() && <p className="px-1 text-center text-xs opacity-70">Dica: se não conectar pelo 4G, tentem os dois no mesmo Wi‑Fi.</p>}
         </div>
       )}
 
