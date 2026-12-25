@@ -138,6 +138,7 @@ export default function GamesHub({ game, setGame, onSettings, silent = false }: 
       blurb: 'Escolha um herói da Bíblia e vença os inimigos do bem num torneio de luta até o rei das trevas.',
       progress: best.arena ? `${best.arena}/5` : null,
       art: img('/media/arena/capa.webp'),
+      titled: true,
       onPlay: () => setGame('arena'),
     },
   ];

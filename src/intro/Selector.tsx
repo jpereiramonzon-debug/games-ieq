@@ -17,6 +17,8 @@ export interface Cover {
   art: ReactNode;
   progress: string | null;
   wip?: boolean;
+  /** The art already shows the game's name: no title written over it. */
+  titled?: boolean;
   onPlay: () => void;
 }
 
@@ -142,9 +144,11 @@ export function Selector({ covers, onSettings, footer }: { covers: Cover[]; onSe
                     <span className="rpg-text rounded-sm bg-[#2a1a10]/90 px-2 py-0.5 text-center text-sm leading-tight text-[#ffe08a]">Em desenvolvimento</span>
                   </span>
                 )}
-                <span className="cover-title">
-                  <PixelTitle as="span" lines={splitTitle(c.title)} maxH={64} animate={false} />
-                </span>
+                {!c.titled && (
+                  <span className="cover-title">
+                    <PixelTitle as="span" lines={splitTitle(c.title)} maxH={64} animate={false} />
+                  </span>
+                )}
               </button>
             </div>
           ))}

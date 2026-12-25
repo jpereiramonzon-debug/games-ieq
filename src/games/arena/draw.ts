@@ -6,7 +6,7 @@ import { drawStageHD } from './stages';
 import { FLOOR, type Fight, type FState } from './engine';
 import type { Fighter, StageId } from './fighters';
 import { ensureAnim, type PixelSheetMeta } from './px/sheet';
-import { ANIM_DEFS, type AnimName } from './px/anims';
+import { ANIM_DEFS, PHASES, type AnimName } from './px/anims';
 import { movesOf } from './moves';
 
 
@@ -60,22 +60,25 @@ export function pixelFrame(s: FState, t: number): { anim: AnimName; i: number } 
   landing.set(s, l);
   switch (s.mode) {
     case 'attack': {
-      const a = s.atk!;
-      const heavy = a.kind === 'heavy';
+      const a = s.atk;
+      if (!a) return at('idle', s.anim);
+      // The blow's own timing picks the frame inside each phase (wind-up, hit, recovery).
+      const anim: AnimName = a.kind === 'heavy' ? 'heavy' : 'attack';
+      const ph = PHASES[anim];
+      const pick = (list: readonly number[], p: number) => list[Math.min(list.length - 1, Math.floor(Math.max(0, p) * list.length))];
       const e = s.t - a.startup;
-      if (e < 0) return { anim: heavy ? 'heavy' : 'attack', i: heavy && s.t > a.startup * 0.5 ? 1 : 0 };
-      if (e < a.active) return { anim: heavy ? 'heavy' : 'attack', i: heavy ? 2 : 1 };
-      const r = (e - a.active) / Math.max(0.01, a.recover);
-      return heavy ? { anim: 'heavy', i: r < 0.5 ? 3 : 4 } : { anim: 'attack', i: r < 0.5 ? 2 : 3 };
+      if (e < 0) return { anim, i: pick(ph.startup, s.t / Math.max(0.01, a.startup)) };
+      if (e < a.active) return { anim, i: pick(ph.active, e / Math.max(0.01, a.active)) };
+      return { anim, i: pick(ph.recover, (e - a.active) / Math.max(0.01, a.recover)) };
     }
     case 'special':
       return { anim: 'power', i: Math.min(ANIM_DEFS.power.frames - 1, Math.floor((s.t / 0.6) * ANIM_DEFS.power.frames)) };
     case 'block':
       return { anim: 'block', i: s.flash > 0 ? 1 : 0 };
     case 'dodge':
-      return { anim: 'dodge', i: Math.min(2, Math.floor((s.t / 0.3) * 3)) };
+      return { anim: 'dodge', i: Math.min(ANIM_DEFS.dodge.frames - 1, Math.floor((s.t / 0.3) * ANIM_DEFS.dodge.frames)) };
     case 'hurt':
-      return { anim: 'hurt', i: Math.min(2, Math.floor((s.t / 0.3) * 3)) };
+      return { anim: 'hurt', i: Math.min(ANIM_DEFS.hurt.frames - 1, Math.floor((s.t / 0.3) * ANIM_DEFS.hurt.frames)) };
     case 'stun':
       return { anim: 'hurt', i: Math.floor(s.anim * 4) % 2 };
     case 'ko':
@@ -128,6 +131,28 @@ function dust(ctx: Ctx, s: FState, t: number) {
   ctx.globalAlpha = 1;
 }
 
+/** Recent positions of fast movers, for the afterimages of rushes, dives and dodges. */
+const ghosts = new WeakMap<FState, { x: number; y: number; anim: AnimName; i: number; face: number; at: number }[]>();
+
+function fast(s: FState) {
+  if (s.mode === 'dodge') return true;
+  if (s.mode === 'special') return Math.abs(s.vx) > 200 || Math.abs(s.vy) > 250;
+  return s.mode === 'attack' && s.atk?.mod === 'lunge' && Math.abs(s.vx) > 150;
+}
+
+function sprite(ctx: Ctx, s: FState, anim: AnimName, i: number, x: number, y: number, face: number) {
+  const sheet = pixelSheet(s.f, anim);
+  if (!sheet) return;
+  const { img, meta } = sheet;
+  const row = meta.anims[anim];
+  const k2 = 1 / meta.res;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  if (face < 0) ctx.scale(-1, 1);
+  ctx.drawImage(img, i * meta.w, row.row * meta.h, meta.w, meta.h, -meta.ox * k2, -meta.oy * k2, meta.w * k2, meta.h * k2);
+  ctx.restore();
+}
+
 export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
   const k = BODY * s.size;
   // Shadow on the floor.
@@ -139,20 +164,26 @@ export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
   dust(ctx, s, t);
   const { anim, i } = pixelFrame(s, t);
-  const sheet = pixelSheet(s.f, anim);
-  if (sheet) {
-    const { img, meta } = sheet;
-    const row = meta.anims[anim];
-    const k2 = 1 / meta.res;
-    const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
-    ctx.save();
-    ctx.translate(Math.round(s.x), Math.round(s.y));
-    if (s.face < 0) ctx.scale(-1, 1);
-    if (blink) ctx.globalAlpha = 0.45;
-    if (s.flash > 0) ctx.filter = 'brightness(2.6)';
-    ctx.drawImage(img, i * meta.w, row.row * meta.h, meta.w, meta.h, -meta.ox * k2, -meta.oy * k2, meta.w * k2, meta.h * k2);
-    ctx.restore();
+  // Afterimages: the last few positions fade behind a fighter moving fast.
+  const trail = ghosts.get(s) ?? [];
+  if (fast(s) && (!trail.length || t - trail[trail.length - 1].at > 0.035)) trail.push({ x: s.x, y: s.y, anim, i, face: s.face, at: t });
+  while (trail.length && (t - trail[0].at > 0.2 || trail.length > 5)) trail.shift();
+  ghosts.set(s, trail);
+  for (const g of trail) {
+    ctx.globalAlpha = 0.28 * (1 - (t - g.at) / 0.2);
+    ctx.filter = 'brightness(1.8) saturate(0.4)';
+    sprite(ctx, s, g.anim, g.i, g.x, g.y, g.face);
   }
+  ctx.filter = 'none';
+  ctx.globalAlpha = 1;
+  const blink = s.inv > 0 && s.mode === 'dodge' && Math.floor(t * 30) % 2;
+  // A blow lands: the body shakes for a moment.
+  const jolt = s.flash > 0 ? (Math.floor(t * 60) % 2 ? 1.5 : -1.5) * (s.flash / 0.12) : 0;
+  if (blink) ctx.globalAlpha = 0.45;
+  if (s.flash > 0) ctx.filter = 'brightness(2.6)';
+  sprite(ctx, s, anim, i, s.x + jolt, s.y, s.face);
+  ctx.filter = 'none';
+  ctx.globalAlpha = 1;
   swoosh(ctx, s, k);
   overlays(ctx, s, t, k);
 }

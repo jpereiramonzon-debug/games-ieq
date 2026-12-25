@@ -15,18 +15,18 @@ export interface AnimDef {
   loop: boolean;
 }
 export const ANIM_DEFS: Record<AnimName, AnimDef> = {
-  idle: { frames: 6, fps: 7, loop: true },
-  walk: { frames: 8, fps: 11, loop: true },
-  run: { frames: 8, fps: 15, loop: true },
+  idle: { frames: 8, fps: 8, loop: true },
+  walk: { frames: 10, fps: 13, loop: true },
+  run: { frames: 10, fps: 18, loop: true },
   jump: { frames: 3, fps: 12, loop: false },
   fall: { frames: 2, fps: 8, loop: true },
   land: { frames: 3, fps: 16, loop: false },
-  attack: { frames: 4, fps: 18, loop: false },
-  heavy: { frames: 5, fps: 13, loop: false },
+  attack: { frames: 7, fps: 24, loop: false },
+  heavy: { frames: 8, fps: 18, loop: false },
   power: { frames: 8, fps: 13, loop: false },
   block: { frames: 2, fps: 10, loop: false },
-  dodge: { frames: 3, fps: 12, loop: false },
-  hurt: { frames: 3, fps: 12, loop: false },
+  dodge: { frames: 4, fps: 14, loop: false },
+  hurt: { frames: 4, fps: 14, loop: false },
   death: { frames: 6, fps: 9, loop: false },
   win: { frames: 4, fps: 6, loop: true },
 };
@@ -44,6 +44,32 @@ function mix(a: Pose, b: Pose, t: number): Pose {
   for (const k of Object.keys(a) as (keyof Pose)[]) if (typeof a[k] === 'number' && typeof b[k] === 'number') out[k] = lerp(a[k] as number, b[k] as number, e);
   return out as unknown as Pose;
 }
+/**
+ * Frames of each blow, by phase: which frames show the wind-up, the hit and the recovery.
+ * The fight maps the blow's own timing onto these, so the in-betweens follow the real speed.
+ */
+export const PHASES = {
+  attack: { startup: [0, 1, 2], active: [3, 4], recover: [5, 6] },
+  heavy: { startup: [0, 1, 2, 3], active: [4, 5], recover: [6, 7] },
+} as const;
+
+/** Add in-betweens to a blow: ease in from the stance, a smear between wind-up and hit, ease out. */
+function blow(stance: Pose, keys: Pose[]): Pose[] {
+  if (keys.length === 4) {
+    // Light: wind, strike, hold, recover.
+    const [w, h, d, r] = keys;
+    return [mix(stance, w, 0.55), w, smear(w, h), h, d, r, mix(r, stance, 0.5)];
+  }
+  // Heavy: wind A, wind B, strike, hold, recover.
+  const [a, b, h, d, r] = keys;
+  return [mix(stance, a, 0.55), a, b, smear(b, h), h, d, r, mix(r, stance, 0.5)];
+}
+/** The frame between wind-up and impact: most of the way there, stretched forward. */
+function smear(a: Pose, b: Pose): Pose {
+  const m = mix(a, b, 0.62);
+  return { ...m, x: m.x + 1, lean: m.lean + 0.04, wind: Math.max(-1, m.wind - 0.5) };
+}
+
 /** Sample n frames along a chain of key poses (loop closes back on the first). */
 function chain(keys: Pose[], n: number, loop: boolean): Pose[] {
   const segs = loop ? keys.length : keys.length - 1;
@@ -84,21 +110,27 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
   if (s.shield) Object.assign(stance, { aB: 0.55, eB: 1.1 });
   const anims = {} as Record<AnimName, Pose[]>;
 
+  // Idle: breathing in a guarded bounce, the arms and weapon rising and settling a beat later.
   anims.idle = chain(
-    [k({}), k({ y: -0.5, aF: stance.aF + 0.04, aB: stance.aB + 0.04, wind: 0.2 }), k({ y: -1, lean: 0.14, kF: 0.4, kB: 0.26, wind: 0.35 })],
-    6,
+    [
+      k({}),
+      k({ y: -0.5, aF: stance.aF + 0.05, aB: stance.aB + 0.05, wpn: stance.wpn + 0.04, wind: 0.2 }),
+      k({ y: -1, lean: 0.15, kF: 0.42, kB: 0.28, aF: stance.aF + 0.08, aB: stance.aB + 0.07, wpn: stance.wpn + 0.06, wind: 0.4 }),
+      k({ y: -0.5, lean: 0.13, kF: 0.38, kB: 0.24, aF: stance.aF + 0.03, wpn: stance.wpn + 0.02, wind: 0.25 }),
+    ],
+    ANIM_DEFS.idle.frames,
     true,
   );
   // Walk: guarded steps.
-  anims.walk = Array.from({ length: 8 }, (_, i) => {
-    const ph = (i / 8) * PI * 2;
+  anims.walk = Array.from({ length: ANIM_DEFS.walk.frames }, (_, i) => {
+    const ph = (i / ANIM_DEFS.walk.frames) * PI * 2;
     const sn = Math.sin(ph);
     const cs = Math.cos(ph);
     return k({ y: Math.abs(sn) > 0.7 ? -1 : 0, lF: 0.2 + 0.42 * sn, kF: 0.15 + 0.55 * Math.max(0, -cs), lB: -0.2 - 0.42 * sn, kB: 0.15 + 0.55 * Math.max(0, cs), wind: -0.3 });
   });
   // Run: leaning forward, long strides, arms pumping (the weapon stays in hand).
-  anims.run = Array.from({ length: 8 }, (_, i) => {
-    const ph = (i / 8) * PI * 2;
+  anims.run = Array.from({ length: ANIM_DEFS.run.frames }, (_, i) => {
+    const ph = (i / ANIM_DEFS.run.frames) * PI * 2;
     const sn = Math.sin(ph);
     const cs = Math.cos(ph);
     return k({
@@ -224,8 +256,8 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
       k({ x: 1 }),
     ],
   };
-  anims.attack = L[mv.light];
-  anims.heavy = H[mv.heavy];
+  anims.attack = blow(stance, L[mv.light]);
+  anims.heavy = blow(stance, H[mv.heavy]);
 
   anims.power = powerAnim(power, k, stance, pole, s);
 
@@ -233,16 +265,17 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
     pole ? k({ lean: -0.05, aF: 1.15, eF: 0.5, wpn: PI - 0.15, kF: 0.6, kB: 0.4, expr: 'focus' }) : k({ lean: -0.05, aF: 1.35, eF: 1.85, aB: 1.1, eB: 2.0, kF: 0.6, kB: 0.4, hF: 'open', tilt: -0.15 }),
     pole ? k({ lean: -0.12, x: -1, aF: 1.1, eF: 0.55, wpn: PI - 0.2, kF: 0.7, kB: 0.45 }) : k({ lean: -0.12, x: -1, aF: 1.3, eF: 1.9, aB: 1.05, eB: 2.05, kF: 0.7, kB: 0.45, hF: 'open', tilt: -0.2 }),
   ];
-  anims.dodge = [
-    k({ lean: 0.2, lF: 0.6, kF: 1.2, lB: -0.6, kB: 0.6, x: 1 }),
-    k({ lean: 0.35, lF: 0.9, kF: 1.6, lB: -0.4, kB: 1.4, x: -2, wind: 1 }),
-    k({ lean: 0.25, lF: 0.6, kF: 1.0, lB: -0.6, kB: 0.6, x: -1 }),
-  ];
-  anims.hurt = [
-    k({ lean: -0.35, tilt: -0.35, x: -2, aF: -0.2, eF: 0.8, aB: -0.6, eB: 0.6, kF: 0.6, expr: 'hurt', hF: 'open', hB: 'open' }),
-    k({ lean: -0.45, tilt: -0.4, x: -3, aF: -0.45, eF: 0.6, aB: -0.8, eB: 0.4, kF: 0.7, kB: 0.4, expr: 'hurt', hF: 'open', hB: 'open' }),
-    k({ lean: -0.1, x: -1, kF: 0.5, expr: 'hurt' }),
-  ];
+  {
+    const d0 = k({ lean: 0.2, lF: 0.6, kF: 1.2, lB: -0.6, kB: 0.6, x: 1 });
+    const d1 = k({ lean: 0.35, lF: 0.9, kF: 1.6, lB: -0.4, kB: 1.4, x: -2, wind: 1 });
+    const d2 = k({ lean: 0.25, lF: 0.6, kF: 1.0, lB: -0.6, kB: 0.6, x: -1 });
+    anims.dodge = [d0, d1, mix(d1, d2, 0.5), d2];
+    // Hurt: the snap back on impact, the head thrown, then recovering the guard.
+    const h0 = k({ lean: -0.35, tilt: -0.35, x: -2, aF: -0.2, eF: 0.8, aB: -0.6, eB: 0.6, kF: 0.6, expr: 'hurt', hF: 'open', hB: 'open', wind: 1 });
+    const h1 = k({ lean: -0.45, tilt: -0.4, x: -3, aF: -0.45, eF: 0.6, aB: -0.8, eB: 0.4, kF: 0.7, kB: 0.4, expr: 'hurt', hF: 'open', hB: 'open', wind: 0.8 });
+    const h2 = k({ lean: -0.1, x: -1, kF: 0.5, expr: 'hurt' });
+    anims.hurt = [h0, h1, mix(h1, h2, 0.5), h2];
+  }
   anims.death = [
     k({ lean: -0.45, tilt: -0.4, x: -2, aF: -0.4, eF: 0.6, aB: -0.8, eB: 0.4, expr: 'hurt', hF: 'open', hB: 'open' }),
     k({ lean: -0.3, tilt: -0.3, x: -4, lF: 0.6, kF: 1.2, lB: -0.1, kB: 1.0, aF: 0.3, eF: 0.5, aB: 0.1, eB: 0.4, expr: 'hurt', hF: 'open', hB: 'open' }),
