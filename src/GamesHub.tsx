@@ -23,9 +23,10 @@ const Arena = lazy(() => import('./games/arena/Arena'));
 export type GameId = 'esther' | 'joseph' | 'life' | 'peter' | 'noah' | 'samson' | 'david' | 'run' | 'guardiao' | 'arena';
 
 export default function GamesHub({ game, setGame, onSettings, silent = false }: { game: GameId | null; setGame: (g: GameId | null) => void; onSettings: () => void; silent?: boolean }) {
-  // An invite to the two-player mode goes straight to David.
+  // An invite to the two-player mode goes straight to David; one to an online fight, to the Arena.
   useEffect(() => {
     if (new URLSearchParams(location.search).get('sala')) setGame('david');
+    else if (new URLSearchParams(location.search).get('luta')) setGame('arena');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const t = useT();

@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Lock, Shield, Swords, X, Zap } from 'lucide-react';
+import { ArrowLeft, Lock, Shield, Swords, Users, WifiOff, X, Zap } from 'lucide-react';
 import { engine } from '../../audio/engine';
 import { get, set, submitScore, useStore } from '../../store';
 import { cx, Segmented, useMedia } from '../../ui/kit';
@@ -20,17 +20,23 @@ import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type Inpu
 import { drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
 import { sheetFor, warmSheet } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
+import type { Room } from '../../net/room';
+import { useMsg, useRoomStatus } from '../david/coop/link';
+import { packInput, Playback, RemotePad, Snapper, type Side, type Snap } from './net';
+import { Online, arenaInvite } from './Online';
 
-type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion';
+type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion' | 'online';
 
 export default function Arena({ onBack }: { onBack: () => void }) {
-  const [screen, setScreen] = useState<Screen>('title');
+  // An invite link (?luta=CODE) opens the online mode ready to join.
+  const [invite] = useState(arenaInvite);
+  const [screen, setScreen] = useState<Screen>(invite ? 'online' : 'title');
   const [hero, setHero] = useState<Fighter>(GOOD[0]);
   const [foes, setFoes] = useState<Fighter[]>([]);
   const [idx, setIdx] = useState(0);
   const diff = useStore((s) => s.storyDiff);
   const foe = foes[idx];
-  useBgm(screen === 'fight' ? (foe?.boss ? 'noite' : 'sansao') : screen === 'champion' ? null : 'davi', 1);
+  useBgm(screen === 'fight' ? (foe?.boss ? 'noite' : 'sansao') : screen === 'champion' || screen === 'online' ? null : 'davi', 1);
 
   const start = () => {
     const list = buildTournament(hero);
@@ -48,9 +54,14 @@ export default function Arena({ onBack }: { onBack: () => void }) {
             enterFullscreen();
             setScreen('select');
           }}
+          onOnline={() => {
+            enterFullscreen();
+            setScreen('online');
+          }}
           onBack={onBack}
         />
       )}
+      {screen === 'online' && <Online join={invite || undefined} onExit={() => setScreen('title')} />}
       {screen === 'select' && <Select hero={hero} setHero={setHero} diff={diff} onStart={start} onBack={() => setScreen('title')} />}
       {screen === 'ladder' && foe && <Ladder hero={hero} foes={foes} idx={idx} onFight={() => setScreen('fight')} onBack={() => setScreen('select')} />}
       {screen === 'fight' && foe && (
@@ -84,7 +95,7 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 
 /** Animated sprite of a fighter (rig frames on a small canvas). */
 /** Animated pixel-art fighter (frames from its sheet, cropped around the body). */
-function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
+export function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const meta = sheetFor(f.id)?.meta;
   const big = meta ? meta.h / (112 * meta.res) : 1;
@@ -119,7 +130,7 @@ function Sprite({ f, anim = 'idle', className, left = false, still = false }: { 
   return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
 }
 
-function SideTag({ side }: { side: 'bem' | 'mal' }) {
+export function SideTag({ side }: { side: 'bem' | 'mal' }) {
   return <span className={cx('arena-tag', side === 'bem' ? 'arena-tag-bem' : 'arena-tag-mal')}>{side === 'bem' ? 'Bem' : 'Mal'}</span>;
 }
 
@@ -136,7 +147,7 @@ function Stat({ label, v }: { label: string; v: number }) {
   );
 }
 
-function TopButton({ onClick, label, children }: { onClick: () => void; label: string; children: ReactNode }) {
+export function TopButton({ onClick, label, children }: { onClick: () => void; label: string; children: ReactNode }) {
   return (
     <button onClick={onClick} aria-label={label} className="rpg-wood rpg-text grid h-10 w-10 shrink-0 place-items-center">
       {children}
@@ -146,7 +157,7 @@ function TopButton({ onClick, label, children }: { onClick: () => void; label: s
 
 // ------------------------------------------------------------------ title
 
-function Title({ onPlay, onBack }: { onPlay: () => void; onBack: () => void }) {
+function Title({ onPlay, onOnline, onBack }: { onPlay: () => void; onOnline: () => void; onBack: () => void }) {
   return (
     <div className="arena-bg flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-4">
       <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2">
@@ -164,9 +175,14 @@ function Title({ onPlay, onBack }: { onPlay: () => void; onBack: () => void }) {
       <p className="max-w-lg text-center text-sm leading-snug text-[#f4e4c0]/85 short:text-xs">
         Escolha um herói da Bíblia e enfrente os inimigos do bem até o rei das trevas. Aqui o bem só luta contra o mal.
       </p>
-      <button onClick={onPlay} className="rpg-wood rpg-plaque arena-cta px-8 py-2 text-xl">
-        Jogar
-      </button>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <button onClick={onPlay} className="rpg-wood rpg-plaque arena-cta px-8 py-2 text-xl">
+          Jogar
+        </button>
+        <button onClick={onOnline} className="rpg-wood rpg-plaque flex items-center gap-2 px-5 py-2 text-lg">
+          <Users size={18} aria-hidden /> Luta online
+        </button>
+      </div>
       <p className="text-center text-[11px] text-white/50">“Não te deixes vencer do mal, mas vence o mal com o bem.” (Romanos 12:21)</p>
     </div>
   );
@@ -354,8 +370,40 @@ interface Hud {
   result: 'win' | 'lose' | null;
 }
 
-function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: Fighter; foe: Fighter; level: number; diff: number; onEnd: (won: boolean) => void; onRetry: () => void; onQuit: () => void }) {
+/** Online fight: the room, which side this phone plays and whether it runs the fight (host). */
+export interface NetFight {
+  room: Room;
+  me: Side;
+}
+
+export function FightView({
+  hero,
+  foe,
+  level,
+  diff,
+  net,
+  onEnd,
+  onRetry,
+  onQuit,
+}: {
+  hero: Fighter;
+  foe: Fighter;
+  level: number;
+  diff: number;
+  net?: NetFight;
+  onEnd: (won: boolean) => void;
+  onRetry: () => void;
+  onQuit: () => void;
+}) {
   const fight = useRef<Fight | null>(null);
+  const isHost = net?.room.role === 'host';
+  const isGuest = net?.room.role === 'guest';
+  const me: Side = net?.me ?? 'a';
+  const pad = useRef(new RemotePad());
+  const snapper = useRef(new Snapper());
+  const sentAt = useRef(0);
+  const lastIn = useRef({ h: -1, at: 0 });
+  const status = useRoomStatus(net?.room ?? null);
   const held = useRef<Record<string, boolean>>({});
   const edge = useRef<Partial<Input>>({});
   const [hud, setHud] = useState<Hud | null>(null);
@@ -384,17 +432,57 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
     } else if (e === 'dodge') engine.sfx('jump');
     else if (e === 'time') engine.playNote(57, 'bell', 0, 0.3);
   };
+  const playback = useRef<Playback | null>(null);
+  if (isGuest && !playback.current) playback.current = new Playback((e) => sound(e));
+  // Host: the guest's buttons. Guest: the host's snapshots.
+  useMsg(isHost ? net!.room : null, 'in', (m) => pad.current.set(m.h as number, m.e as number));
+  useMsg(isGuest ? net!.room : null, 's', (m) => playback.current?.push(m as unknown as Snap));
   const cv = useStage((ctx, w, dt, t) => {
-    if (!fight.current) fight.current = new Fight(hero, foe, w, level, diff, sound);
+    if (!fight.current)
+      fight.current = new Fight(
+        hero,
+        foe,
+        w,
+        level,
+        diff,
+        isHost
+          ? (e, s) => {
+              sound(e);
+              snapper.current.event(fight.current, e, s);
+            }
+          : isGuest
+            ? () => undefined
+            : sound,
+        { pvp: !!net },
+      );
     const f = fight.current;
     if (import.meta.env.DEV) (window as unknown as { __fight: Fight }).__fight = f;
     if (f.w !== w) f.resize(w);
-    if (!paused) {
-      const inp = noInput();
-      for (const k of HELD) inp[k] = !!held.current[k];
-      Object.assign(inp, edge.current);
-      edge.current = {};
-      f.update(dt, inp);
+    const inp = noInput();
+    for (const k of HELD) inp[k] = !!held.current[k];
+    Object.assign(inp, edge.current);
+    edge.current = {};
+    if (!net) {
+      if (!paused) f.update(dt, inp);
+    } else if (isHost) {
+      const other = pad.current.take();
+      if (me === 'a') f.update(dt, inp, other);
+      else f.update(dt, other, inp);
+      const now = performance.now();
+      if (now - sentAt.current > 15) {
+        sentAt.current = now;
+        net.room.send(snapper.current.take(f, now / 1000) as unknown as { t: string });
+      }
+    } else {
+      // Guest: send the buttons when they change (and a heartbeat), then show the host's fight.
+      const h = packInput(inp) & 0b111;
+      const e = packInput(inp) & ~0b111;
+      const now = performance.now();
+      if (e || h !== lastIn.current.h || now - lastIn.current.at > 120) {
+        lastIn.current = { h, at: now };
+        net.room.send({ t: 'in', h, e });
+      }
+      playback.current!.step(f, dt);
     }
     ctx.save();
     if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
@@ -425,12 +513,14 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
         result: f.result,
       });
       if (f.phase === 'over' && f.phaseT > 2.2 && !over) {
-        setOver(f.result);
-        engine.sfx(f.result === 'win' ? 'yay' : 'sad');
+        // Online, the result is from this phone's side.
+        const won = net ? f.winner === (me === 'a' ? f.a : f.b) : f.result === 'win';
+        setOver(won ? 'win' : 'lose');
+        engine.sfx(won ? 'yay' : 'sad');
       }
     }, 80);
     return () => window.clearInterval(id);
-  }, [over]);
+  }, [over, net, me]);
   // Keyboard.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -456,24 +546,27 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
     if (HELD.includes(k)) held.current[k] = on;
     else if (on) edge.current[k] = true;
   };
-  const ready = (hud?.a.en ?? 0) >= SPECIAL_COST;
-  const full = (hud?.a.en ?? 0) >= 100;
+  const mine = hud ? hud[me] : null;
+  const ready = (mine?.en ?? 0) >= SPECIAL_COST;
+  const full = (mine?.en ?? 0) >= 100;
+  const foeName = me === 'a' ? foe.name : hero.name;
+  const myName = me === 'a' ? hero.name : foe.name;
 
   return (
     <>
       <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
       {hud && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] pt-1.5">
-          <Bar f={hero} s={hud.a} />
+          <Bar f={hero} s={hud.a} you={net && me === 'a'} />
           <div className="arena-clock grid h-9 w-11 shrink-0 place-items-center text-xl tabular-nums" aria-label={`Tempo: ${hud.clock}`}>
             {hud.clock}
           </div>
-          <Bar f={foe} s={hud.b} right />
+          <Bar f={foe} s={hud.b} right you={net && me === 'b'} />
         </div>
       )}
       <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-1.5 z-10">
-        <TopButton onClick={() => setPaused(true)} label="Pausar">
-          <span className="text-base leading-none">II</span>
+        <TopButton onClick={() => setPaused(true)} label={net ? 'Menu' : 'Pausar'}>
+          <span className="text-base leading-none">{net ? '☰' : 'II'}</span>
         </TopButton>
       </div>
       {hud?.banner && !over && (
@@ -488,18 +581,46 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
       {paused && !over && (
         <div className="absolute inset-0 z-20 grid place-items-center bg-black/60 p-4 backdrop-blur-[2px]">
           <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col gap-2 p-3 text-center">
-            <p className="text-xl">Pausa</p>
+            <p className="text-xl">{net ? 'Luta online' : 'Pausa'}</p>
+            {net && <p className="text-xs leading-snug">A luta continua enquanto este menu está aberto.</p>}
             <Controls />
             <button className="rpg-wood py-2 text-lg" onClick={() => setPaused(false)}>
-              Continuar
+              {net ? 'Voltar para a luta' : 'Continuar'}
             </button>
             <button className="rpg-wood py-1.5 text-sm" onClick={onQuit}>
-              Sair do torneio
+              {net ? 'Sair da sala' : 'Sair do torneio'}
             </button>
           </div>
         </div>
       )}
-      {over && (
+      {net && status !== 'open' && (
+        <div className="absolute inset-x-0 top-14 z-20 flex justify-center px-4">
+          <div className="rpg-frame rpg-text flex max-w-sm flex-col items-center gap-1.5 p-2 text-center">
+            <WifiOff size={20} aria-hidden />
+            <p className="text-sm leading-snug">{status === 'lost' ? 'A conexão está instável... tentando continuar.' : net.room.error || 'A conexão foi encerrada.'}</p>
+            {status !== 'lost' && (
+              <button className="rpg-wood px-4 py-1.5 text-sm" onClick={onQuit}>
+                Voltar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {over && net && (
+        <div className="absolute inset-0 z-20 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]">
+          <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col items-center gap-2 p-3 text-center">
+            <p className={cx('text-2xl', over === 'win' ? 'text-[#3a6a2a]' : 'text-[#a8321f]')}>{over === 'win' ? 'Vitória!' : 'Derrota'}</p>
+            <p className="text-sm leading-snug">{over === 'win' ? `${myName} venceu ${foeName}. Boa luta!` : `${foeName} venceu desta vez. Peça uma revanche!`}</p>
+            <button className="rpg-wood w-full py-2 text-lg" onClick={onRetry}>
+              Revanche
+            </button>
+            <button className="rpg-wood w-full py-1.5 text-sm" onClick={onQuit}>
+              Sair da sala
+            </button>
+          </div>
+        </div>
+      )}
+      {over && !net && (
         <div className="absolute inset-0 z-20 grid place-items-center bg-black/55 p-4 backdrop-blur-[2px]">
           <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col items-center gap-2 p-3 text-center">
             {over === 'win' ? (
@@ -533,7 +654,7 @@ function FightView({ hero, foe, level, diff, onEnd, onRetry, onQuit }: { hero: F
   );
 }
 
-function Bar({ f, s, right = false }: { f: Fighter; s: Hud['a']; right?: boolean }) {
+function Bar({ f, s, right = false, you = false }: { f: Fighter; s: Hud['a']; right?: boolean; you?: boolean }) {
   const hp = Math.max(0, s.hp / s.max);
   const en = s.en / 100;
   return (
@@ -541,6 +662,7 @@ function Bar({ f, s, right = false }: { f: Fighter; s: Hud['a']; right?: boolean
       <span className={cx('flex items-center gap-1 text-xs leading-none drop-shadow-[0_1px_0_#000]', right && 'flex-row-reverse')}>
         <span className="truncate">{f.name}</span>
         <SideTag side={f.side} />
+        {you && <span className="rounded-sm bg-[#ffe08a] px-1 text-[10px] leading-tight text-[#2a1a10]">Você</span>}
         <span className="flex gap-0.5" aria-label={`Rounds vencidos: ${s.rounds}`}>
           {Array.from({ length: ROUNDS_TO_WIN }, (_, k) => (
             <span key={k} className={cx('arena-pip', k < s.rounds && 'arena-pip-on')} />

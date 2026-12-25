@@ -42,3 +42,15 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
 ## Arquivos
 - `src/net/room.ts` — sala, protocolo, ping, estados de conexão.
 - `src/games/david/coop/*` — sala/convite, fluxo dos capítulos e os quatro jogos.
+
+# Arena: luta online
+
+- Sala própria da Arena: id PeerJS `jogosieq-arena-<CÓDIGO>` (não se mistura com as salas de Davi). Convite: `…/?luta=CÓDIGO`.
+- A regra vale online: o lado A é sempre do **bem** e o B do **mal**. Quem cria a sala escolhe o lado; quem entra fica com o outro.
+- Sala (mensagens): o anfitrião guarda o estado e envia inteiro em `lobby {hs, pa, pb, ra, rb, n}` (lado do anfitrião, escolhas, prontos, número da luta; `n = 0` é a sala).
+  O convidado envia `pick {id}`, `ready {on}` e `again` (revanche).
+- Luta: o anfitrião roda o motor (`Fight` com `pvp`, sem IA e sem bônus de dificuldade) e envia `s` (fotografia do estado) ~60×/s;
+  o convidado envia `in {h, e}` (botões segurados e toques novos) quando mudam, e um sinal a cada 120 ms.
+- O convidado reproduz as fotografias ~70 ms atrasado, interpolando as posições; faíscas, anéis, textos e sons viajam uma vez, quando aparecem.
+  Posições são convertidas para a largura da tela de cada aparelho.
+- Arquivos: `src/games/arena/net.ts` (entrada, fotografia, reprodução) e `src/games/arena/Online.tsx` (sala).

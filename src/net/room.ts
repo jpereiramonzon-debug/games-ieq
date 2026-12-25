@@ -39,9 +39,13 @@ export class Room {
   private lastSeen = 0;
   private timer = 0;
 
-  constructor(role: Role, code: string) {
+  /** Peer id prefix: each game has its own rooms (the default is the David duo mode). */
+  readonly prefix: string;
+
+  constructor(role: Role, code: string, prefix = PREFIX) {
     this.role = role;
     this.code = code;
+    this.prefix = prefix;
   }
 
   /** Subscribe to one message type ('*' for all); returns the unsubscribe function. */
@@ -120,7 +124,7 @@ export class Room {
 
   /** Host: register the room code and wait for the guest. */
   host() {
-    const peer = new Peer(PREFIX + this.code, options());
+    const peer = new Peer(this.prefix + this.code, options());
     this.peer = peer;
     peer.on('open', () => this.setStatus('waiting'));
     peer.on('connection', (conn) => {
@@ -148,7 +152,7 @@ export class Room {
     this.peer = peer;
     this.setStatus('connecting');
     peer.on('open', () => {
-      const conn = peer.connect(PREFIX + this.code, { reliable: true, serialization: 'json' });
+      const conn = peer.connect(this.prefix + this.code, { reliable: true, serialization: 'json' });
       this.attach(conn);
       window.setTimeout(() => {
         if (this.status === 'connecting') this.setStatus('error', 'Não foi possível conectar. Confira o código, ou tentem os dois no mesmo Wi‑Fi.');

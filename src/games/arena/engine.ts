@@ -188,7 +188,9 @@ export class Fight {
   /** The player (side a) won the match. */
   result: 'win' | 'lose' | null = null;
   perfect = 0;
-  private ai: Ai;
+  /** Two people play (online): no AI, no difficulty bonus. */
+  readonly pvp: boolean;
+  private ai: Ai | null;
   constructor(
     hero: Fighter,
     foe: Fighter,
@@ -196,14 +198,16 @@ export class Fight {
     level: number,
     diff: number,
     private emit: (e: FightEvent, s?: FState) => void = () => undefined,
+    opts: { pvp?: boolean } = {},
   ) {
     // The rule of the arena, checked again right before the fight.
     assertMatch(hero, foe);
     this.w = w;
-    const foeBonus = [0.85, 1, 1.12][diff] * (1 + level * 0.04);
-    this.a = fighter(hero, w * 0.3, 1, [1.15, 1, 0.95][diff]);
+    this.pvp = !!opts.pvp;
+    const foeBonus = this.pvp ? 1 : [0.85, 1, 1.12][diff] * (1 + level * 0.04);
+    this.a = fighter(hero, w * 0.3, 1, this.pvp ? 1 : [1.15, 1, 0.95][diff]);
     this.b = fighter(foe, w * 0.7, -1, foeBonus);
-    this.ai = new Ai(this.b, this.a, clamp(level + diff - 1, 0, 5));
+    this.ai = this.pvp ? null : new Ai(this.b, this.a, clamp(level + diff - 1, 0, 5));
     this.startRound();
   }
 
@@ -244,7 +248,8 @@ export class Fight {
     this.w = w;
   }
 
-  update(dtRaw: number, input: Input) {
+  /** `inputB` drives side b when two people play; otherwise the AI does. */
+  update(dtRaw: number, input: Input, inputB?: Input) {
     if (this.hitstop > 0) {
       this.hitstop -= dtRaw;
       this.tickFx(dtRaw * 0.3);
@@ -270,7 +275,7 @@ export class Fight {
     } else if (this.phase === 'fight') {
       this.clock -= dtRaw;
       this.step(this.a, input, dt);
-      this.step(this.b, this.ai.think(dt, this), dt);
+      this.step(this.b, inputB ?? this.ai?.think(dt, this) ?? noInput(), dt);
       if (this.clock <= 0) this.timeUp();
     } else if (this.phase === 'ko') {
       this.slow = this.phaseT < 1.2 ? 0.35 : 1;
@@ -319,7 +324,8 @@ export class Fight {
       const w = this.winner;
       w.mode = 'win';
       w.t = 0;
-      this.banner = { text: this.result === 'win' ? 'O bem venceu!' : 'Não desista!', sub: this.result === 'win' ? `${w.f.name} vence` : `${w.f.name} venceu desta vez`, t: 0 };
+      if (this.pvp) this.banner = { text: `${w.f.name} vence!`, sub: w === this.a ? 'O bem venceu' : 'Boa luta!', t: 0 };
+      else this.banner = { text: this.result === 'win' ? 'O bem venceu!' : 'Não desista!', sub: this.result === 'win' ? `${w.f.name} vence` : `${w.f.name} venceu desta vez`, t: 0 };
       return;
     }
     this.round++;
@@ -655,7 +661,8 @@ export class Fight {
     this.strikes = this.strikes.filter((b) => b.t < b.warn + 0.35);
   }
 
-  private tickFx(dt: number) {
+  /** Sparks, rings and pop-up texts (also run on the guest's screen online). */
+  tickFx(dt: number) {
     for (const p of this.sparks) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
