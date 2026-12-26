@@ -211,13 +211,38 @@ function Title({ onPlay, onOnline, onBack }: { onPlay: () => void; onOnline: () 
 // ------------------------------------------------------------------ select
 
 function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHero: (f: Fighter) => void; diff: number; onStart: () => void; onBack: () => void }) {
+  const COLS = 7;
+  const pick = (f: Fighter) => {
+    if (f.id === hero.id) return;
+    setHero(f);
+    engine.drum('hat', 0, 0.7);
+  };
+  // Arrow keys move the cursor over the grid; Enter starts the tournament.
+  const keys = useRef({ hero, pick, onStart });
+  keys.current = { hero, pick, onStart };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const { hero, pick, onStart } = keys.current;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        return onStart();
+      }
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
+      if (d === undefined) return;
+      e.preventDefault();
+      const i = GOOD.findIndex((f) => f.id === hero.id);
+      pick(GOOD[(i + d + GOOD.length) % GOOD.length]);
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, []);
   return (
-    <div className="arena-bg flex h-full flex-col gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
+    <div className="arena-bg flex h-full flex-col gap-1.5 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
       <header className="flex items-center gap-2">
         <TopButton onClick={onBack} label="Voltar">
           <ArrowLeft size={18} />
         </TopButton>
-        <h2 className="flex-1 text-lg leading-none text-[#ffe08a]">Escolha o seu herói</h2>
+        <h2 className="arena-select-title flex-1 text-lg leading-none text-[#ffe08a]">Escolha o seu herói</h2>
         <Segmented
           className="w-56 shrink-0"
           label="Dificuldade"
@@ -230,66 +255,71 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
           ]}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Heróis do bem">
+      <div className="flex min-h-0 flex-1 items-stretch justify-center gap-2">
+        <div className="arena-champ flex w-32 shrink-0 flex-col items-center justify-end sm:w-44">
+          <span className="arena-player text-xl leading-none text-[#ff6a5a]">P1</span>
+          <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-36 w-auto short:h-32 sm:h-44" />
+          <span className="w-full text-center text-sm leading-tight">{hero.name}</span>
+          <span className="w-full truncate text-center text-[10px] leading-tight text-[#f4e4c0]/65">{hero.title}</span>
+          <SideTag side="bem" />
+        </div>
+        <div className="flex min-w-0 flex-col items-center justify-center gap-1.5">
+          <div className="arena-grid grid" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, width: 'min(44vw, calc((100dvh - 9rem) * 3.2), 27rem)' }} role="radiogroup" aria-label="Heróis do bem">
             {GOOD.map((f) => (
               <button
                 key={f.id}
                 role="radio"
                 aria-checked={f.id === hero.id}
-                onClick={() => {
-                  setHero(f);
-                  engine.drum('hat', 0, 0.7);
-                }}
-                className={cx('arena-card flex flex-col items-center gap-0.5 p-1', f.id === hero.id && 'arena-card-on')}
+                aria-label={f.name}
+                onClick={() => pick(f)}
+                className={cx('arena-tile', f.id === hero.id && 'arena-tile-p1')}
               >
-                <Sprite f={f} anim={f.id === hero.id ? 'brave' : 'idle'} className="h-12 w-auto short:h-10" />
-                <span className="truncate text-xs leading-none">{f.name}</span>
+                <PortraitTile f={f} />
+                {f.id === hero.id && <span className="arena-tile-tag arena-tag-p1">P1</span>}
               </button>
             ))}
           </div>
-          <section className="arena-panel p-2" aria-label="Adversários do mal">
-            <p className="mb-1 flex items-center gap-1.5 text-xs text-[#ff9a8a]">
-              <Lock size={12} aria-hidden /> Adversários: personagens do bem só lutam contra o mal.
-            </p>
-            <div className="flex flex-wrap gap-1">
+          <section className="flex items-center gap-1.5" aria-label="Adversários do mal">
+            <Lock size={11} className="shrink-0 text-[#ff9a8a]" aria-hidden />
+            <span className="text-[10px] leading-tight text-[#ff9a8a]">Adversários:</span>
+            <div className="flex flex-wrap gap-0.5">
               {[...EVIL, BOSS].map((f) => (
-                <span key={f.id} className={cx('arena-foe grid place-items-center', f.boss && 'arena-foe-boss')} title={f.name}>
-                  <Sprite f={f} still className="h-9 w-auto" />
+                <span key={f.id} className={cx('arena-foe-mini', f.boss && 'arena-foe-boss')} title={f.name}>
+                  <PortraitTile f={f} />
                 </span>
               ))}
             </div>
           </section>
         </div>
-        <aside className="arena-panel flex w-full flex-col gap-1.5 p-2 sm:w-[46%] sm:max-w-sm">
-          <div className="flex items-center gap-2">
-            <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-20 w-auto short:h-16" />
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xl leading-none">
-                {hero.name} <SideTag side="bem" />
-              </p>
-              <p className="text-xs text-[#f4e4c0]/70">{hero.title}</p>
-            </div>
-          </div>
+        <aside className="arena-panel flex w-44 shrink-0 flex-col gap-1 p-2 sm:w-64">
           <Stat label="Força" v={hero.forca} />
           <Stat label="Velocidade" v={hero.velocidade} />
           <Stat label="Resistência" v={hero.resistencia} />
-          <p className="text-sm leading-snug">
+          <p className="text-xs leading-snug">
             <span className="text-[#ffe08a]">
-              <Zap size={12} className="mr-1 inline" aria-hidden />
+              <Zap size={11} className="mr-1 inline" aria-hidden />
               {hero.special.name}
             </span>
-            <span className="block text-xs text-[#f4e4c0]/80">{hero.ability}</span>
+            <span className="block text-[11px] text-[#f4e4c0]/80">{hero.ability}</span>
           </p>
-          <p className="text-xs leading-snug text-[#f4e4c0]/70">{hero.bio}</p>
-          <button onClick={onStart} className="rpg-wood rpg-plaque arena-cta mt-auto py-2 text-lg">
+          <p className="hidden text-[11px] leading-snug text-[#f4e4c0]/65 sm:block">{hero.bio}</p>
+          <button onClick={onStart} className="rpg-wood rpg-plaque arena-cta mt-auto py-1.5 text-base">
             Começar torneio
           </button>
         </aside>
       </div>
     </div>
   );
+}
+
+/** Head-and-shoulders portrait cut from the fighter's own pixel sprite. */
+export function PortraitTile({ f }: { f: Fighter }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (c) pixelPortrait(f, c);
+  }, [f]);
+  return <canvas ref={ref} width={64} height={64} className="pixelated h-full w-full" aria-hidden />;
 }
 
 // ------------------------------------------------------------------ tournament tower

@@ -12,13 +12,13 @@ import { cx } from '../../ui/kit';
 import { useMsg, useRoomStatus } from '../david/coop/link';
 import { STAGE_NAMES, type Fighter, type StageId } from './fighters';
 import { ONLINE } from './roster';
-import { FightView, Sprite, TopButton, pixelPortrait } from './Arena';
+import { FightView, PortraitTile, Sprite, TopButton } from './Arena';
 import { warmSheet } from './px/sheet';
 import { loadSfx } from './sfx';
 import { ARENA_PREFIX, ARENA_V, type Side } from './net';
 
 const byId = (id: string) => ONLINE.find((f) => f.id === id);
-const COLS = 7;
+const COLS = 8;
 const STAGES = Object.keys(STAGE_NAMES) as StageId[];
 
 /** Code from an invite link (?luta=CODE), read once. */
@@ -34,7 +34,7 @@ interface Lobby {
   n: number;
   st: StageId;
 }
-const START: Lobby = { pa: ONLINE[0].id, pb: ONLINE[7].id, ra: false, rb: false, n: 0, st: 'jerusalem' };
+const START: Lobby = { pa: ONLINE[0].id, pb: ONLINE[6].id, ra: false, rb: false, n: 0, st: 'jerusalem' };
 
 export function Online({ join, onExit }: { join?: string; onExit: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
@@ -95,7 +95,7 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
   }, [lobby, isHost]);
 
   const p1 = byId(lobby.pa) ?? ONLINE[0];
-  const p2 = byId(lobby.pb) ?? ONLINE[7];
+  const p2 = byId(lobby.pb) ?? ONLINE[6];
   useEffect(() => {
     warmSheet(p1.id);
     warmSheet(p2.id);
@@ -198,7 +198,7 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
       {!room && (
         <div className="m-auto flex w-full max-w-2xl flex-col gap-2">
           <p className="arena-panel p-2 text-center text-sm leading-snug">
-            Lute contra um amigo, cada um no seu celular, com os 14 lutadores do modo online. Quem cria a sala é o P1; quem entra é o P2.
+            Lute contra um amigo, cada um no seu celular, com os 16 lutadores do modo online. Quem cria a sala é o P1; quem entra é o P2.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             <button onClick={host} className="rpg-wood flex flex-col items-center gap-1 p-3 text-lg">
@@ -308,7 +308,7 @@ function SelectGrid({ p1, p2, lobby, me, onPick, onReady, myReady, theirReady }:
                 onClick={() => onPick(f)}
                 className={cx('arena-tile', a && 'arena-tile-p1', b && 'arena-tile-p2', a && b && 'arena-tile-both', ((a && lobby.ra) || (b && lobby.rb)) && 'arena-tile-lock')}
               >
-                <Portrait f={f} />
+                <PortraitTile f={f} />
                 {a && <span className="arena-tile-tag arena-tag-p1">P1</span>}
                 {b && <span className="arena-tile-tag arena-tag-p2">P2</span>}
               </button>
@@ -349,14 +349,4 @@ function Champion({ f, player, ready, you, right = false }: { f: Fighter; player
       )}
     </div>
   );
-}
-
-/** Head-and-shoulders portrait cut from the fighter's own pixel sprite. */
-function Portrait({ f }: { f: Fighter }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    if (c) pixelPortrait(f, c);
-  }, [f]);
-  return <canvas ref={ref} width={64} height={64} className="pixelated h-full w-full" aria-hidden />;
 }

@@ -1160,6 +1160,15 @@ button:focus-visible {
   right: 1px;
   background: #2a7ad8;
 }
+.arena-foe-mini {
+  display: block;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border: 1px solid #6a2a34;
+  background: #2a0e14;
+  filter: grayscale(0.5) brightness(0.75);
+}
 .arena-champ {
   background: radial-gradient(ellipse at 50% 85%, #ff4a3a2a, transparent 65%);
 }

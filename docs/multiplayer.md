@@ -51,7 +51,7 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
 # Arena: luta online
 
 - Sala própria da Arena: id PeerJS `jogosieq-arena-<CÓDIGO>` (não se mistura com as salas de Davi). Convite: `…/?luta=CÓDIGO`.
-- O online tem elenco próprio: 14 lutadores genéricos (`src/games/arena/roster.ts`, sete mulheres e sete homens), sem lado;
+- O online tem elenco próprio: 16 lutadores genéricos com nomes comuns (`src/games/arena/roster.ts`, seis mulheres e dez homens), sem lado;
   os personagens bíblicos e a regra do bem contra o mal ficam no torneio. Qualquer um luta contra qualquer um (até o mesmo personagem).
 - Quem cria a sala é o **P1** (lado A), quem entra é o **P2** (lado B). Os dois escolhem na mesma grade de retratos,
   vendo o cursor do outro ao vivo; o anfitrião sorteia o cenário quando os dois tocam em Pronto.
