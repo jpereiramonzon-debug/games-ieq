@@ -132,7 +132,25 @@ export function Sprite({ f, anim = 'idle', className, left = false, still = fals
   return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
 }
 
-export function SideTag({ side }: { side: 'bem' | 'mal' }) {
+/** Draws a fighter's head and shoulders, from the first idle frame, onto a square canvas. */
+export function pixelPortrait(f: Fighter, c: HTMLCanvasElement) {
+  const ctx = c.getContext('2d');
+  const sheet = pixelSheet(f, 'idle');
+  if (!ctx || !sheet) return;
+  const { img, meta } = sheet;
+  const big = meta.h / (112 * meta.res);
+  const res = meta.res;
+  // The body is about 70 units tall: take the top 30 units, centred on the head.
+  const side = 32 * big * res;
+  const sx = meta.ox - side / 2 + 2 * res;
+  const sy = meta.anims.idle.row * meta.h + meta.oy - 76 * big * res;
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, sx, sy, side, side, 0, 0, c.width, c.height);
+}
+
+export function SideTag({ side }: { side: 'bem' | 'mal' | 'livre' }) {
+  if (side === 'livre') return null;
   return <span className={cx('arena-tag', side === 'bem' ? 'arena-tag-bem' : 'arena-tag-mal')}>{side === 'bem' ? 'Bem' : 'Mal'}</span>;
 }
 
@@ -385,6 +403,7 @@ export function FightView({
   level,
   diff,
   net,
+  stageId,
   onEnd,
   onRetry,
   onQuit,
@@ -394,6 +413,8 @@ export function FightView({
   level: number;
   diff: number;
   net?: NetFight;
+  /** Stage of the fight (online it is drawn by lot); the foe's own stage otherwise. */
+  stageId?: StageId;
   onEnd: (won: boolean) => void;
   onRetry: () => void;
   onQuit: () => void;
@@ -413,7 +434,7 @@ export function FightView({
   const [over, setOver] = useState<'win' | 'lose' | null>(null);
   const [paused, setPaused] = useState(false);
   const touch = useMedia('(pointer: coarse)');
-  const stage: StageId = foe.stage ?? 'sombras';
+  const stage: StageId = stageId ?? foe.stage ?? 'sombras';
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--font-pixel') || 'monospace', []);
   useEffect(() => void loadSfx(), []);
   /** Sounds of the fight: recorded blows and spells (sfx.ts), the bells of the rounds synthesised. */

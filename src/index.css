@@ -1049,6 +1049,11 @@ button:focus-visible {
 }
 
 /* ------------------------------------------------------------------ Arena do Bem contra o Mal */
+/* The pixel font has no "fi"/"fl" ligatures: keep the letters apart. */
+.arena {
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'clig' 0;
+}
 .arena-bg {
   background:
     radial-gradient(ellipse at 25% 110%, #e8b83033, transparent 55%),
@@ -1085,6 +1090,94 @@ button:focus-visible {
   box-shadow:
     0 0 0 2px #e8b83066,
     0 0 16px #e8b83055;
+}
+/* Online selection grid: portraits in stone frames, P1 (red) and P2 (blue) cursors. */
+.arena-grid {
+  gap: 3px;
+  padding: 5px;
+  width: min(58vw, calc((100dvh - 9.5rem) * 3.5), 30rem);
+  background: linear-gradient(#3a3448, #22202c);
+  border: 3px solid #14121a;
+  box-shadow:
+    inset 0 0 0 2px #6a6478,
+    0 6px 18px #000a;
+}
+.arena-tile {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #5a4a6a, #1a1424 75%);
+  border: 2px solid #0e0c14;
+  box-shadow: inset 0 0 0 1px #8a84983a;
+  filter: saturate(0.85) brightness(0.92);
+  transition: filter 0.12s;
+}
+@media (hover: hover) {
+  .arena-tile:hover {
+    filter: none;
+  }
+}
+.arena-tile-p1,
+.arena-tile-p2 {
+  filter: none;
+  z-index: 1;
+  animation: arena-cursor 0.5s steps(2) infinite;
+}
+.arena-tile-p1 {
+  border-color: #ff4a3a;
+  box-shadow: 0 0 0 2px #ff4a3a, 0 0 12px #ff4a3aaa;
+}
+.arena-tile-p2 {
+  border-color: #3a9aff;
+  box-shadow: 0 0 0 2px #3a9aff, 0 0 12px #3a9affaa;
+}
+.arena-tile-both {
+  border-color: #ff4a3a #3a9aff #3a9aff #ff4a3a;
+  box-shadow: -2px -2px 0 0 #ff4a3a, 2px 2px 0 0 #3a9aff, 0 0 12px #ffffff88;
+}
+.arena-tile-lock {
+  animation: none;
+}
+@keyframes arena-cursor {
+  50% {
+    box-shadow: 0 0 0 1px #ffffff, 0 0 4px #ffffff66;
+  }
+}
+.arena-tile-tag {
+  position: absolute;
+  top: 1px;
+  padding: 0 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 1px 0 #000;
+}
+.arena-tag-p1 {
+  left: 1px;
+  background: #d8302a;
+}
+.arena-tag-p2 {
+  right: 1px;
+  background: #2a7ad8;
+}
+.arena-champ {
+  background: radial-gradient(ellipse at 50% 85%, #ff4a3a2a, transparent 65%);
+}
+.arena-champ-r {
+  background: radial-gradient(ellipse at 50% 85%, #3a9aff2a, transparent 65%);
+}
+.arena-player {
+  text-shadow: 0 2px 0 #000, 0 0 8px currentColor;
+}
+.arena-select-title {
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 0 #5a2a0a, 0 0 10px #e8b83066;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-tile-p1,
+  .arena-tile-p2 {
+    animation: none;
+  }
 }
 .arena-foe {
   width: 34px;

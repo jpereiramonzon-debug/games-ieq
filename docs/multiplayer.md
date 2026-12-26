@@ -51,8 +51,11 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
 # Arena: luta online
 
 - Sala própria da Arena: id PeerJS `jogosieq-arena-<CÓDIGO>` (não se mistura com as salas de Davi). Convite: `…/?luta=CÓDIGO`.
-- A regra vale online: o lado A é sempre do **bem** e o B do **mal**. Quem cria a sala escolhe o lado; quem entra fica com o outro.
-- Sala (mensagens): o anfitrião guarda o estado e envia inteiro em `lobby {hs, pa, pb, ra, rb, n}` (lado do anfitrião, escolhas, prontos, número da luta; `n = 0` é a sala).
+- O online tem elenco próprio: 14 lutadores genéricos (`src/games/arena/roster.ts`, sete mulheres e sete homens), sem lado;
+  os personagens bíblicos e a regra do bem contra o mal ficam no torneio. Qualquer um luta contra qualquer um (até o mesmo personagem).
+- Quem cria a sala é o **P1** (lado A), quem entra é o **P2** (lado B). Os dois escolhem na mesma grade de retratos,
+  vendo o cursor do outro ao vivo; o anfitrião sorteia o cenário quando os dois tocam em Pronto.
+- Sala (mensagens): o anfitrião guarda o estado e envia inteiro em `lobby {pa, pb, ra, rb, n, st}` (escolhas, prontos, número da luta, cenário; `n = 0` é a escolha).
   O convidado envia `pick {id}`, `ready {on}` e `again` (revanche).
 - Luta: o anfitrião roda o motor (`Fight` com `pvp`, sem IA e sem bônus de dificuldade) e envia `s` (fotografia do estado) ~60×/s;
   o convidado envia `in {h, e}` (botões segurados e toques novos) quando mudam, e um sinal a cada 120 ms.

@@ -2,8 +2,7 @@
  * Online fights of the Arena. The host's phone runs the fight (the same engine as the tournament,
  * without the AI) and sends a snapshot every frame; the guest sends its buttons and plays the
  * snapshots back about 70 ms late, interpolating positions so motion stays smooth on an uneven
- * network. Side a is always the good fighter and side b the evil one; the host chooses which side
- * it plays. Effects (sparks, rings, texts) and sound events travel once, when they appear.
+ * network. The host (P1) plays side a and the guest (P2) side b. Effects (sparks, rings, texts) and sound events travel once, when they appear.
  */
 import type { Fight, FightEvent, FState, Input, Pop, Ring, Spark } from './engine';
 import { noInput } from './engine';
@@ -11,7 +10,7 @@ import { noInput } from './engine';
 /** Peer id prefix of Arena rooms (kept apart from the David duo rooms). */
 export const ARENA_PREFIX = 'jogosieq-arena-';
 /** Version of the fight messages: raise it whenever the snapshot changes. */
-export const ARENA_V = 2;
+export const ARENA_V = 3;
 export type Side = 'a' | 'b';
 
 // ------------------------------------------------------------------ input

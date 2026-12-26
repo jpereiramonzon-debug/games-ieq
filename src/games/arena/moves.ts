@@ -5,6 +5,7 @@
  * player the sound names. Everything about a fighter's personality in combat lives here.
  */
 import type { Sfx } from './sfx';
+import { ONLINE_MOVES } from './roster';
 
 export type LightStyle = 'jab' | 'thrust' | 'slash' | 'palm' | 'claw';
 export type HeavyStyle = 'kick' | 'overhead' | 'uppercut' | 'spin' | 'lunge' | 'sweep' | 'shove';
@@ -283,6 +284,9 @@ export const MOVES: Record<string, Moves> = {
     special: { kind: 'strike', style: 'dark', from: 'sky', n: 3, superN: 5, gap: 0.12, spread: 50, steal: 0.5, darken: true, dmg: 0.8, cast: ['shout', 'super'], impact: ['dark', 'boom'] },
   },
 };
+
+// The online fighters keep their moves in roster.ts.
+Object.assign(MOVES, ONLINE_MOVES);
 
 const FALLBACK: Moves = MOVES.davi;
 export const movesOf = (id: string) => MOVES[id] ?? FALLBACK;

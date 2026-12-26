@@ -5,7 +5,8 @@
  * validated before it starts.
  */
 
-export type Side = 'bem' | 'mal';
+/** 'livre': the generic fighters of the online mode, where anyone fights anyone. */
+export type Side = 'bem' | 'mal' | 'livre';
 /** What the special move does: a thrown projectile, a ground shock, fire from above, a rush, a shield or a stunning flash. */
 export type SpecialKind = 'projectile' | 'quake' | 'beam' | 'dash' | 'guard' | 'flash' | 'wave';
 export type StageId = 'ela' | 'egito' | 'carmelo' | 'jerusalem' | 'babilonia' | 'dagom' | 'sombras' | 'abismo' | 'deserto';
@@ -338,12 +339,14 @@ export const ALL: Fighter[] = [...GOOD, ...EVIL, BOSS];
 
 /** The rule of the arena: one fighter of the good, one of the evil. */
 export function validMatch(a: Fighter, b: Fighter): boolean {
+  // Online fighters (no side) only meet each other; the tournament keeps good against evil.
+  if (a.side === 'livre' || b.side === 'livre') return a.side === b.side;
   return a.side !== b.side;
 }
 
 /** Throws when a match would break the rule (never happens with the tournament below). */
 export function assertMatch(a: Fighter, b: Fighter) {
-  if (!validMatch(a, b)) throw new Error(`Combate inválido: ${a.name} e ${b.name} são do mesmo lado.`);
+  if (!validMatch(a, b)) throw new Error(`Combate inválido: ${a.name} contra ${b.name}.`);
 }
 
 /** Number of opponents before the final boss. */

@@ -1,37 +1,40 @@
 /**
- * Luta online: two phones, one room. The host creates the room and chooses whether it fights for
- * the good or the evil side; the guest gets the other side (the rule of the arena holds online
- * too: good only fights evil). Each one picks a fighter of its side and taps "Pronto"; the host
- * starts the fight when both are ready. The host keeps the lobby state and sends it whole.
+ * Luta online: two phones, one room, its own cast of generic fighters (roster.ts; the biblical
+ * characters stay in the tournament). Whoever creates the room is P1, whoever joins is P2. Both
+ * move a cursor over the same grid of portraits, see each other's choice live, and tap "Pronto";
+ * the host draws the stage and starts the fight. The host keeps the lobby state and sends it whole.
  */
-import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Copy, Share2, Users, Wifi, WifiOff } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, Copy, Share2, Users, Wifi, WifiOff, Zap } from 'lucide-react';
 import { engine } from '../../audio/engine';
 import { cleanCode, newCode, Room, hasTurn } from '../../net/room';
-import { cx, Segmented } from '../../ui/kit';
+import { cx } from '../../ui/kit';
 import { useMsg, useRoomStatus } from '../david/coop/link';
-import { BOSS, EVIL, GOOD, STAGE_NAMES, assertMatch, type Fighter } from './fighters';
-import { FightView, SideTag, Sprite, TopButton } from './Arena';
+import { STAGE_NAMES, type Fighter, type StageId } from './fighters';
+import { ONLINE } from './roster';
+import { FightView, Sprite, TopButton, pixelPortrait } from './Arena';
 import { warmSheet } from './px/sheet';
+import { loadSfx } from './sfx';
 import { ARENA_PREFIX, ARENA_V, type Side } from './net';
 
-const EVIL_ALL = [...EVIL, BOSS];
-const byId = (id: string) => [...GOOD, ...EVIL_ALL].find((f) => f.id === id);
+const byId = (id: string) => ONLINE.find((f) => f.id === id);
+const COLS = 7;
+const STAGES = Object.keys(STAGE_NAMES) as StageId[];
 
 /** Code from an invite link (?luta=CODE), read once. */
 export const arenaInvite = () => cleanCode(new URLSearchParams(location.search).get('luta') ?? '');
 const inviteLink = (code: string) => `${location.origin}${location.pathname}?luta=${code}`;
 
-/** Lobby kept by the host: its side, both picks, who is ready and the fight number (0 = lobby). */
+/** Lobby kept by the host: both picks, who is ready, the fight number (0 = choosing) and the stage. */
 interface Lobby {
-  hs: Side;
   pa: string;
   pb: string;
   ra: boolean;
   rb: boolean;
   n: number;
+  st: StageId;
 }
-const START: Lobby = { hs: 'a', pa: GOOD[0].id, pb: EVIL[0].id, ra: false, rb: false, n: 0 };
+const START: Lobby = { pa: ONLINE[0].id, pb: ONLINE[7].id, ra: false, rb: false, n: 0, st: 'jerusalem' };
 
 export function Online({ join, onExit }: { join?: string; onExit: () => void }) {
   const [room, setRoom] = useState<Room | null>(null);
@@ -55,7 +58,8 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
   }, [join]);
 
   const isHost = room?.role === 'host';
-  const me: Side = isHost ? lobby.hs : lobby.hs === 'a' ? 'b' : 'a';
+  // P1 creates the room and plays side a; P2 joins and plays side b.
+  const me: Side = isHost ? 'a' : 'b';
 
   // Host: change the lobby and send it to the guest.
   const update = (fn: (l: Lobby) => Lobby) => {
@@ -70,42 +74,33 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
     if (isHost && status === 'open') room!.send({ t: 'lobby', ...lobby });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, isHost]);
-  useMsg(room && !isHost ? room : null, 'lobby', (m) => setLobby({ hs: m.hs as Side, pa: m.pa as string, pb: m.pb as string, ra: !!m.ra, rb: !!m.rb, n: m.n as number }));
-  // Guest → host: a pick, ready, or a rematch request.
+  useMsg(room && !isHost ? room : null, 'lobby', (m) => setLobby({ pa: m.pa as string, pb: m.pb as string, ra: !!m.ra, rb: !!m.rb, n: m.n as number, st: m.st as StageId }));
+  // P2 → host: a pick, ready, or a rematch request.
   useMsg(isHost ? room : null, 'pick', (m) => {
     const id = m.id as string;
-    const f = byId(id);
-    const side: Side = lobby.hs === 'a' ? 'b' : 'a';
-    if (!f || (side === 'a') !== (f.side === 'bem')) return;
-    update((l) => ({ ...l, [side === 'a' ? 'pa' : 'pb']: id, [side === 'a' ? 'ra' : 'rb']: false }));
+    if (!byId(id)) return;
+    update((l) => (l.rb ? l : { ...l, pb: id }));
   });
-  useMsg(isHost ? room : null, 'ready', (m) => {
-    const side = lobby.hs === 'a' ? 'rb' : 'ra';
-    update((l) => ({ ...l, [side]: !!m.on }));
-  });
+  useMsg(isHost ? room : null, 'ready', (m) => update((l) => ({ ...l, rb: !!m.on })));
   useMsg(isHost ? room : null, 'again', () => update((l) => ({ ...l, n: 0, ra: false, rb: false })));
 
-  // Host starts the fight when both are ready (the rule is checked once more).
+  // Both ready: the host draws the stage and starts the fight.
   useEffect(() => {
     if (!isHost || lobby.n || !lobby.ra || !lobby.rb) return;
-    const a = byId(lobby.pa);
-    const b = byId(lobby.pb);
-    if (!a || !b) return;
-    try {
-      assertMatch(a, b);
-    } catch {
-      return;
-    }
-    update((l) => ({ ...l, n: Date.now() % 1_000_000 }));
+    if (!byId(lobby.pa) || !byId(lobby.pb)) return;
+    const st = STAGES[Math.floor(Math.random() * STAGES.length)];
+    const t = window.setTimeout(() => update((l) => (l.ra && l.rb && !l.n ? { ...l, st, n: (Date.now() % 1_000_000) + 1 } : l)), 900);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lobby, isHost]);
 
-  const hero = byId(lobby.pa) ?? GOOD[0];
-  const foe = byId(lobby.pb) ?? EVIL[0];
+  const p1 = byId(lobby.pa) ?? ONLINE[0];
+  const p2 = byId(lobby.pb) ?? ONLINE[7];
   useEffect(() => {
-    warmSheet(hero.id);
-    warmSheet(foe.id);
-  }, [hero, foe]);
+    warmSheet(p1.id);
+    warmSheet(p2.id);
+    void loadSfx();
+  }, [p1, p2]);
   useEffect(() => {
     if (lobby.n) engine.sfx('power');
   }, [lobby.n]);
@@ -127,22 +122,25 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
     setRoom(null);
     setLobby(START);
   };
-  const pick = (f: Fighter) => {
-    engine.drum('hat', 0, 0.7);
-    if (isHost) update((l) => ({ ...l, [me === 'a' ? 'pa' : 'pb']: f.id, [me === 'a' ? 'ra' : 'rb']: false }));
-    else {
-      room?.send({ t: 'pick', id: f.id });
-      setLobby((l) => ({ ...l, [me === 'a' ? 'pa' : 'pb']: f.id, [me === 'a' ? 'ra' : 'rb']: false }));
-    }
-  };
   const myReady = me === 'a' ? lobby.ra : lobby.rb;
   const theirReady = me === 'a' ? lobby.rb : lobby.ra;
+  const myPick = me === 'a' ? p1 : p2;
+  const pick = (f: Fighter) => {
+    if (myReady || f.id === myPick.id) return;
+    engine.drum('hat', 0, 0.7);
+    if (isHost) update((l) => ({ ...l, pa: f.id }));
+    else {
+      room?.send({ t: 'pick', id: f.id });
+      setLobby((l) => ({ ...l, pb: f.id }));
+    }
+  };
   const toggleReady = () => {
     engine.drum('clap', 0, 0.8);
-    if (isHost) update((l) => ({ ...l, [me === 'a' ? 'ra' : 'rb']: !myReady }));
+    if (!myReady) engine.sfx('power');
+    if (isHost) update((l) => ({ ...l, ra: !l.ra }));
     else {
       room?.send({ t: 'ready', on: !myReady });
-      setLobby((l) => ({ ...l, [me === 'a' ? 'ra' : 'rb']: !myReady }));
+      setLobby((l) => ({ ...l, rb: !myReady }));
     }
   };
   const again = () => {
@@ -171,20 +169,18 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
     return (
       <FightView
         key={lobby.n}
-        hero={hero}
-        foe={foe}
+        hero={p1}
+        foe={p2}
         level={0}
         diff={1}
         net={{ room, me }}
+        stageId={lobby.st}
         onEnd={() => undefined}
         onRetry={again}
         onQuit={() => (leave(), onExit())}
       />
     );
 
-  const mine = me === 'a' ? GOOD : EVIL_ALL;
-  const myPick = me === 'a' ? hero : foe;
-  const theirPick = me === 'a' ? foe : hero;
   return (
     <div className="arena-bg flex h-full flex-col gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
       <header className="flex items-center gap-2">
@@ -202,15 +198,15 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
       {!room && (
         <div className="m-auto flex w-full max-w-2xl flex-col gap-2">
           <p className="arena-panel p-2 text-center text-sm leading-snug">
-            Lute contra um amigo, cada um no seu celular. Quem cria a sala escolhe o lado: um luta pelo bem e o outro pelo mal.
+            Lute contra um amigo, cada um no seu celular, com os 14 lutadores do modo online. Quem cria a sala é o P1; quem entra é o P2.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
             <button onClick={host} className="rpg-wood flex flex-col items-center gap-1 p-3 text-lg">
               <Users size={22} aria-hidden /> Criar sala
-              <span className="text-xs opacity-80">Você escolhe o lado</span>
+              <span className="text-xs opacity-80">Você será o P1</span>
             </button>
             <div className="arena-panel flex flex-col gap-1.5 p-2">
-              <span className="text-sm">Entrar numa sala</span>
+              <span className="text-sm">Entrar numa sala (você será o P2)</span>
               <div className="flex gap-1.5">
                 <input
                   value={code}
@@ -264,76 +260,103 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
         </div>
       )}
 
-      {room && open && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 sm:flex-row">
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm">Você luta pelo</span>
-              {isHost ? (
-                <Segmented
-                  className="w-40 shrink-0"
-                  label="Seu lado"
-                  value={lobby.hs}
-                  onChange={(v) => update((l) => ({ ...l, hs: v, ra: false, rb: false }))}
-                  options={[
-                    { value: 'a' as Side, label: 'Bem' },
-                    { value: 'b' as Side, label: 'Mal' },
-                  ]}
-                />
-              ) : (
-                <SideTag side={me === 'a' ? 'bem' : 'mal'} />
-              )}
-              {!isHost && <span className="text-xs text-[#f4e4c0]/70">Quem criou a sala escolhe o lado.</span>}
-            </div>
-            <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-5" role="radiogroup" aria-label="Escolha o seu lutador">
-              {mine.map((f) => (
-                <button
-                  key={f.id}
-                  role="radio"
-                  aria-checked={f.id === myPick.id}
-                  onClick={() => pick(f)}
-                  className={cx('arena-card flex flex-col items-center gap-0.5 p-1', f.id === myPick.id && 'arena-card-on', f.boss && 'arena-foe-boss')}
-                >
-                  <Sprite f={f} still={f.id !== myPick.id} anim={f.id === myPick.id ? 'brave' : 'idle'} className="h-11 w-auto short:h-9" left={me === 'b'} />
-                  <span className="w-full truncate text-center text-[11px] leading-none">{f.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          <aside className="arena-panel flex w-full flex-col gap-2 p-2 sm:w-[44%] sm:max-w-sm">
-            <p className="text-center text-xs text-[#ffe08a]">{`Arena: ${STAGE_NAMES[foe.stage ?? 'sombras']}`}</p>
-            <div className="flex items-end justify-center gap-3">
-              <Pick f={hero} label={me === 'a' ? 'Você' : 'Adversário'} ready={lobby.ra} />
-              <span className="arena-vs pb-8 text-3xl">VS</span>
-              <Pick f={foe} label={me === 'b' ? 'Você' : 'Adversário'} ready={lobby.rb} left />
-            </div>
-            <p className="text-center text-xs leading-snug text-[#f4e4c0]/80">
-              {theirReady ? `O adversário está pronto com ${theirPick.name}.` : 'O adversário ainda está escolhendo.'}
-            </p>
-            <button onClick={toggleReady} className={cx('rpg-wood rpg-plaque mt-auto py-2 text-lg', !myReady && 'arena-cta')}>
-              {myReady ? 'Esperando o adversário... (cancelar)' : 'Pronto!'}
-            </button>
-          </aside>
+      {room && open && <SelectGrid p1={p1} p2={p2} lobby={lobby} me={me} onPick={pick} onReady={toggleReady} myReady={myReady} theirReady={theirReady} />}
+    </div>
+  );
+}
+
+/**
+ * The selection screen: P1's fighter on the left, the grid of portraits in the middle with both
+ * players' cursors, P2's fighter on the right. Arrow keys move this phone's cursor, Enter confirms.
+ */
+function SelectGrid({ p1, p2, lobby, me, onPick, onReady, myReady, theirReady }: { p1: Fighter; p2: Fighter; lobby: Lobby; me: Side; onPick: (f: Fighter) => void; onReady: () => void; myReady: boolean; theirReady: boolean }) {
+  const mine = me === 'a' ? p1 : p2;
+  const keys = useRef({ onPick, onReady, mine, myReady });
+  keys.current = { onPick, onReady, mine, myReady };
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      const { onPick, onReady, mine, myReady } = keys.current;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        return onReady();
+      }
+      if (myReady) return;
+      const i = ONLINE.findIndex((f) => f.id === mine.id);
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -COLS, ArrowDown: COLS }[e.key];
+      if (d === undefined) return;
+      e.preventDefault();
+      onPick(ONLINE[(i + d + ONLINE.length) % ONLINE.length]);
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, []);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5">
+      <h3 className="arena-select-title text-center text-lg leading-none text-[#ffe08a] short:text-base">Escolha o seu lutador</h3>
+      <div className="flex min-h-0 w-full flex-1 items-stretch justify-center gap-2">
+        <Champion f={p1} player="P1" ready={lobby.ra} you={me === 'a'} />
+        <div className="arena-grid grid shrink-0 self-center" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Lutadores">
+          {ONLINE.map((f) => {
+            const a = f.id === p1.id;
+            const b = f.id === p2.id;
+            return (
+              <button
+                key={f.id}
+                role="radio"
+                aria-checked={f.id === mine.id}
+                aria-label={f.name}
+                onClick={() => onPick(f)}
+                className={cx('arena-tile', a && 'arena-tile-p1', b && 'arena-tile-p2', a && b && 'arena-tile-both', ((a && lobby.ra) || (b && lobby.rb)) && 'arena-tile-lock')}
+              >
+                <Portrait f={f} />
+                {a && <span className="arena-tile-tag arena-tag-p1">P1</span>}
+                {b && <span className="arena-tile-tag arena-tag-p2">P2</span>}
+              </button>
+            );
+          })}
         </div>
+        <Champion f={p2} player="P2" ready={lobby.rb} you={me === 'b'} right />
+      </div>
+      <div className="flex w-full max-w-xl items-center gap-2">
+        <p className="min-w-0 flex-1 text-xs leading-snug text-[#f4e4c0]/85">
+          <Zap size={11} className="mr-1 inline text-[#ffe08a]" aria-hidden />
+          <span className="text-[#ffe08a]">{mine.special.name}:</span> {mine.ability}
+        </p>
+        <button onClick={onReady} className={cx('rpg-wood rpg-plaque shrink-0 px-4 py-1.5 text-base', !myReady && 'arena-cta')}>
+          {myReady ? (theirReady ? 'Começando...' : 'Cancelar') : 'Pronto!'}
+        </button>
+      </div>
+      <p className="text-[11px] text-[#f4e4c0]/60">{myReady ? (theirReady ? 'Os dois estão prontos! O cenário é sorteado.' : 'Esperando o outro jogador...') : theirReady ? 'O outro jogador já escolheu.' : 'Toque num lutador e depois em Pronto.'}</p>
+    </div>
+  );
+}
+
+/** The chosen fighter in full, beside the grid. */
+function Champion({ f, player, ready, you, right = false }: { f: Fighter; player: 'P1' | 'P2'; ready: boolean; you: boolean; right?: boolean }) {
+  return (
+    <div className={cx('arena-champ flex w-32 shrink-0 flex-col items-center justify-end sm:w-44', right && 'arena-champ-r')}>
+      <span className={cx('arena-player text-xl leading-none', player === 'P1' ? 'text-[#ff6a5a]' : 'text-[#5ab0ff]')}>
+        {player}
+        {you && <span className="ml-1 align-middle text-[10px] text-[#f4e4c0]/80">(você)</span>}
+      </span>
+      <Sprite key={f.id + ready} f={f} anim={ready ? 'victory' : 'brave'} left={right} className="arena-pop h-36 w-auto short:h-32 sm:h-44" />
+      <span className="w-full text-center text-sm leading-tight">{f.name}</span>
+      <span className="w-full truncate text-center text-[10px] leading-tight text-[#f4e4c0]/65">{f.title}</span>
+      {ready && (
+        <span className="mt-0.5 flex items-center gap-0.5 text-[11px] text-[#8af06a]">
+          <Check size={12} aria-hidden /> Pronto
+        </span>
       )}
     </div>
   );
 }
 
-function Pick({ f, label, ready, left = false }: { f: Fighter; label: string; ready: boolean; left?: boolean }) {
-  return (
-    <div className="flex min-w-0 flex-col items-center">
-      <span className="text-[11px] text-[#f4e4c0]/70">{label}</span>
-      <Sprite key={f.id} f={f} anim="brave" left={left} className="arena-pop h-24 w-auto short:h-16" />
-      <span className="max-w-28 truncate text-base leading-none">{f.name}</span>
-      <span className="mt-0.5 flex items-center gap-1">
-        <SideTag side={f.side} />
-        {ready && (
-          <span className="flex items-center gap-0.5 text-[11px] text-[#8af06a]">
-            <Check size={12} aria-hidden /> Pronto
-          </span>
-        )}
-      </span>
-    </div>
-  );
+/** Head-and-shoulders portrait cut from the fighter's own pixel sprite. */
+function Portrait({ f }: { f: Fighter }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (c) pixelPortrait(f, c);
+  }, [f]);
+  return <canvas ref={ref} width={64} height={64} className="pixelated h-full w-full" aria-hidden />;
 }

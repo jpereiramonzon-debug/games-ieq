@@ -390,7 +390,7 @@ export class Fight {
       const w = this.winner;
       w.mode = 'win';
       w.t = 0;
-      if (this.pvp) this.banner = { text: `${w.f.name} vence!`, sub: w === this.a ? 'O bem venceu' : 'Boa luta!', t: 0 };
+      if (this.pvp) this.banner = { text: `${w.f.name} vence!`, sub: 'Boa luta!', t: 0 };
       else this.banner = { text: this.result === 'win' ? 'O bem venceu!' : 'Não desista!', sub: this.result === 'win' ? `${w.f.name} vence` : `${w.f.name} venceu desta vez`, t: 0 };
       return;
     }

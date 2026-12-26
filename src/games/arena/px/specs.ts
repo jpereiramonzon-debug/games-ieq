@@ -4,6 +4,7 @@
  */
 import type { FigSpec } from './figure';
 import type { PowerStyle } from './anims';
+import { ONLINE_ART } from '../roster';
 
 export interface FighterArt {
   fig: FigSpec;
@@ -110,3 +111,6 @@ export const ART: Record<string, FighterArt> = {
     fig: { build: 'huge', scale: 1.18, skin: '#3a2a4a', hair: '#0a0610', hairStyle: 'none', eyes: '#ff3a3a', top: '#1a1024', sleeve: 'long', armor: '#2a1a36', skirt: 'robe', skirtColor: '#1a1024', legs: '#1a1024', feet: '#120a18', belt: '#6a1a2a', cape: '#4a0a1a', claws: '#c8c0d8', head: { kind: 'horns', color: '#5a5a6a' } },
   },
 };
+
+// The online fighters have their looks next to their stats (roster.ts).
+Object.assign(ART, ONLINE_ART);
