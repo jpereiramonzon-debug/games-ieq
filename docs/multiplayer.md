@@ -57,7 +57,7 @@ Dois celulares jogam juntos capítulos da história de Davi: **Davi** (quem cria
   vendo o cursor do outro ao vivo; o anfitrião sorteia o cenário quando os dois tocam em Pronto.
 - Sala (mensagens): o anfitrião guarda o estado e envia inteiro em `lobby {pa, pb, ra, rb, n, st}` (escolhas, prontos, número da luta, cenário; `n = 0` é a escolha).
   O convidado envia `pick {id}`, `ready {on}` e `again` (revanche).
-- Luta: o anfitrião roda o motor (`Fight` com `pvp`, sem IA e sem bônus de dificuldade) e envia `s` (fotografia do estado) ~60×/s;
+- Luta: o anfitrião roda o motor (`Fight` com `pvp`, sem IA e sem bônus de dificuldade) e envia `s` (fotografia do estado) até 30×/s, só quando a fila de envio está vazia (sem acumular atraso);
   o convidado envia `in {h, e}` (botões segurados e toques novos) quando mudam, e um sinal a cada 120 ms.
 - O convidado reproduz as fotografias ~70 ms atrasado, interpolando as posições; faíscas, anéis, textos e sons viajam uma vez, quando aparecem.
   Posições são convertidas para a largura da tela de cada aparelho.

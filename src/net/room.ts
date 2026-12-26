@@ -103,9 +103,20 @@ export class Room {
   send(m: Msg) {
     if (this.conn?.open) this.conn.send(m);
   }
+  /**
+   * True while earlier messages are still queued to go out. Frequent updates (the fight's
+   * snapshots) skip a turn then instead of piling up: a growing queue would make the game lag
+   * further and further behind and finally freeze, with the pings stuck behind it.
+   */
+  get congested() {
+    const c = this.conn as (DataConnection & { bufferSize?: number; dataChannel?: RTCDataChannel }) | null;
+    if (!c?.open) return true;
+    return (c.bufferSize ?? 0) > 0 || (c.dataChannel?.bufferedAmount ?? 0) > 24_000;
+  }
   close() {
     this.send({ t: 'bye' });
     window.clearInterval(this.timer);
+    document.removeEventListener('visibilitychange', this.wake);
     window.setTimeout(() => {
       this.conn?.close();
       this.peer?.destroy();
@@ -123,9 +134,25 @@ export class Room {
     this.listeners.get(m.t)?.forEach((f) => f(m));
     this.listeners.get('*')?.forEach((f) => f(m));
   }
+  /** Back from another app (sharing the code on WhatsApp, say): reconnect to the room server. */
+  private wake = () => {
+    if (document.visibilityState !== 'visible' || !this.peer || this.peer.destroyed) return;
+    if (this.peer.disconnected) this.peer.reconnect();
+    this.lastSeen = Math.max(this.lastSeen, performance.now() - 2000);
+  };
+  /** Host: the guest left; the room stays open with the same code for them (or someone else) to come back. */
+  private dropGuest(conn: DataConnection, why: string) {
+    if (conn !== this.conn) return;
+    this.conn = null;
+    window.clearInterval(this.timer);
+    window.setTimeout(() => conn.close(), 100);
+    this.setStatus('waiting', why);
+  }
   private attach(conn: DataConnection) {
     this.conn = conn;
     conn.on('data', (raw) => {
+      // Messages from a connection that was replaced are ignored.
+      if (conn !== this.conn) return;
       const m = raw as Msg;
       if (!m || typeof m.t !== 'string') return;
       this.lastSeen = performance.now();
@@ -144,12 +171,19 @@ export class Room {
         this.setStatus('open');
       }
       if (m.t === 'welcome' && this.role === 'guest') this.setStatus('open');
-      if (m.t === 'refuse') this.setStatus('error', 'As duas telas estão com versões diferentes do jogo. Atualizem a página.');
-      if (m.t === 'bye') this.setStatus('closed', 'O outro jogador saiu da sala.');
+      if (m.t === 'refuse') this.setStatus('error', m.reason === 'full' ? 'Essa sala já tem dois jogadores.' : 'As duas telas estão com versões diferentes do jogo. Atualizem a página.');
+      if (m.t === 'bye') {
+        if (this.role === 'host') return this.dropGuest(conn, 'O outro jogador saiu da sala.');
+        this.setStatus('closed', 'O outro jogador saiu da sala.');
+      }
       this.emit(m);
     });
-    conn.on('close', () => this.setStatus('closed', 'A conexão foi encerrada.'));
-    conn.on('error', () => this.setStatus('lost'));
+    conn.on('close', () => {
+      if (conn !== this.conn) return;
+      if (this.role === 'host') this.dropGuest(conn, 'A conexão com o outro jogador caiu.');
+      else this.setStatus('closed', 'A conexão foi encerrada.');
+    });
+    conn.on('error', () => conn === this.conn && this.setStatus('lost'));
     const opened = () => {
       this.lastSeen = performance.now();
       if (this.role === 'guest') this.send({ t: 'hello', v: this.v });
@@ -159,7 +193,9 @@ export class Room {
     window.clearInterval(this.timer);
     this.timer = window.setInterval(() => {
       this.send({ t: 'ping', at: performance.now() });
-      if (this.status === 'open' && performance.now() - this.lastSeen > 5000) this.setStatus('lost');
+      if (this.status === 'open' && performance.now() - this.lastSeen > 8000) this.setStatus('lost');
+      // A guest gone silent for a long time is let go, so they (or someone else) can join again.
+      if (this.role === 'host' && this.conn && performance.now() - this.lastSeen > 30000) this.dropGuest(this.conn, 'A conexão com o outro jogador caiu.');
     }, 1500);
   }
 
@@ -171,18 +207,22 @@ export class Room {
   private startHost(o: PeerOptions) {
     const peer = new Peer(this.prefix + this.code, o);
     this.peer = peer;
-    peer.on('open', () => this.setStatus('waiting'));
+    document.addEventListener('visibilitychange', this.wake);
+    peer.on('open', () => this.status === 'starting' && this.setStatus('waiting'));
     peer.on('connection', (conn) => {
-      if (this.conn?.open) {
+      if (this.conn?.open && this.status === 'open') {
         conn.on('open', () => {
           conn.send({ t: 'refuse', reason: 'full' });
           window.setTimeout(() => conn.close(), 200);
         });
         return;
       }
+      // A half-open old connection gives way to the new one.
+      const old = this.conn;
+      if (old && old !== conn) window.setTimeout(() => old.close(), 100);
       this.attach(conn);
     });
-    peer.on('disconnected', () => peer.reconnect());
+    peer.on('disconnected', () => !peer.destroyed && window.setTimeout(() => !peer.destroyed && peer.disconnected && peer.reconnect(), 1000));
     peer.on('error', (e: { type?: string }) => {
       if (e.type === 'unavailable-id') this.setStatus('error', 'Esse código já está em uso. Crie outra sala.');
       else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') this.setStatus('error', 'Sem acesso ao servidor de salas. Verifique a internet.');
@@ -199,6 +239,7 @@ export class Room {
   private startJoin(o: PeerOptions) {
     const peer = new Peer(o);
     this.peer = peer;
+    document.addEventListener('visibilitychange', this.wake);
     peer.on('open', () => {
       const conn = peer.connect(this.prefix + this.code, { reliable: true, serialization: 'json' });
       this.attach(conn);

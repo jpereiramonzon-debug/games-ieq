@@ -69,6 +69,10 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
       return n;
     });
   };
+  // The other player left or dropped: back to the choosing screen once someone joins again.
+  useEffect(() => {
+    if (isHost && status === 'waiting') setLobby((l) => ({ ...l, n: 0, ra: false, rb: false }));
+  }, [isHost, status]);
   // A fresh connection gets the whole lobby.
   useEffect(() => {
     if (isHost && status === 'open') room!.send({ t: 'lobby', ...lobby });
@@ -241,7 +245,9 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
             <p className="animate-pulse text-base">A conexão está instável... tentando continuar.</p>
           ) : isHost ? (
             <>
-              <p className="text-sm">{status === 'waiting' ? 'Sala criada! Passe este código para o seu amigo:' : 'Criando a sala...'}</p>
+              <p className="text-sm">
+                {status === 'waiting' ? (room.error ? `${room.error} Ele pode entrar de novo com o mesmo código:` : 'Sala criada! Passe este código para o seu amigo:') : 'Criando a sala...'}
+              </p>
               {status === 'waiting' && (
                 <>
                   <p className="rounded-sm bg-black/40 px-4 py-1 text-4xl tracking-[0.35em] text-[#ffe08a]" aria-label="Código da sala">

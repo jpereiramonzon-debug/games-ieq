@@ -553,7 +553,8 @@ export function FightView({
       if (me === 'a') f.update(dt, inp, other);
       else f.update(dt, other, inp);
       const now = performance.now();
-      if (now - sentAt.current > 15) {
+      // Up to 30 snapshots a second, and only when the previous ones have gone out (no queue builds up).
+      if (now - sentAt.current > 32 && !net.room.congested) {
         sentAt.current = now;
         net.room.send(snapper.current.take(f, now / 1000) as unknown as { t: string });
       }

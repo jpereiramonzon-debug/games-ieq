@@ -93,7 +93,7 @@ export function findStrings(code, fileName) {
 }
 
 /** Files that hold player-facing text. */
-export const INCLUDE = /\/src\/(games\/|intro\/|GamesHub\.tsx|App\.tsx|ui\/kit\.tsx)/;
+export const INCLUDE = /\/src\/(games\/|intro\/|net\/|GamesHub\.tsx|App\.tsx|ui\/kit\.tsx)/;
 export const EXCLUDE = /(voicesIndex|voiceTakes|\.d\.ts$|\/i18n\/)/;
 
 /**

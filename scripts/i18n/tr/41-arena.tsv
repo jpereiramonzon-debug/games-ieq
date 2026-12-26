@@ -358,3 +358,16 @@ Gigante	Giant	Gigante
 Pescador	Fisherman	Pescador
 Sacerdote	Priest	Sacerdote
 Trombeteiro	Trumpeter	Trompetista
+# Sala: reentrada
+{0} Ele pode entrar de novo com o mesmo código:	{0} They can join again with the same code:	{0} Puede volver a entrar con el mismo código:
+Essa sala já tem dois jogadores.	This room already has two players.	Esta sala ya tiene dos jugadores.
+A conexão com o outro jogador caiu.	The connection to the other player dropped.	Se cayó la conexión con el otro jugador.
+# Mensagens de conexão das salas (src/net/room.ts)
+As duas telas estão com versões diferentes do jogo. Atualizem a página.	The two screens have different versions of the game. Reload the page.	Las dos pantallas tienen versiones distintas del juego. Recarguen la página.
+O outro jogador saiu da sala.	The other player left the room.	El otro jugador salió de la sala.
+Esse código já está em uso. Crie outra sala.	That code is already in use. Create another room.	Ese código ya está en uso. Crea otra sala.
+Sem acesso ao servidor de salas. Verifique a internet.	Can't reach the room server. Check the internet.	Sin acceso al servidor de salas. Revisa internet.
+Não foi possível criar a sala.	Couldn't create the room.	No se pudo crear la sala.
+Não foi possível conectar. Confira o código, ou tentem os dois no mesmo Wi‑Fi.	Couldn't connect. Check the code, or try with both on the same Wi‑Fi.	No se pudo conectar. Revisa el código, o prueben los dos en el mismo Wi‑Fi.
+Sala não encontrada. Confira o código com quem criou a sala.	Room not found. Check the code with whoever created the room.	Sala no encontrada. Revisa el código con quien creó la sala.
+Não foi possível conectar.	Couldn't connect.	No se pudo conectar.

@@ -4,13 +4,13 @@
  * snapshots back about 70 ms late, interpolating positions so motion stays smooth on an uneven
  * network. The host (P1) plays side a and the guest (P2) side b. Effects (sparks, rings, texts) and sound events travel once, when they appear.
  */
-import type { Fight, FightEvent, FState, Input, Pop, Ring, Spark } from './engine';
+import type { Fight, FightEvent, FState, Input, Pop, Ring } from './engine';
 import { noInput } from './engine';
 
 /** Peer id prefix of Arena rooms (kept apart from the David duo rooms). */
 export const ARENA_PREFIX = 'jogosieq-arena-';
 /** Version of the fight messages: raise it whenever the snapshot changes. */
-export const ARENA_V = 3;
+export const ARENA_V = 4;
 export type Side = 'a' | 'b';
 
 // ------------------------------------------------------------------ input
@@ -57,7 +57,8 @@ export interface Snap {
   rw: Side | '';
   sh: unknown[];
   st: unknown[];
-  fx: [Spark[], Ring[], Pop[]];
+  /** New effects: sparks packed as [x, y, vx, vy, life, max, color, size], rings and texts. */
+  fx: [(number | string)[][], Ring[], Pop[]];
   ev: [FightEvent, Side | ''][];
 }
 
@@ -85,7 +86,7 @@ export class Snapper {
       rw: side(f.roundWinner),
       sh: f.shots.map((p) => ({ ...p, owner: side(p.owner) })),
       st: f.strikes.map((p) => ({ ...p, owner: side(p.owner) })),
-      fx: [fresh(f.sparks), fresh(f.rings), fresh(f.pops)],
+      fx: [fresh(f.sparks).map((p) => [Math.round(p.x), Math.round(p.y), Math.round(p.vx), Math.round(p.vy), r2(p.life), r2(p.max), p.color, p.size]), fresh(f.rings), fresh(f.pops)],
       ev,
     };
   }
@@ -136,7 +137,8 @@ export class Playback {
   step(f: Fight, dt: number) {
     const newest = this.q.length ? this.q[this.q.length - 1].ht : this.cur ? this.cur.ht : -1;
     if (newest < 0) return false;
-    const target = newest - 0.07;
+    // About 100 ms behind the newest snapshot: enough to ride out an uneven Wi-Fi.
+    const target = newest - 0.1;
     if (this.play < 0 || Math.abs(target - this.play) > 0.3) this.play = target;
     else this.play += dt + (target - this.play) * 0.08;
     while (this.q.length && this.q[0].ht <= this.play) {
@@ -144,7 +146,8 @@ export class Playback {
       this.cur = s;
       const sx = f.w / s.w;
       const [sparks, rings, pops] = s.fx;
-      for (const p of sparks) f.sparks.push({ ...p, x: p.x * sx, vx: p.vx * sx });
+      for (const [x, y, vx, vy, life, max, color, size] of sparks as [number, number, number, number, number, number, string, number][])
+        f.sparks.push({ x: x * sx, y, vx: vx * sx, vy, life, max, color, size });
       for (const r of rings) f.rings.push({ ...r, x: r.x * sx });
       for (const p of pops) f.pops.push({ ...p, x: p.x * sx });
       for (const [e, side] of s.ev) this.onEvent(e, side);
