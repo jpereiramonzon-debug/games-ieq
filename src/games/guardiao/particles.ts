@@ -13,6 +13,10 @@
  * It is computed on a small image (a sixteenth of the pixels) and only drawn behind him, so his own
  * colours never change.
  *
+ * HDR glow: the metal of the picture (gold trims and buckle) and the bright grains spill light around
+ * them. The spill is worked out once per picture, in linear light, at three widths, and added in front.
+ * Pale things that do not shine (beard, hood, skin, parchment) are left out.
+ *
  * Every particle is lit by the scene: the same sunbeams (and his shadow), the halo, and the buckle.
  * World units: 1 = his height; x right, y up from the floor, z towards the viewer; origin at his feet.
  */
@@ -72,6 +76,19 @@ in vec2 v_uv; out vec4 o; uniform sampler2D u_haze;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void main() { o = vec4(max(texture(u_haze, v_uv).rgb * .40 + (hash(gl_FragCoord.xy) - .5) / 200., 0.), 0.); }`;
 
+/** The spill of light from his gold, in front of him. A slow glint travels over it. */
+const GLOW = `${COMMON}
+in vec2 v_uv; out vec4 o; uniform sampler2D u_spill; uniform vec4 u_view; uniform float u_glow, u_lamp;
+void main() {
+  vec2 p = mix(u_view.xz, u_view.yw, v_uv), t = vec2((p.x + .8) / 1.6, (p.y + .1) / 1.2);
+  if (t.x < 0. || t.y < 0. || t.x > 1. || t.y > 1.) discard;
+  vec2 e = min(t, 1. - t); vec3 c = texture(u_spill, t).rgb;
+  float glint = exp(-pow((fract((p.x * .5 + p.y) * .45 - u_time * .085) - .5) * 7., 2.));
+  c *= mix(.45, 1., u_glow) + .7 * glint + u_lamp * (.55 + .15 * sin(u_time * 4.2));
+  c = c / (1. + c * .9);                                            // rolls off: never a flat white patch
+  o = vec4(c * smoothstep(0., .06, min(e.x, e.y)) * .62, 0.);
+}`;
+
 const SIM = `${COMMON}
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_vel; layout(location=2) in vec4 a_seed;
 uniform float u_dt; uniform vec4 u_box; uniform vec4 u_gust; // gust: direction xy, push, radial
@@ -101,7 +118,7 @@ layout(location=0) in vec3 a_pos; layout(location=2) in vec4 a_seed;
 uniform int u_kind; uniform float u_side;      // -1 behind him, +1 in front
 uniform vec2 u_size; uniform vec3 u_feet;      // canvas size; feet x, y and his height (canvas pixels)
 uniform float u_glow, u_spin, u_age, u_still; uniform vec3 u_buckle, u_from;
-out vec4 v_col; out float v_soft;
+out vec4 v_col; out float v_soft; out float v_hot;
 const float TAU = 6.2831853;
 void main() {
   vec4 s = a_seed; vec3 p = a_pos; float size, a = 1., soft = 0.; vec3 tint = vec3(1., .86, .62);
@@ -138,20 +155,23 @@ void main() {
   vec2 px = u_feet.xy + vec2(p.x, p.y - p.z * .30) * lens * u_feet.z * vec2(1., 1.);
   gl_Position = vec4(px / u_size * 2. - 1., 0., 1.);
   float d = size * u_feet.z * lens * 2.;
-  gl_PointSize = max(d, 1.6); a *= min(1., d * d / 2.56);          // tiny grains get dimmer, not jagged
+  v_hot = u_kind == 2 ? 1. : u_kind == 1 ? .55 * u_glow : 0.;       // hot grains get a wide halo
+  a *= min(1., d * d / 2.56); gl_PointSize = max(d, 1.6) * (v_hot > 0. ? 4. : 1.);          // tiny grains get dimmer, not jagged
   v_col = vec4(tint * light * a, a); v_soft = soft;
 }`;
 
 const FRAG = `#version 300 es
 precision mediump float;
-in vec4 v_col; in float v_soft; out vec4 o;
+in vec4 v_col; in float v_soft, v_hot; out vec4 o;
 void main() {
   vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q, q); if (r > 1.) discard;
   float m = mix(exp(-r * 3.2) * (1. - r), (1. - r) * (1. - r), v_soft);
+  if (v_hot > 0.) { float k = r * 16.; m = exp(-k * 3.2) + v_hot * (.16 * exp(-r * 9.) + .05 * exp(-r * 3.)) * (1. - r); }
   o = vec4(v_col.rgb * m, 0.);                                      // alpha 0 = added light
 }`;
 
-type Layer = { cv: HTMLCanvasElement; gl: WebGL2RenderingContext; side: number; n: number[]; sim: WebGLProgram; draw: WebGLProgram; vao: WebGLVertexArrayObject[]; tf: WebGLTransformFeedback[]; us: Record<string, WebGLUniformLocation | null>; ud: Record<string, WebGLUniformLocation | null>; flip: number; haze?: Haze };
+type Layer = { cv: HTMLCanvasElement; gl: WebGL2RenderingContext; side: number; n: number[]; sim: WebGLProgram; draw: WebGLProgram; vao: WebGLVertexArrayObject[]; tf: WebGLTransformFeedback[]; us: Record<string, WebGLUniformLocation | null>; ud: Record<string, WebGLUniformLocation | null>; flip: number; haze?: Haze; glow?: Glow };
+type Glow = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; vao: WebGLVertexArrayObject };
 type Haze = { draw: WebGLProgram; show: WebGLProgram; ud: Record<string, WebGLUniformLocation | null>; us: Record<string, WebGLUniformLocation | null>; tex: WebGLTexture; fb: WebGLFramebuffer; vao: WebGLVertexArrayObject; w: number; h: number };
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string, out?: string[]) {
@@ -232,11 +252,74 @@ function build(cv: HTMLCanvasElement, side: number, n: number[]): Layer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     haze = { draw: hd, show: hs, ud: hud, us: hus, tex, fb, vao: gl.createVertexArray()!, w: 0, h: 0 };
   }
+  let glow: Glow | undefined;
+  if (side > 0) {
+    const [p, u] = program(gl, QUAD, GLOW);
+    smooth(1);
+    glow = { p, u, vao: gl.createVertexArray()! };
+  }
   smooth(0);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE);
-  return { cv, gl, side, n, sim, draw, vao, tf, us, ud, flip: 0, haze };
+  return { cv, gl, side, n, sim, draw, vao, tf, us, ud, flip: 0, haze, glow };
+}
+
+const GW = 128;
+const GH = 96;
+
+/**
+ * The light that spills from the shining parts of a picture (already placed on a GW x GH canvas).
+ * Gold is told from skin by its yellower hue and from parchment by its deeper colour; the brighter the metal, the more it spills.
+ */
+function spillOf(g: CanvasRenderingContext2D) {
+  const im = g.getImageData(0, 0, GW, GH);
+  const d = im.data;
+  const src = new Float32Array(GW * GH * 3);
+  for (let i = 0; i < GW * GH; i++) {
+    const [r, gr, b, a] = [d[i * 4] / 255, d[i * 4 + 1] / 255, d[i * 4 + 2] / 255, d[i * 4 + 3] / 255];
+    const mx = Math.max(r, gr, b);
+    const mn = Math.min(r, gr, b);
+    if (mx < 0.35 || r < mx) continue;
+    const hue = (60 * (gr - b)) / (mx - mn + 1e-4);
+    const ramp = (x: number, lo: number, hi: number) => Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
+    const gold = ramp((mx - mn) / mx, 0.54, 0.7) * ramp(hue, 27, 32) * ramp(62 - hue, 0, 6) * a;
+    const hot = gold * (0.35 + 2.4 * mx ** 4);
+    src[i * 3] = hot;
+    src[i * 3 + 1] = hot * 0.72;
+    src[i * 3 + 2] = hot * 0.3;
+  }
+  const sum = new Float32Array(src.length);
+  // Three widths, each three box blurs (close to a Gaussian).
+  for (const [radius, weight] of [[1, 0.34], [3, 0.5], [9, 0.75]]) {
+    let a = src.slice();
+    let b = new Float32Array(src.length);
+    for (let pass = 0; pass < 6; pass++) {
+      const [step, n, lines, jump] = pass % 2 ? [GW, GH, GW, 1] : [1, GW, GH, GW];
+      for (let l = 0; l < lines; l++)
+        for (let c = 0; c < 3; c++) {
+          let acc = 0;
+          const at = (k: number) => (k < 0 || k >= n ? 0 : a[(l * jump + k * step) * 3 + c]);
+          for (let k = -radius; k < radius; k++) acc += at(k);
+          for (let k = 0; k < n; k++) {
+            acc += at(k + radius);
+            b[(l * jump + k * step) * 3 + c] = acc / (2 * radius + 1);
+            acc -= at(k - radius);
+          }
+        }
+      [a, b] = [b, a];
+    }
+    for (let i = 0; i < sum.length; i++) sum[i] += a[i] * weight;
+  }
+  for (let i = 0; i < GW * GH; i++) {
+    for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.min(255, sum[i * 3 + c] * 255);
+    d[i * 4 + 3] = 255;
+  }
+  const out = document.createElement('canvas');
+  out.width = GW;
+  out.height = GH;
+  out.getContext('2d')!.putImageData(im, 0, 0);
+  return out;
 }
 
 /** Same numbers in both canvases, so a ring grain leaves one exactly when it enters the other. */
@@ -294,53 +377,68 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
   let feet = [0, 0, 1];
   let css = [1, 1];
 
-  // His outline, white on black, faded from one pose to the next.
-  const outline = document.createElement('canvas');
-  outline.width = 128;
-  outline.height = 96;
-  const og = outline.getContext('2d')!;
-  og.fillRect(0, 0, 128, 96);
-  let next: HTMLCanvasElement | null = null;
+  // Two small pictures of him, faded from one pose to the next: his outline (it blocks the sunbeams
+  // behind him) and the light his gold spills (drawn in front of him).
+  const sheet = () => {
+    const c = document.createElement('canvas');
+    c.width = GW;
+    c.height = GH;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    return { c, g };
+  };
+  const now = [sheet(), sheet()];
+  for (const { g } of now) g.fillRect(0, 0, GW, GH);
+  const ready = new Map<string, HTMLCanvasElement[]>();
+  let next: HTMLCanvasElement[] | undefined;
   let fade = 1; // 1 = up to date
   let sent = false;
   const upload = () => {
     if (next && fade < 1) {
       fade = still ? 1 : Math.min(1, fade + 0.08);
-      og.globalAlpha = fade === 1 ? 1 : 0.3;
-      og.drawImage(next, 0, 0);
+      now.forEach(({ g }, i) => {
+        g.globalAlpha = fade === 1 ? 1 : 0.3;
+        g.drawImage(next![i], 0, 0);
+      });
     } else if (sent) return;
     sent = true;
-    for (const { gl } of layers) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, outline);
+    for (const { gl, side: s } of layers) {
+      if (gl.isContextLost()) continue;
+      const put = (unit: number, c: HTMLCanvasElement) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      };
+      put(0, now[0].c);
+      if (s > 0) put(1, now[1].c);
     }
   };
   let wanted = '';
-  const setOutline = (src: string) => {
+  const show = (src: string) => {
+    next = ready.get(src);
+    fade = 0;
+    if (still) render(0);
+  };
+  const setPicture = (src: string) => {
     if (src === wanted) return;
     wanted = src;
+    if (ready.has(src)) return show(src);
     const im = new Image();
     im.onload = () => {
-      if (src !== wanted) return;
-      const c = document.createElement('canvas');
-      c.width = 128;
-      c.height = 96;
-      const g = c.getContext('2d')!;
+      const { c, g } = sheet();
       // Same fit as the picture on the page: feet at the bottom centre, 1 unit = the box height.
       const box = figure.getBoundingClientRect();
       const k = Math.min(1, box.width / box.height / (im.width / im.height) || 1);
-      const w = ((im.width / im.height) * k * 128) / 1.6;
-      const h = (k * 96) / 1.2;
-      g.drawImage(im, 64 - w / 2, 88 - h, w, h);
+      const w = ((im.width / im.height) * k * GW) / 1.6;
+      const h = (k * GH) / 1.2;
+      g.drawImage(im, GW / 2 - w / 2, GH * (1.1 / 1.2) - h, w, h);
+      const spill = spillOf(g);
       g.globalCompositeOperation = 'source-in';
       g.fillStyle = '#fff';
-      g.fillRect(0, 0, 128, 96);
+      g.fillRect(0, 0, GW, GH);
       g.globalCompositeOperation = 'destination-over';
       g.fillStyle = '#000';
-      g.fillRect(0, 0, 128, 96);
-      next = c;
-      fade = 0;
-      if (still) render(0);
+      g.fillRect(0, 0, GW, GH);
+      ready.set(src, [c, spill]);
+      if (src === wanted) show(src);
     };
     im.src = src;
   };
@@ -442,6 +540,20 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
         gl.uniform1i(ud.u_kind, kind);
         gl.drawArrays(gl.POINTS, 0, count[kind]);
       }
+      if (l.glow) {
+        const { p, u, vao } = l.glow;
+        gl.useProgram(p);
+        gl.bindVertexArray(vao);
+        gl.uniform1i(u.u_spill, 1);
+        gl.uniform1f(u.u_time, clock);
+        gl.uniform1f(u.u_glow, glow);
+        gl.uniform1f(u.u_lamp, lamp);
+        gl.uniform4f(u.u_view, -fx / fh, (w - fx) / fh, -fy / fh, (h - fy) / fh);
+        gl.enable(gl.SCISSOR_TEST); // only where he stands
+        gl.scissor((fx - 0.8 * fh) * k, (fy - 0.1 * fh) * k, 1.6 * fh * k, 1.2 * fh * k);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.SCISSOR_TEST);
+      }
       gl.bindVertexArray(null);
     }
   };
@@ -499,7 +611,7 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
       }
     },
     pose: (src) => {
-      setOutline(src);
+      setPicture(src);
       side = -side;
       gust = [side * 1, 0.25, 2.4, 0.8];
     },
