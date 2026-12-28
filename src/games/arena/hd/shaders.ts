@@ -80,8 +80,10 @@ void main() {
   }
   // Light of the place along the edges, and what glows by itself (eyes, flames, gems).
   float edge = pow(1. - N.z, 2.5);
-  lit += uRim * edge * .9 + base * smoothstep(.9, 1., n.z) * 2.2;
-  lit += spec;
+  // Dark hair has normals pointing everywhere: it takes only a hint of that light, or it would turn pale.
+  float take = mix(.025, 1., smoothstep(.05, .3, dot(base, vec3(.3, .55, .15))));
+  lit += uRim * edge * .9 * take + base * smoothstep(.9, 1., n.z) * 2.2;
+  lit += spec * mix(.16, 1., take);
   lit = mix(lit * uExpo, uFlashC * 1.6, uFlash);
   o = vec4(lit, 1.) * c.a * uAlpha;
 }`;

@@ -1,6 +1,6 @@
 /**
  * The little story shown when the Arena opens for the first time (and from the title screen):
- * five scenes over the arena's own pixel-art stages, with the camera panning slowly, the fighters
+ * five scenes over the arena's own 3D places (the pixel-art stage until they load), with the camera panning slowly, the fighters
  * stepping in and the narration typed out like an RPG. Tap to speed up the text or go on; "Pular"
  * skips the whole story.
  */
@@ -13,6 +13,8 @@ import { drawStage } from './draw';
 import { ALL, type StageId } from './fighters';
 import { Sprite } from './Arena';
 import { warmSheet } from './px/sheet';
+import { ART, ROOT } from './hd/assets';
+import { usePicture } from './hd/ui';
 
 interface Scene {
   stage: StageId;
@@ -66,6 +68,23 @@ const SCENES: Scene[] = [
 const PAN = 9;
 const byId = (id: string) => ALL.find((f) => f.id === id)!;
 export const STORY_SEEN = 'arena-story-v1';
+
+/** The 3D scenery of a scene, layer over layer, once all of it has loaded. */
+function Backdrop({ stage, dark }: { stage: StageId; dark?: boolean }) {
+  const url = (l: string) => `${ROOT}/places/${stage}-${l}.webp${ART}`;
+  const far = usePicture(url('far'));
+  const floor = usePicture(url('floor'));
+  const mid = usePicture(url('mid'));
+  if (!far || !floor || !mid) return null;
+  return (
+    <div className="arena-story-place" aria-hidden>
+      {[far, floor, mid].map((p) => (
+        <img key={p.src} src={p.src} alt="" />
+      ))}
+      {dark && <div className="absolute inset-0 bg-[#0a0016]/35" />}
+    </div>
+  );
+}
 
 export function Story({ onDone }: { onDone: () => void }) {
   const [i, setI] = useState(0);
@@ -138,6 +157,7 @@ export function Story({ onDone }: { onDone: () => void }) {
   return (
     <div className="arena-story absolute inset-0 overflow-hidden bg-black" onPointerDown={tap} role="dialog" aria-label="História da Arena">
       <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
+      <Backdrop key={scene.stage} stage={scene.stage} dark={scene.dark} />
       {/* Fighters stepping in, one after another. */}
       <div key={i} className="pointer-events-none absolute inset-0">
         {scene.left.map((id, k) => (

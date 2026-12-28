@@ -30,8 +30,9 @@ function load(url: string) {
 }
 
 /** The picture once it has loaded, null until then. */
-export function useArt(id: string, kind: 'ui' | 'face') {
-  const url = `${ROOT}/${id}/${kind}.webp${ART}`;
+export const useArt = (id: string, kind: 'ui' | 'face') => usePicture(`${ROOT}/${id}/${kind}.webp${ART}`);
+
+export function usePicture(url: string) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (done.has(url)) return;
