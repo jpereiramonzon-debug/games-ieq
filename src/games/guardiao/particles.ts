@@ -8,7 +8,12 @@
  *  - sparks: thrown from a point on an impact; they fall, slow down and rest on the floor.
  *  - puff:   dust kicked off the floor by the same impact.
  *
- * Every particle is lit by the scene: a sunbeam from the upper left, the halo, and the buckle.
+ * Volumetric light: sunbeams come from a window at the upper left and scatter in drifting haze. The
+ * outline of the picture on screen blocks them, so he casts a soft shadow through the air behind him.
+ * It is computed on a small image (a sixteenth of the pixels) and only drawn behind him, so his own
+ * colours never change.
+ *
+ * Every particle is lit by the scene: the same sunbeams (and his shadow), the halo, and the buckle.
  * World units: 1 = his height; x right, y up from the floor, z towards the viewer; origin at his feet.
  */
 const COMMON = `#version 300 es
@@ -17,6 +22,55 @@ uniform float u_time;
 vec3 flow(vec3 p, float t) {
   return vec3(sin(p.z * 2.7 + t * .23) + cos(p.y * 2.1 - t * .17), sin(p.x * 2.4 - t * .19) + cos(p.z * 3.1 + t * .13), sin(p.y * 2.9 + t * .21) + cos(p.x * 2.2 + t * .15));
 }`;
+
+/** The sunbeams, shared by the haze and the particles. The outline covers x -.8..8, y -.1..1.1. */
+const LIGHT = `
+uniform sampler2D u_shape;
+const vec2 SUN = vec2(-1.5, 1.95);
+float shape(vec2 p) { return texture(u_shape, vec2((p.x + .8) / 1.6, (p.y + .1) / 1.2)).r; }
+float pane(float a, float half_, float soft) { return smoothstep(half_ + soft, half_ - soft, abs(a)); }
+float shafts(vec2 p) {
+  vec2 d = p - SUN; float a = atan(-d.y, d.x) - .872;               // angle from the middle of the window
+  float w = u_time * .05, soft = .012 + .016 * length(d) * .6, s = 0.;  // edges blur with distance
+  s += pane(a + .375 + .010 * sin(w * 1.7), .030, soft) * .8;
+  s += pane(a + .235 + .008 * sin(w * 2.3 + 1.), .042, soft);
+  s += pane(a + .085 + .008 * sin(w * 1.3 + 2.), .038, soft) * .9;
+  s += pane(a - .075 + .008 * sin(w * 2.9 + 3.), .044, soft);
+  s += pane(a - .235 + .010 * sin(w * 1.9 + 4.), .030, soft) * .75;
+  return s * exp(-max(length(d) - 1.1, 0.) * .55);
+}
+float shade(vec2 p, float jitter) {                                 // light left after passing him
+  vec2 to = normalize(SUN - p); float o = 0.;
+  for (int i = 0; i < 9; i++) { float t = (float(i) + jitter) * .085; o += shape(p + to * t) * exp(-t * 2.2); }
+  return mix(.10, 1., exp(-o * .95));
+}`;
+
+const QUAD = `#version 300 es
+out vec2 v_uv;
+void main() { v_uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.; gl_Position = vec4(v_uv * 2. - 1., 0., 1.); }`;
+
+/** Haze lit by the sunbeams, written at a third of its strength's range to keep the steps small. */
+const HAZE = `${COMMON}
+${LIGHT}
+in vec2 v_uv; out vec4 o; uniform vec4 u_view; uniform float u_glow;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+void main() {
+  vec2 p = mix(u_view.xz, u_view.yw, v_uv);
+  float smoke = .55 * noise(p * 2.6 + vec2(u_time * .035, -u_time * .02)) + .3 * noise(p * 6. - vec2(u_time * .05, u_time * .03)) + .15 * noise(p * 13. + u_time * .06);
+  float s = shafts(p), l = shade(p, hash(gl_FragCoord.xy));
+  float ground = smoothstep(-.42, .02, p.y);
+  vec3 c = mix(vec3(1., .76, .38), vec3(1., .62, .28), clamp((1.2 - p.y) * .6, 0., 1.)) * s * l * (.35 + 1.5 * smoke * smoke) * 1.9;
+  c += vec3(.34, .30, .42) * .10 * smoke * l;                       // light scattered again, everywhere
+  c += vec3(1., .74, .40) * exp(-pow((p.x - .10) / .42, 2.) - pow((p.y + .015) / .055, 2.)) * .55 * mix(.6, 1., l);   // where the beams land
+  o = vec4(c * ground * mix(.72, 1.1, u_glow) * .9, 1.);
+}`;
+
+const SHOW = `#version 300 es
+precision highp float;
+in vec2 v_uv; out vec4 o; uniform sampler2D u_haze;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+void main() { o = vec4(max(texture(u_haze, v_uv).rgb * .40 + (hash(gl_FragCoord.xy) - .5) / 200., 0.), 0.); }`;
 
 const SIM = `${COMMON}
 layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_vel; layout(location=2) in vec4 a_seed;
@@ -42,6 +96,7 @@ void main() {
 }`;
 
 const DRAW = `${COMMON}
+${LIGHT}
 layout(location=0) in vec3 a_pos; layout(location=2) in vec4 a_seed;
 uniform int u_kind; uniform float u_side;      // -1 behind him, +1 in front
 uniform vec2 u_size; uniform vec3 u_feet;      // canvas size; feet x, y and his height (canvas pixels)
@@ -75,7 +130,7 @@ void main() {
     size = mix(.05, .11, s.w) * (1. + 1.4 * k); a = .055 * (1. - t / life) * smoothstep(0., .08, t); soft = 1.; tint = vec3(.86, .72, .55);
   }
   if (p.z * u_side < 0. ) { gl_Position = vec4(2.); gl_PointSize = 0.; return; }
-  float beam; { vec2 dir = normalize(vec2(1.05, -1.25)), q = p.xy - vec2(-.95, 1.3); beam = exp(-pow(q.x * dir.y - q.y * dir.x, 2.) * 14.); }
+  float beam = shafts(p.xy) * (u_side < 0. ? shade(p.xy, .5) : 1.);
   vec3 h = p - vec3(0., .58, -.3), b = p - vec3(u_buckle.xy, .16);
   vec3 light = vec3(.11, .10, .12) + vec3(1., .80, .50) * beam * 1.25 + vec3(1., .74, .36) * exp(-dot(h, h) * 2.4) * (.25 + .7 * u_glow) + vec3(1., .85, .5) * exp(-dot(b, b) * 11.) * u_buckle.z * 2.2;
   if (u_kind == 2) light = vec3(1.);
@@ -96,7 +151,8 @@ void main() {
   o = vec4(v_col.rgb * m, 0.);                                      // alpha 0 = added light
 }`;
 
-type Layer = { cv: HTMLCanvasElement; gl: WebGL2RenderingContext; side: number; n: number[]; sim: WebGLProgram; draw: WebGLProgram; vao: WebGLVertexArrayObject[]; tf: WebGLTransformFeedback[]; us: Record<string, WebGLUniformLocation | null>; ud: Record<string, WebGLUniformLocation | null>; flip: number };
+type Layer = { cv: HTMLCanvasElement; gl: WebGL2RenderingContext; side: number; n: number[]; sim: WebGLProgram; draw: WebGLProgram; vao: WebGLVertexArrayObject[]; tf: WebGLTransformFeedback[]; us: Record<string, WebGLUniformLocation | null>; ud: Record<string, WebGLUniformLocation | null>; flip: number; haze?: Haze };
+type Haze = { draw: WebGLProgram; show: WebGLProgram; ud: Record<string, WebGLUniformLocation | null>; us: Record<string, WebGLUniformLocation | null>; tex: WebGLTexture; fb: WebGLFramebuffer; vao: WebGLVertexArrayObject; w: number; h: number };
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string, out?: string[]) {
   const p = gl.createProgram()!;
@@ -153,9 +209,34 @@ function build(cv: HTMLCanvasElement, side: number, n: number[]): Layer {
     gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, b);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null);
   }
+  // Texture unit 0: his outline. Unit 1: the haze.
+  const smooth = (unit: number) => {
+    const t = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return t;
+  };
+  let haze: Haze | undefined;
+  if (side < 0) {
+    const [hd, hud] = program(gl, QUAD, HAZE);
+    const [hs, hus] = program(gl, QUAD, SHOW);
+    const tex = smooth(1);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    haze = { draw: hd, show: hs, ud: hud, us: hus, tex, fb, vao: gl.createVertexArray()!, w: 0, h: 0 };
+  }
+  smooth(0);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE);
-  return { cv, gl, side, n, sim, draw, vao, tf, us, ud, flip: 0 };
+  return { cv, gl, side, n, sim, draw, vao, tf, us, ud, flip: 0, haze };
 }
 
 /** Same numbers in both canvases, so a ring grain leaves one exactly when it enters the other. */
@@ -170,8 +251,8 @@ function rng(seed: number) {
 export type Particles = {
   /** How sure he is, 0..1. */
   glow: (v: number) => void;
-  /** He moved: a puff of air pushes the dust. */
-  gust: () => void;
+  /** He changed to this picture: a puff of air pushes the dust, and his shadow in the light follows. */
+  pose: (src: string) => void;
   /** Sparks and floor dust from a point (world units). */
   burst: (x: number, y: number) => void;
   /** Light on the buckle, or null when it is off. */
@@ -213,6 +294,57 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
   let feet = [0, 0, 1];
   let css = [1, 1];
 
+  // His outline, white on black, faded from one pose to the next.
+  const outline = document.createElement('canvas');
+  outline.width = 128;
+  outline.height = 96;
+  const og = outline.getContext('2d')!;
+  og.fillRect(0, 0, 128, 96);
+  let next: HTMLCanvasElement | null = null;
+  let fade = 1; // 1 = up to date
+  let sent = false;
+  const upload = () => {
+    if (next && fade < 1) {
+      fade = still ? 1 : Math.min(1, fade + 0.08);
+      og.globalAlpha = fade === 1 ? 1 : 0.3;
+      og.drawImage(next, 0, 0);
+    } else if (sent) return;
+    sent = true;
+    for (const { gl } of layers) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, outline);
+    }
+  };
+  let wanted = '';
+  const setOutline = (src: string) => {
+    if (src === wanted) return;
+    wanted = src;
+    const im = new Image();
+    im.onload = () => {
+      if (src !== wanted) return;
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 96;
+      const g = c.getContext('2d')!;
+      // Same fit as the picture on the page: feet at the bottom centre, 1 unit = the box height.
+      const box = figure.getBoundingClientRect();
+      const k = Math.min(1, box.width / box.height / (im.width / im.height) || 1);
+      const w = ((im.width / im.height) * k * 128) / 1.6;
+      const h = (k * 96) / 1.2;
+      g.drawImage(im, 64 - w / 2, 88 - h, w, h);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, 128, 96);
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = '#000';
+      g.fillRect(0, 0, 128, 96);
+      next = c;
+      fade = 0;
+      if (still) render(0);
+    };
+    im.src = src;
+  };
+
   const measure = () => {
     const c = back.getBoundingClientRect();
     const f = figure.getBoundingClientRect();
@@ -235,11 +367,39 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
   ro.observe(back);
   ro.observe(figure);
 
+  const drawHaze = (gl: WebGL2RenderingContext, z: Haze, view: number[], w: number, h: number, cv: HTMLCanvasElement) => {
+    const zw = Math.ceil(w / 4);
+    const zh = Math.ceil(h / 4);
+    gl.activeTexture(gl.TEXTURE1);
+    if (z.w !== zw || z.h !== zh) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, zw, zh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      z.w = zw;
+      z.h = zh;
+    }
+    gl.bindVertexArray(z.vao);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, z.fb);
+    gl.viewport(0, 0, zw, zh);
+    gl.useProgram(z.draw);
+    gl.uniform1i(z.ud.u_shape, 0);
+    gl.uniform1f(z.ud.u_time, clock);
+    gl.uniform1f(z.ud.u_glow, glow);
+    gl.uniform4f(z.ud.u_view, view[0], view[1], view[2], view[3]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.BLEND);
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.useProgram(z.show);
+    gl.uniform1i(z.us.u_haze, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+
   const render = (dt: number) => {
     const [w, h] = css;
     const [fx, fy, fh] = feet;
     const m = 0.35; // a margin, so grains wrap out of sight even with perspective
     const box = [-fx / fh - m, (w - fx) / fh + m, -fy / fh - m, (h - fy) / fh + m];
+    upload();
     for (const l of layers) {
       const { gl, us, ud } = l;
       if (gl.isContextLost()) continue;
@@ -265,6 +425,7 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
       gl.viewport(0, 0, l.cv.width, l.cv.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
+      if (l.haze) drawHaze(gl, l.haze, [-fx / fh, (w - fx) / fh, -fy / fh, (h - fy) / fh], w, h, l.cv);
       gl.useProgram(l.draw);
       gl.bindVertexArray(l.vao[l.flip]);
       gl.uniform1f(ud.u_time, clock);
@@ -314,6 +475,7 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
     if (layers.some((l) => l.gl.isContextLost())) return;
     try {
       layers = make();
+      sent = false;
       measure();
       if (still) render(0);
     } catch (e) {
@@ -336,7 +498,8 @@ export function startParticles(back: HTMLCanvasElement, front: HTMLCanvasElement
         render(0);
       }
     },
-    gust: () => {
+    pose: (src) => {
+      setOutline(src);
       side = -side;
       gust = [side * 1, 0.25, 2.4, 0.8];
     },

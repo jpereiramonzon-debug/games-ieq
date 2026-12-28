@@ -247,7 +247,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     );
   }, [impact]);
 
-  // GPU dust and sparks: they follow his gestures, the impacts and the light.
+  // GPU sunbeams, dust and sparks: they follow his gestures, the impacts and the light.
   const dustBack = useRef<HTMLCanvasElement>(null);
   const dustFront = useRef<HTMLCanvasElement>(null);
   const dust = useRef<Particles | null>(null);
@@ -264,7 +264,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
   }, []);
   useEffect(() => dust.current?.glow(glow), [glow]);
   useEffect(() => {
-    dust.current?.gust();
+    dust.current?.pose(`${GUARDIAN}${pose}.webp`);
     dust.current?.buckle(phase === 'won' ? buckleAt(pose) : null);
   }, [pose, phase]);
   useEffect(() => {
