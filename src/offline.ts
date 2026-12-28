@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import type { Track } from './games/bgm';
 
 const MUSIC_CACHE = 'aurapads-music-v1';
-const TRACKS: Track[] = ['menu', 'davi', 'sansao', 'pedro', 'noite', 'noe', 'jesus', 'getsemani', 'canaa', 'deserto', 'egito', 'prisao', 'reencontro', 'enigma'];
+const TRACKS: Track[] = ['menu', 'davi', 'sansao', 'pedro', 'noite', 'noe', 'jesus', 'getsemani', 'canaa', 'deserto', 'egito', 'prisao', 'reencontro', 'enigma', 'epico'];
 
 export interface OfflineState {
   /** 'unsupported': browser can't; 'preparing': saving the game; 'ready': game saved. */

@@ -19,7 +19,7 @@ import { useEffect } from 'react';
 import { engine } from '../audio/engine';
 import { get, useStore } from '../store';
 
-export type Track = 'menu' | 'davi' | 'sansao' | 'pedro' | 'noite' | 'noe' | 'jesus' | 'getsemani' | 'canaa' | 'deserto' | 'egito' | 'prisao' | 'reencontro' | 'enigma';
+export type Track = 'menu' | 'davi' | 'sansao' | 'pedro' | 'noite' | 'noe' | 'jesus' | 'getsemani' | 'canaa' | 'deserto' | 'egito' | 'prisao' | 'reencontro' | 'enigma' | 'epico';
 
 const VOL = 0.32;
 /** Music level while a character's recorded line plays (1 = normal). */

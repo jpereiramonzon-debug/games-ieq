@@ -40,7 +40,8 @@ export default function Arena({ onBack }: { onBack: () => void }) {
   const [idx, setIdx] = useState(0);
   const diff = useStore((s) => s.storyDiff);
   const foe = foes[idx];
-  useBgm(screen === 'fight' ? (foe?.boss ? 'noite' : 'sansao') : screen === 'champion' || screen === 'online' ? null : 'davi', 1);
+  // The story has its own epic score (two CC0 orchestral pieces, see public/music/CREDITS.txt).
+  useBgm(screen === 'story' ? 'epico' : screen === 'fight' ? (foe?.boss ? 'noite' : 'sansao') : screen === 'champion' || screen === 'online' ? null : 'davi', 1);
 
   const start = () => {
     const list = buildTournament(hero);
