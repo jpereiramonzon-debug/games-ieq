@@ -3,7 +3,7 @@
  * picks a hero of the good; the tournament puts only villains in front of them, ending with the
  * final boss. Screens: title, fighter select, tournament tower, fight, champion.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Lock, Shield, Swords, Users, WifiOff, X, Zap } from 'lucide-react';
 import { engine } from '../../audio/engine';
@@ -793,13 +793,7 @@ function Pad({ touch, press, ready, full }: { touch: boolean; press: (k: keyof I
   );
   return (
     <>
-      <div className="absolute bottom-3 left-[max(0.75rem,env(safe-area-inset-left))] flex items-end gap-2">
-        {btn('left', '◀', 'h-14 w-14 text-xl', 'Esquerda')}
-        <div className="flex flex-col gap-2">
-          {btn('jump', '▲', 'h-12 w-14 text-lg', 'Pular')}
-        </div>
-        {btn('right', '▶', 'h-14 w-14 text-xl', 'Direita')}
-      </div>
+      <Joystick press={press} />
       <div className="absolute bottom-3 right-[max(0.75rem,env(safe-area-inset-right))] grid grid-cols-3 grid-rows-2 gap-1.5">
         {btn('dodge', 'Esquiva', 'col-start-1 row-start-1 h-11 w-16 text-[10px]', 'Esquivar')}
         {btn('special', <Zap size={20} />, cx('col-start-2 row-start-1 h-12 w-14', ready ? 'arena-btn-ready' : 'opacity-50', full && 'arena-btn-full'), 'Golpe especial')}
@@ -808,6 +802,78 @@ function Pad({ touch, press, ready, full }: { touch: boolean; press: (k: keyof I
         {btn('light', 'Leve', 'col-start-2 col-span-2 row-start-2 h-12 text-sm arena-btn-light', 'Golpe leve')}
       </div>
     </>
+  );
+}
+
+/**
+ * Virtual joystick for phones: drag the knob sideways to walk, up to jump and down to block.
+ * The knob follows the finger (up to the rim) and springs back when released.
+ */
+function Joystick({ press }: { press: (k: keyof Input, on: boolean) => void }) {
+  const base = useRef<HTMLDivElement>(null);
+  const knob = useRef<HTMLSpanElement>(null);
+  const st = useRef({ id: -1, left: false, right: false, up: false, down: false });
+  const set = (k: 'left' | 'right' | 'up' | 'down', on: boolean) => {
+    const s = st.current;
+    if (s[k] === on) return;
+    s[k] = on;
+    if (k === 'up') {
+      // Jumping is a single press: pushing up again jumps again.
+      if (on) press('jump', true);
+    } else press(k === 'down' ? 'block' : k, on);
+    base.current?.classList.toggle(`arena-joy-${k}`, on);
+  };
+  const move = (e: ReactPointerEvent) => {
+    const b = base.current;
+    if (!b || e.pointerId !== st.current.id) return;
+    const r = b.getBoundingClientRect();
+    const rad = r.width / 2;
+    let dx = (e.clientX - (r.left + rad)) / rad;
+    let dy = (e.clientY - (r.top + rad)) / rad;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    if (knob.current) knob.current.style.transform = `translate(${dx * rad * 0.55}px, ${dy * rad * 0.55}px)`;
+    // Dead zone in the middle; diagonals walk and jump (or block) at once.
+    set('right', dx > 0.35);
+    set('left', dx < -0.35);
+    set('up', dy < -0.55);
+    set('down', dy > 0.6 && Math.abs(dx) < 0.6);
+  };
+  const end = (e: ReactPointerEvent) => {
+    if (e.pointerId !== st.current.id) return;
+    st.current.id = -1;
+    if (knob.current) knob.current.style.transform = '';
+    (['left', 'right', 'up', 'down'] as const).forEach((k) => set(k, false));
+    base.current?.classList.remove('arena-joy-on');
+  };
+  return (
+    <div
+      ref={base}
+      role="group"
+      aria-label="Direcional: arraste para andar, para cima para pular e para baixo para defender"
+      className="arena-joy absolute bottom-3 left-[max(0.75rem,env(safe-area-inset-left))] touch-none"
+      onPointerDown={(e) => {
+        e.preventDefault();
+        if (st.current.id !== -1) return;
+        st.current.id = e.pointerId;
+        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        base.current?.classList.add('arena-joy-on');
+        move(e);
+      }}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span className="arena-joy-arrow arena-joy-a-up" aria-hidden>▲</span>
+      <span className="arena-joy-arrow arena-joy-a-down" aria-hidden>▼</span>
+      <span className="arena-joy-arrow arena-joy-a-left" aria-hidden>◀</span>
+      <span className="arena-joy-arrow arena-joy-a-right" aria-hidden>▶</span>
+      <span ref={knob} className="arena-joy-knob" aria-hidden />
+    </div>
   );
 }
 

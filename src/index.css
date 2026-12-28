@@ -1359,6 +1359,86 @@ button:focus-visible {
   background: #ffe08a;
   box-shadow: 0 0 6px #ffe08a;
 }
+/* Virtual joystick of the fight (phones). */
+.arena-joy {
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, #00000000 52%, #e8b83033 53%, #00000000 56%),
+    radial-gradient(circle at 50% 40%, #3a2a1acc, #140c06dd);
+  border: 3px solid #e8b83099;
+  box-shadow:
+    0 4px 0 #000a,
+    inset 0 0 18px #000a;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.arena-joy-on {
+  border-color: #ffe08a;
+  box-shadow:
+    0 4px 0 #000a,
+    inset 0 0 18px #000a,
+    0 0 14px #ffd23a66;
+}
+.arena-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 3.4rem;
+  height: 3.4rem;
+  margin: -1.7rem 0 0 -1.7rem;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fff3c0, #e8b830 45%, #8a5a1a);
+  border: 3px solid #2a1404;
+  box-shadow:
+    0 4px 0 #000a,
+    inset 0 -4px 0 #7a4a1488;
+  transition: transform 0.12s ease-out;
+}
+.arena-joy-on .arena-joy-knob {
+  transition: none;
+}
+.arena-joy-arrow {
+  position: absolute;
+  font-size: 0.7rem;
+  line-height: 1;
+  color: #ffe9c0aa;
+  transition: color 0.1s, text-shadow 0.1s;
+}
+.arena-joy-a-up {
+  left: 50%;
+  top: 0.4rem;
+  transform: translateX(-50%);
+}
+.arena-joy-a-down {
+  left: 50%;
+  bottom: 0.4rem;
+  transform: translateX(-50%);
+}
+.arena-joy-a-left {
+  top: 50%;
+  left: 0.45rem;
+  transform: translateY(-50%);
+}
+.arena-joy-a-right {
+  top: 50%;
+  right: 0.45rem;
+  transform: translateY(-50%);
+}
+.arena-joy-up .arena-joy-a-up,
+.arena-joy-down .arena-joy-a-down,
+.arena-joy-left .arena-joy-a-left,
+.arena-joy-right .arena-joy-a-right {
+  color: #ffe08a;
+  text-shadow: 0 0 8px #ffd23a;
+}
+@media (max-height: 360px) {
+  .arena-joy {
+    width: 6.5rem;
+    height: 6.5rem;
+  }
+}
 .arena-btn {
   border-radius: 9999px;
   color: #ffe9c0;
