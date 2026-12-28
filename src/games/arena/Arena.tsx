@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Lock, Shield, Swords, Users, WifiOff, X, Zap } from 'lucide-react';
+import { ArrowLeft, BookOpen, Lock, Shield, Swords, Users, WifiOff, X, Zap } from 'lucide-react';
 import { engine } from '../../audio/engine';
 import { get, set, submitScore, useStore } from '../../store';
 import { cx, Segmented, useMedia } from '../../ui/kit';
@@ -26,13 +26,15 @@ import type { Room } from '../../net/room';
 import { useMsg, useRoomStatus } from '../david/coop/link';
 import { packInput, Playback, RemotePad, Snapper, type Side, type Snap } from './net';
 import { Online, arenaInvite } from './Online';
+import { STORY_SEEN, Story } from './Story';
 
-type Screen = 'title' | 'select' | 'ladder' | 'fight' | 'champion' | 'online';
+type Screen = 'story' | 'title' | 'select' | 'ladder' | 'fight' | 'champion' | 'online';
 
 export default function Arena({ onBack }: { onBack: () => void }) {
   // An invite link (?luta=CODE) opens the online mode ready to join.
   const [invite] = useState(arenaInvite);
-  const [screen, setScreen] = useState<Screen>(invite ? 'online' : 'title');
+  // The story plays the first time the Arena opens (an invite goes straight to the room).
+  const [screen, setScreen] = useState<Screen>(() => (invite ? 'online' : seenStory() ? 'title' : 'story'));
   const [hero, setHero] = useState<Fighter>(GOOD[0]);
   const [foes, setFoes] = useState<Fighter[]>([]);
   const [idx, setIdx] = useState(0);
@@ -50,6 +52,7 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 
   return createPortal(
     <div className="arena fixed inset-0 z-50 select-none overflow-hidden bg-[#0a0612] font-pixel text-white" role="dialog" aria-modal="true" aria-label="Arena do Bem contra o Mal">
+      {screen === 'story' && <Story onDone={() => setScreen('title')} />}
       {screen === 'title' && (
         <Title
           onPlay={() => {
@@ -60,6 +63,7 @@ export default function Arena({ onBack }: { onBack: () => void }) {
             enterFullscreen();
             setScreen('online');
           }}
+          onStory={() => setScreen('story')}
           onBack={onBack}
         />
       )}
@@ -177,7 +181,15 @@ export function TopButton({ onClick, label, children }: { onClick: () => void; l
 
 // ------------------------------------------------------------------ title
 
-function Title({ onPlay, onOnline, onBack }: { onPlay: () => void; onOnline: () => void; onBack: () => void }) {
+function seenStory() {
+  try {
+    return !!localStorage.getItem(STORY_SEEN);
+  } catch {
+    return true;
+  }
+}
+
+function Title({ onPlay, onOnline, onStory, onBack }: { onPlay: () => void; onOnline: () => void; onStory: () => void; onBack: () => void }) {
   return (
     <div className="arena-bg flex h-full flex-col items-center justify-center gap-3 overflow-y-auto p-4">
       <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2">
@@ -201,6 +213,9 @@ function Title({ onPlay, onOnline, onBack }: { onPlay: () => void; onOnline: () 
         </button>
         <button onClick={onOnline} className="rpg-wood rpg-plaque flex items-center gap-2 px-5 py-2 text-lg">
           <Users size={18} aria-hidden /> Luta online
+        </button>
+        <button onClick={onStory} className="rpg-wood flex items-center gap-1.5 px-3 py-1.5 text-sm">
+          <BookOpen size={15} aria-hidden /> História
         </button>
       </div>
       <p className="text-center text-[11px] text-white/50">“Não te deixes vencer do mal, mas vence o mal com o bem.” (Romanos 12:21)</p>
