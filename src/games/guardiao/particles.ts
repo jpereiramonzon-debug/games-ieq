@@ -17,6 +17,9 @@
  * them. The spill is worked out once per picture, in linear light, at three widths, and added in front.
  * Pale things that do not shine (beard, hood, skin, parchment) are left out.
  *
+ * Motion blur: each grain is drawn along the path it covers while a film shutter is open (1/48 s),
+ * from its simulated velocity.
+ *
  * Every particle is lit by the scene: the same sunbeams (and his shadow), the halo, and the buckle.
  * World units: 1 = his height; x right, y up from the floor, z towards the viewer; origin at his feet.
  */
@@ -114,16 +117,16 @@ void main() {
 
 const DRAW = `${COMMON}
 ${LIGHT}
-layout(location=0) in vec3 a_pos; layout(location=2) in vec4 a_seed;
+layout(location=0) in vec3 a_pos; layout(location=1) in vec3 a_vel; layout(location=2) in vec4 a_seed;
 uniform int u_kind; uniform float u_side;      // -1 behind him, +1 in front
 uniform vec2 u_size; uniform vec3 u_feet;      // canvas size; feet x, y and his height (canvas pixels)
 uniform float u_glow, u_spin, u_age, u_still; uniform vec3 u_buckle, u_from;
-out vec4 v_col; out float v_soft; out float v_hot;
+out vec4 v_col; out float v_soft; out float v_hot; out vec4 v_move; // blur direction, half its length, scale of the round part
 const float TAU = 6.2831853;
 void main() {
-  vec4 s = a_seed; vec3 p = a_pos; float size, a = 1., soft = 0.; vec3 tint = vec3(1., .86, .62);
+  vec4 s = a_seed; vec3 p = a_pos, vel = vec3(0.); float size, a = 1., soft = 0.; vec3 tint = vec3(1., .86, .62);
   if (u_kind == 0) {
-    size = mix(.0035, .009, s.y * s.y);
+    size = mix(.0035, .009, s.y * s.y); vel = a_vel;
     float tumble = pow(abs(sin(u_time * mix(.4, 1.7, s.z) + s.w * TAU)), 6.);  // flakes flash as they turn
     a = .4 + 1. * tumble;
     if (s.w > .94) { size = mix(.025, .055, s.y); a = .10; soft = 1.; }         // out of focus, close to the lens
@@ -138,7 +141,9 @@ void main() {
     float life = mix(.8, 1.9, s.y), t = u_age; if (t > life) { gl_Position = vec4(2.); gl_PointSize = 0.; return; }
     float an = s.x * TAU, up = mix(-.35, 1., s.z), q = sqrt(1. - up * up * .8), drag = (1. - exp(-t * 2.6)) / 2.6;
     vec3 dir = vec3(cos(an) * q, up + .35, sin(an) * q);
-    p = u_from + dir * mix(.7, 2., s.w) * drag; p.y = max(p.y - .42 * t * t, .006);
+    p = u_from + dir * mix(.7, 2., s.w) * drag; p.y -= .42 * t * t;
+    vel = dir * mix(.7, 2., s.w) * exp(-t * 2.6); vel.y -= .84 * t;
+    if (p.y < .006) { p.y = .006; vel.y = 0.; }
     size = mix(.005, .012, s.y) * (1. - .6 * t / life); a = 2.6 * (1. - t / life); tint = mix(vec3(1., .55, .16), vec3(1., .93, .7), exp(-t * 2.5));
   } else {
     float life = mix(.9, 1.8, s.y), t = u_age; if (t > life) { gl_Position = vec4(2.); gl_PointSize = 0.; return; }
@@ -156,17 +161,22 @@ void main() {
   gl_Position = vec4(px / u_size * 2. - 1., 0., 1.);
   float d = size * u_feet.z * lens * 2.;
   v_hot = u_kind == 2 ? 1. : u_kind == 1 ? .55 * u_glow : 0.;       // hot grains get a wide halo
-  a *= min(1., d * d / 2.56); gl_PointSize = max(d, 1.6) * (v_hot > 0. ? 4. : 1.);          // tiny grains get dimmer, not jagged
+  a *= min(1., d * d / 2.56); float core = max(d, 1.6), whole = core * (v_hot > 0. ? 4. : 1.);
+  vec2 trail = vec2(vel.x, vel.y - vel.z * .30) * lens * u_feet.z / 48.;   // path on the screen while the shutter is open
+  float len = min(length(trail), core * 9.); if (len < .5) len = 0.;
+  gl_PointSize = whole + len; v_move = vec4(len > 0. ? normalize(trail) * vec2(1., -1.) : vec2(1., 0.), len / (whole + len), (whole + len) / whole);
+  a *= pow(1. + len / core, -.6);                                   // the same light over a longer mark          // tiny grains get dimmer, not jagged
   v_col = vec4(tint * light * a, a); v_soft = soft;
 }`;
 
 const FRAG = `#version 300 es
 precision mediump float;
-in vec4 v_col; in float v_soft, v_hot; out vec4 o;
+in vec4 v_col; in float v_soft, v_hot; in vec4 v_move; out vec4 o;
 void main() {
-  vec2 q = gl_PointCoord * 2. - 1.; float r = dot(q, q); if (r > 1.) discard;
+  vec2 q = gl_PointCoord * 2. - 1.; float at = clamp(dot(q, v_move.xy), -v_move.z, v_move.z); q -= v_move.xy * at; q *= v_move.w; float r = dot(q, q); if (r > 1.) discard;
   float m = mix(exp(-r * 3.2) * (1. - r), (1. - r) * (1. - r), v_soft);
   if (v_hot > 0.) { float k = r * 16.; m = exp(-k * 3.2) + v_hot * (.16 * exp(-r * 9.) + .05 * exp(-r * 3.)) * (1. - r); }
+  at = at / max(v_move.z, 1e-4); m *= 1. - .85 * at * at * min(1., v_move.z * 3.);   // the ends of a trail fade out
   o = vec4(v_col.rgb * m, 0.);                                      // alpha 0 = added light
 }`;
 

@@ -742,7 +742,26 @@ button.rpg-wood:focus-visible {
     opacity: 0;
   }
 }
-/* Whip: the old pose squashes and blurs away, the new one stretches in and settles. */
+/* Motion blur while he changes pose (see Smear): sharp over the face, which is at the same place in every picture. */
+.gd-figure {
+  container-type: size;
+}
+.gd-smear {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask-image: radial-gradient(circle at calc(50% + 1cqh) 20cqh, rgb(0 0 0 / 0.2) 9cqh, #000 17cqh);
+}
+.gd-smear span {
+  position: absolute;
+  inset: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gd-smear {
+    display: none;
+  }
+}
+/* Whip: the old pose squashes away, the new one stretches in and settles. */
 .gd-out {
   animation: gd-out 0.16s ease-in forwards;
 }
@@ -750,22 +769,25 @@ button.rpg-wood:focus-visible {
   to {
     transform: scale(1.06, 0.9);
     opacity: 0;
-    filter: blur(3px);
   }
 }
 .gd-in {
   animation: gd-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25);
 }
+.gd-smear .gd-char {
+  filter: none;
+}
+.gd-smear .gd-in {
+  animation: gd-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards;
+}
 @keyframes gd-in {
   0% {
     transform: scale(0.92, 1.08) translateY(2%);
     opacity: 0;
-    filter: blur(3px) brightness(1.6);
   }
   45% {
     transform: scale(1.04, 0.97);
     opacity: 1;
-    filter: none;
   }
   100% {
     transform: none;

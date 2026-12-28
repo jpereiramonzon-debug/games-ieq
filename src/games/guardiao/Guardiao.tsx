@@ -373,6 +373,9 @@ function Stage({ pose, impact, glow, won }: { pose: Pose; impact: number; glow: 
   const [shown, setShown] = useState<{ cur: Pose; prev: Pose | null; n: number }>({ cur: pose, prev: null, n: 0 });
   useEffect(() => {
     setShown((s) => (s.cur === pose ? s : { cur: pose, prev: s.cur, n: s.n + 1 }));
+    // The fast part is over: drop the old picture and the motion blur.
+    const t = window.setTimeout(() => setShown((s) => (s.prev ? { ...s, prev: null } : s)), 240);
+    return () => clearTimeout(t);
   }, [pose]);
   return (
     <div className="relative flex min-h-0 items-end justify-center" style={{ '--glow': glow } as CSSProperties}>
@@ -384,11 +387,32 @@ function Stage({ pose, impact, glow, won }: { pose: Pose; impact: number; glow: 
         <div className="gd-shadow absolute bottom-[1%] left-1/2 h-[4%] w-[34%] -translate-x-1/2 rounded-[50%]" aria-hidden />
         <div className="gd-idle absolute inset-0">
           {shown.prev && <img key={`p${shown.n}`} src={`${GUARDIAN}${shown.prev}.webp`} alt="" className="gd-char gd-out" draggable={false} />}
+          {shown.prev && <Smear key={`q${shown.n}`} pose={shown.prev} move="gd-out" />}
           <img key={`c${shown.n}`} src={`${GUARDIAN}${shown.cur}.webp`} alt="O Guardião da Palavra" className={cx('gd-char', shown.n > 0 && 'gd-in')} draggable={false} />
+          {shown.prev && <Smear key={`s${shown.n}`} pose={shown.cur} move="gd-in" />}
           {won && <BuckleLight key={`b${shown.n}`} pose={shown.cur} />}
         </div>
         {impact > 0 && <Burst key={impact} />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Motion blur of a pose change, as a film camera would see it: the same movement sampled at several
+ * moments while the shutter is open (1/48 s) and averaged. Every point smears along its own path, so
+ * the feet, which do not move, stay sharp. The old picture is sampled ahead, so it never lingers. A soft hole over the face keeps it readable.
+ */
+const SAMPLES = 3;
+function Smear({ pose, move }: { pose: Pose; move: 'gd-in' | 'gd-out' }) {
+  return (
+    <div className="gd-smear" aria-hidden>
+      {Array.from({ length: SAMPLES }, (_, i) => (
+        // Opacities 1/2, 1/3, 1/4... over the picture itself give every sample the same weight.
+        <span key={i} style={{ opacity: 1 / (i + 2) }}>
+          <img src={`${GUARDIAN}${pose}.webp`} alt="" className={cx('gd-char', move)} style={{ animationDelay: `${((move === 'gd-in' ? 1 : -1) * (i + 1) * 1000) / 48 / SAMPLES}ms` }} draggable={false} />
+        </span>
+      ))}
     </div>
   );
 }
