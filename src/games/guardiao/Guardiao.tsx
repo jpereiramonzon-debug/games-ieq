@@ -71,6 +71,16 @@ const ALL_POSES: Pose[] = [
   'bracos',
 ];
 
+/**
+ * Where the golden buckle is in the pictures shown after a right guess: picture width and height,
+ * then the buckle's centre and radius (all in pixels of the picture). Measure again if they change.
+ */
+const BUCKLE: Partial<Record<Pose, [number, number, number, number, number]>> = {
+  comemora: [405, 510, 203, 273, 17],
+  aplaudindo: [282, 499, 168.5, 283.5, 15.5],
+  risada: [314, 501, 172.5, 262, 16.5],
+};
+
 const QTEXT = new Map(QUESTIONS.map((q) => [q.k, q.q]));
 const ANSWERS: { a: Answer; label: string; key: string }[] = [
   { a: 1, label: 'Sim', key: '1' },
@@ -234,7 +244,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     <div ref={screen} className="gd-screen fixed inset-0 z-40 overflow-hidden text-[#2b1808]">
       <Backdrop />
       <div className="relative z-10 grid h-full grid-rows-[minmax(0,44%)_1fr] landscape:grid-cols-[minmax(0,42%)_1fr] landscape:grid-rows-1">
-        <Stage pose={pose} impact={impact} glow={phase === 'guess' || phase === 'won' ? 1 : Math.min(1, 0.25 + lead)} />
+        <Stage pose={pose} impact={impact} won={phase === 'won'} glow={phase === 'guess' || phase === 'won' ? 1 : Math.min(1, 0.25 + lead)} />
         <section
           className="relative flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 landscape:justify-center landscape:py-3 landscape:pr-[max(0.75rem,env(safe-area-inset-right))]"
           aria-live="polite"
@@ -320,7 +330,7 @@ function Backdrop() {
 }
 
 /** The Guardian: idle breathing, whip pose changes, a rune circle and his shadow on the floor. */
-function Stage({ pose, impact, glow }: { pose: Pose; impact: number; glow: number }) {
+function Stage({ pose, impact, glow, won }: { pose: Pose; impact: number; glow: number; won: boolean }) {
   const [shown, setShown] = useState<{ cur: Pose; prev: Pose | null; n: number }>({ cur: pose, prev: null, n: 0 });
   useEffect(() => {
     setShown((s) => (s.cur === pose ? s : { cur: pose, prev: s.cur, n: s.n + 1 }));
@@ -336,10 +346,37 @@ function Stage({ pose, impact, glow }: { pose: Pose; impact: number; glow: numbe
         <div className="gd-idle absolute inset-0">
           {shown.prev && <img key={`p${shown.n}`} src={`${GUARDIAN}${shown.prev}.webp`} alt="" className="gd-char gd-out" draggable={false} />}
           <img key={`c${shown.n}`} src={`${GUARDIAN}${shown.cur}.webp`} alt="O Guardião da Palavra" className={cx('gd-char', shown.n > 0 && 'gd-in')} draggable={false} />
+          {won && <BuckleLight key={`b${shown.n}`} pose={shown.cur} />}
         </div>
         {impact > 0 && <Burst key={impact} />}
       </div>
     </div>
+  );
+}
+
+/** He guessed right: the buckle lights up. Drawn like the picture (same fit), so it stays on the buckle. */
+function BuckleLight({ pose }: { pose: Pose }) {
+  const b = BUCKLE[pose];
+  if (!b) return null;
+  const [w, h, x, y, r] = b;
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMax meet" className="gd-buckle" aria-hidden>
+      <defs>
+        <radialGradient id="gd-buckle-light">
+          <stop offset="0" stopColor="#fffbe0" />
+          <stop offset="0.16" stopColor="#ffeaa0" stopOpacity="0.8" />
+          <stop offset="0.45" stopColor="#ffc64a" stopOpacity="0.3" />
+          <stop offset="1" stopColor="#ffb030" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <g style={{ transformOrigin: `${x}px ${y}px` }} className="gd-buckle-in">
+        <g style={{ transformOrigin: `${x}px ${y}px` }} className="gd-buckle-pulse">
+          <circle cx={x} cy={y} r={r * 4.6} fill="url(#gd-buckle-light)" />
+          <path d={`M${x} ${y - r * 5}L${x + r * 0.22} ${y}L${x} ${y + r * 5}L${x - r * 0.22} ${y}ZM${x - r * 5} ${y}L${x} ${y - r * 0.22}L${x + r * 5} ${y}L${x} ${y + r * 0.22}Z`} fill="#fff4c0" fillOpacity="0.75" />
+        </g>
+      </g>
+      <circle cx={x} cy={y} r={r} fill="none" stroke="#ffe08a" strokeWidth={r * 0.2} style={{ transformOrigin: `${x}px ${y}px` }} className="gd-buckle-ring" />
+    </svg>
   );
 }
 

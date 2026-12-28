@@ -630,20 +630,23 @@ button.rpg-wood:focus-visible {
 }
 @keyframes gd-halo {
   50% {
-    transform: translateX(-50%) scale(1.06);
+    transform: scale(1.06);
   }
 }
 .gd-runes {
-  transform: translateX(-50%) perspective(400px) rotateX(72deg);
+  /* Centred by its -translate-x-1/2 class: only the tilt goes here. */
+  transform: perspective(400px) rotateX(72deg);
   transform-origin: 50% 100%;
   filter: drop-shadow(0 0 6px #ffc84a99);
 }
 .gd-spin {
   animation: gd-spin 40s linear infinite;
+  transform-box: fill-box;
   transform-origin: center;
 }
 .gd-spin-rev {
   animation: gd-spin 26s linear infinite reverse;
+  transform-box: fill-box;
   transform-origin: center;
 }
 @keyframes gd-spin {
@@ -657,7 +660,7 @@ button.rpg-wood:focus-visible {
 }
 @keyframes gd-shadow {
   50% {
-    transform: translateX(-50%) scaleX(0.92);
+    transform: scaleX(0.92);
     opacity: 0.8;
   }
 }
@@ -693,6 +696,51 @@ button.rpg-wood:focus-visible {
   transform-origin: 50% 100%;
   user-select: none;
   filter: drop-shadow(0 0 1px #0008);
+}
+/* The buckle lighting up when he guesses right. */
+.gd-buckle {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.gd-buckle-in {
+  animation: gd-buckle-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) 0.12s backwards;
+}
+@keyframes gd-buckle-in {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  35% {
+    transform: scale(1.9);
+    opacity: 1;
+  }
+}
+.gd-buckle-pulse {
+  animation: gd-buckle-pulse 1.5s ease-in-out infinite;
+}
+@keyframes gd-buckle-pulse {
+  50% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+}
+.gd-buckle-ring {
+  opacity: 0;
+  animation: gd-buckle-ring 0.9s ease-out 0.15s;
+}
+@keyframes gd-buckle-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(9);
+    opacity: 0;
+  }
 }
 /* Whip: the old pose squashes and blurs away, the new one stretches in and settles. */
 .gd-out {
@@ -810,6 +858,9 @@ button.rpg-wood:focus-visible {
 }
 @media (prefers-reduced-motion: reduce) {
   .gd-idle,
+  .gd-buckle-in,
+  .gd-buckle-pulse,
+  .gd-buckle-ring,
   .gd-drift,
   .gd-halo,
   .gd-spin,
