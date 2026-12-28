@@ -19,72 +19,28 @@ import { ENTRIES, QUESTIONS, written, type Entry } from './data';
 import { conflicts, MAX_QUESTIONS, nextQuestion, posterior, shouldGuess, val, type Answer, type State } from './engine';
 import { startParticles, type Particles } from './particles';
 
-export const GUARDIAN = '/media/guardiao/';
-export type Pose =
-  | 'acenando'
-  | 'segredo'
-  | 'pensando'
-  | 'lendo'
-  | 'atencao'
-  | 'escrevendo'
-  | 'lupa'
-  | 'desconfiado'
-  | 'mente'
-  | 'eureka'
-  | 'ampulheta'
-  | 'ombros'
-  | 'apontando'
-  | 'revelacao'
-  | 'comemora'
-  | 'aplaudindo'
-  | 'risada'
-  | 'facepalm'
-  | 'espere'
-  | 'gratidao'
-  | 'ops'
-  | 'surpreso'
-  | 'confuso'
-  | 'bracos';
-const ALL_POSES: Pose[] = [
-  'acenando',
-  'segredo',
-  'pensando',
-  'lendo',
-  'atencao',
-  'escrevendo',
-  'lupa',
-  'desconfiado',
-  'mente',
-  'eureka',
-  'ampulheta',
-  'ombros',
-  'apontando',
-  'revelacao',
-  'comemora',
-  'aplaudindo',
-  'risada',
-  'facepalm',
-  'espere',
-  'gratidao',
-  'ops',
-  'surpreso',
-  'confuso',
-  'bracos',
-];
+export const GUARDIAN = '/media/guardiao-3d/';
+const ALL_POSES = ['acenando', 'ampulheta', 'aplaudindo', 'apontando', 'atencao', 'bracos', 'comemora', 'confuso'] as const;
+export type Pose = (typeof ALL_POSES)[number];
 
 /**
- * Where the golden buckle is in the pictures shown after a right guess: picture width and height,
- * then the buckle's centre and radius (all in pixels of the picture). Measure again if they change.
+ * Where the golden buckle is in each picture: picture width and height, then the buckle's centre and
+ * radius (all in pixels of the picture). Measure again if the pictures change.
  */
-const BUCKLE: Partial<Record<Pose, [number, number, number, number, number]>> = {
-  comemora: [405, 510, 203, 273, 17],
-  aplaudindo: [282, 499, 168.5, 283.5, 15.5],
-  risada: [314, 501, 172.5, 262, 16.5],
+const BUCKLE: Record<Pose, [number, number, number, number, number]> = {
+  acenando: [700, 1006, 357, 533, 33],
+  ampulheta: [638, 990, 325, 515, 33],
+  aplaudindo: [564, 998, 338, 539, 32],
+  apontando: [650, 1000, 325, 530, 32],
+  atencao: [610, 994, 336, 537, 32],
+  bracos: [548, 1004, 334, 532, 30],
+  comemora: [810, 1020, 446, 541, 32],
+  confuso: [588, 996, 329, 538, 32],
 };
 
 /** The buckle in the units of the particles: from his feet, 1 = his height. */
 const buckleAt = (pose: Pose): [number, number] => {
-  const [w, h, x, y] = BUCKLE[pose] ?? [1, 1, 0.5, 0.54, 0];
+  const [w, h, x, y] = BUCKLE[pose];
   return [(x - w / 2) / h, 1 - y / h];
 };
 
@@ -103,9 +59,9 @@ type Phase = 'intro' | 'ask' | 'think' | 'guess' | 'won' | 'wrong' | 'lost' | 't
 
 /** Poses while asking, from unsure to almost sure. */
 const ASKING: Pose[][] = [
-  ['pensando', 'lendo', 'atencao', 'escrevendo', 'confuso'],
-  ['lupa', 'desconfiado', 'atencao', 'lendo'],
-  ['mente', 'eureka', 'lupa'],
+  ['confuso', 'atencao', 'ampulheta'],
+  ['bracos', 'confuso', 'atencao'],
+  ['apontando', 'bracos', 'atencao'],
 ];
 
 export default function Guardiao({ onBack }: { onBack: () => void }) {
@@ -124,7 +80,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
   // All poses are fetched up front so a change never waits for the network.
   useEffect(() => {
     for (const p of ALL_POSES) new Image().src = `${GUARDIAN}${p}.webp`;
-    later(1400, () => setPose((p) => (p === 'acenando' ? 'segredo' : p)));
+    later(1400, () => setPose((p) => (p === 'acenando' ? 'apontando' : p)));
   }, []);
 
   const post = useMemo(() => posterior(st), [st]);
@@ -135,10 +91,10 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     if (shouldGuess(s, p) && p[0].p > 0) {
       engine.fx('riser');
       setGuess(p[0].e);
-      setPose('apontando');
+      setPose('ampulheta');
       setPhase('guess');
       later(650, () => {
-        setPose('revelacao');
+        setPose('apontando');
         setImpact((n) => n + 1);
         engine.fx('impact');
       });
@@ -147,7 +103,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     const k = nextQuestion(s, p);
     if (!k) {
       setPhase('lost');
-      setPose('gratidao');
+      setPose('aplaudindo');
       return;
     }
     const band = p[0].p > 0.55 ? 2 : p[0].p > 0.2 ? 1 : 0;
@@ -173,7 +129,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     const s = { ...st, steps: [...st.steps, { k: q, a }] };
     setSt(s);
     setPhase('think');
-    setPose(a === null ? 'ombros' : s.steps.length % 2 ? 'escrevendo' : 'ampulheta');
+    setPose(a === null ? 'confuso' : s.steps.length % 2 ? 'bracos' : 'ampulheta');
     later(a === null ? 650 : 520, () => askNext(s));
   };
 
@@ -182,7 +138,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     engine.sfx('bump');
     const s = { ...st, steps: st.steps.slice(0, -1) };
     setSt(s);
-    setPose('ops');
+    setPose('confuso');
     later(450, () => {
       setQ(st.steps[st.steps.length - 1].k);
       setPose('atencao');
@@ -196,7 +152,7 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     setPose('comemora');
     setImpact((n) => n + 1);
     later(1600, () => setPose('aplaudindo'));
-    later(3400, () => setPose('risada'));
+    later(3400, () => setPose('acenando'));
   };
 
   const wrong = () => {
@@ -204,13 +160,13 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     const s = { ...st, rejected: [...st.rejected, guess!.id] };
     setSt(s);
     setPhase('wrong');
-    setPose('facepalm');
+    setPose('confuso');
     later(1100, () => {
-      setPose('espere');
+      setPose('atencao');
       if (s.rejected.length >= 3 || s.steps.length >= MAX_QUESTIONS + 8) {
         later(700, () => {
           setPhase('lost');
-          setPose('gratidao');
+          setPose('aplaudindo');
         });
       } else later(800, () => askNext(s));
     });
@@ -301,8 +257,8 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
               onPick={(e) => {
                 setTold(e);
                 setPhase('told');
-                setPose(e === 'none' ? 'ops' : 'lendo');
-                if (e !== 'none') later(1500, () => setPose('gratidao'));
+                setPose(e === 'none' ? 'confuso' : 'atencao');
+                if (e !== 'none') later(1500, () => setPose('aplaudindo'));
               }}
             />
           )}
@@ -419,9 +375,7 @@ function Smear({ pose, move }: { pose: Pose; move: 'gd-in' | 'gd-out' }) {
 
 /** He guessed right: the buckle lights up. Drawn like the picture (same fit), so it stays on the buckle. */
 function BuckleLight({ pose }: { pose: Pose }) {
-  const b = BUCKLE[pose];
-  if (!b) return null;
-  const [w, h, x, y, r] = b;
+  const [w, h, x, y, r] = BUCKLE[pose];
   return (
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMax meet" className="gd-buckle" aria-hidden>
       <defs>

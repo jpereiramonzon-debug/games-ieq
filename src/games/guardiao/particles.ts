@@ -293,7 +293,7 @@ function spillOf(g: CanvasRenderingContext2D) {
     if (mx < 0.35 || r < mx) continue;
     const hue = (60 * (gr - b)) / (mx - mn + 1e-4);
     const ramp = (x: number, lo: number, hi: number) => Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
-    const gold = ramp((mx - mn) / mx, 0.54, 0.7) * ramp(hue, 27, 32) * ramp(62 - hue, 0, 6) * a;
+    const gold = ramp((mx - mn) / mx, 0.52, 0.66) * ramp(hue, 28, 33) * ramp(62 - hue, 0, 6) * a;
     const hot = gold * (0.35 + 2.4 * mx ** 4);
     src[i * 3] = hot;
     src[i * 3 + 1] = hot * 0.72;

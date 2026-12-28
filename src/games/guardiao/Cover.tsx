@@ -2,7 +2,7 @@
 export function GuardiaoCover() {
   return (
     <span className="gd-cover">
-      <img src="/media/guardiao/revelacao.webp" alt="" loading="lazy" decoding="async" />
+      <img src="/media/guardiao-3d/acenando.webp" alt="" loading="lazy" decoding="async" />
     </span>
   );
 }
