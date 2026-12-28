@@ -7,7 +7,7 @@
  * is a quick squash-and-stretch "whip", the camera drifts slowly, a rune circle turns under his
  * feet and dust motes rise through the light.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, BookOpen, RotateCcw, Search, Undo2, X } from 'lucide-react';
 import { engine } from '../../audio/engine';
@@ -17,6 +17,7 @@ import { cx } from '../../ui/kit';
 import { PixelTitle } from '../../ui/PixelTitle';
 import { ENTRIES, QUESTIONS, written, type Entry } from './data';
 import { conflicts, MAX_QUESTIONS, nextQuestion, posterior, shouldGuess, val, type Answer, type State } from './engine';
+import { startParticles, type Particles } from './particles';
 
 export const GUARDIAN = '/media/guardiao/';
 export type Pose =
@@ -79,6 +80,12 @@ const BUCKLE: Partial<Record<Pose, [number, number, number, number, number]>> = 
   comemora: [405, 510, 203, 273, 17],
   aplaudindo: [282, 499, 168.5, 283.5, 15.5],
   risada: [314, 501, 172.5, 262, 16.5],
+};
+
+/** The buckle in the units of the particles: from his feet, 1 = his height. */
+const buckleAt = (pose: Pose): [number, number] => {
+  const [w, h, x, y] = BUCKLE[pose] ?? [1, 1, 0.5, 0.54, 0];
+  return [(x - w / 2) / h, 1 - y / h];
 };
 
 const QTEXT = new Map(QUESTIONS.map((q) => [q.k, q.q]));
@@ -240,11 +247,37 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
     );
   }, [impact]);
 
+  // GPU dust and sparks: they follow his gestures, the impacts and the light.
+  const dustBack = useRef<HTMLCanvasElement>(null);
+  const dustFront = useRef<HTMLCanvasElement>(null);
+  const dust = useRef<Particles | null>(null);
+  const [plain, setPlain] = useState(false); // no WebGL2: simple motes instead
+  const glow = phase === 'guess' || phase === 'won' ? 1 : Math.min(1, 0.25 + lead);
+  useEffect(() => {
+    const d = startParticles(dustBack.current!, dustFront.current!, screen.current!.querySelector<HTMLElement>('.gd-figure')!);
+    dust.current = d;
+    if (!d) setPlain(true);
+    return () => {
+      d?.stop();
+      dust.current = null;
+    };
+  }, []);
+  useEffect(() => dust.current?.glow(glow), [glow]);
+  useEffect(() => {
+    dust.current?.gust();
+    dust.current?.buckle(phase === 'won' ? buckleAt(pose) : null);
+  }, [pose, phase]);
+  useEffect(() => {
+    if (impact) dust.current?.burst(...(phase === 'won' ? buckleAt(pose) : ([0, 0.62] as [number, number])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new impact throws sparks
+  }, [impact]);
+
   return createPortal(
     <div ref={screen} className="gd-screen fixed inset-0 z-40 overflow-hidden text-[#2b1808]">
-      <Backdrop />
+      <Backdrop dust={dustBack} plain={plain} />
       <div className="relative z-10 grid h-full grid-rows-[minmax(0,44%)_1fr] landscape:grid-cols-[minmax(0,42%)_1fr] landscape:grid-rows-1">
-        <Stage pose={pose} impact={impact} won={phase === 'won'} glow={phase === 'guess' || phase === 'won' ? 1 : Math.min(1, 0.25 + lead)} />
+        <Stage pose={pose} impact={impact} won={phase === 'won'} glow={glow} />
+        <canvas ref={dustFront} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />
         <section
           className="relative flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 landscape:justify-center landscape:py-3 landscape:pr-[max(0.75rem,env(safe-area-inset-right))]"
           aria-live="polite"
@@ -291,8 +324,21 @@ export default function Guardiao({ onBack }: { onBack: () => void }) {
 
 // ------------------------------------------------------------------ scene
 
-/** Night-blue temple light, a slow camera drift and rising dust. */
-function Backdrop() {
+/** Night-blue temple light, a slow camera drift and dust in the air (see particles.ts). */
+function Backdrop({ dust, plain }: { dust: RefObject<HTMLCanvasElement | null>; plain: boolean }) {
+  return (
+    <div className="gd-backdrop absolute inset-0" aria-hidden>
+      <div className="gd-drift absolute inset-[-4%]">
+        <div className="gd-arches absolute inset-0" />
+      </div>
+      <canvas ref={dust} className="absolute inset-0 h-full w-full" />
+      {plain && <Motes />}
+    </div>
+  );
+}
+
+/** Simple rising motes, for devices without WebGL2. */
+function Motes() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
@@ -319,14 +365,7 @@ function Backdrop() {
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
   }, []);
-  return (
-    <div className="gd-backdrop absolute inset-0" aria-hidden>
-      <div className="gd-drift absolute inset-[-4%]">
-        <div className="gd-arches absolute inset-0" />
-      </div>
-      <canvas ref={ref} className="pixelated absolute inset-0 h-full w-full" />
-    </div>
-  );
+  return <canvas ref={ref} className="pixelated absolute inset-0 h-full w-full" />;
 }
 
 /** The Guardian: idle breathing, whip pose changes, a rune circle and his shadow on the floor. */
@@ -338,7 +377,7 @@ function Stage({ pose, impact, glow, won }: { pose: Pose; impact: number; glow: 
   return (
     <div className="relative flex min-h-0 items-end justify-center" style={{ '--glow': glow } as CSSProperties}>
       <div className="gd-halo absolute left-1/2 top-[8%] aspect-square w-[min(90%,60vh)] -translate-x-1/2 rounded-full" aria-hidden />
-      <div className="relative mb-[4%] h-[94%] w-full">
+      <div className="gd-figure relative mb-[4%] h-[94%] w-full">
         <div className="gd-runes absolute bottom-[-1%] left-1/2 aspect-square w-[min(80%,44vh)] -translate-x-1/2" aria-hidden>
           <Runes />
         </div>
