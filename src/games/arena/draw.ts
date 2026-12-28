@@ -6,7 +6,8 @@ import { drawStageHD } from './stages';
 import { FLOOR, type Fight, type FState } from './engine';
 import type { Fighter, StageId } from './fighters';
 import { ensureAnim, type PixelSheetMeta } from './px/sheet';
-import { ANIM_DEFS, PHASES, type AnimName } from './px/anims';
+import { ANIM_DEFS, EXTRA_DEFS, PHASES, animDef, type AnimName, type AnyAnim, type ExtraName } from './px/anims';
+import { CINE, CINE_WIND, kitOf, skillOf, specOf } from './kits';
 import { movesOf } from './moves';
 
 
@@ -46,52 +47,115 @@ export function pixelSheet(f: Fighter, anim: AnimName = 'idle'): { img: HTMLCanv
 /** Remembers when a fighter touched down, to play the landing frames. */
 const landing = new WeakMap<FState, { air: boolean; at: number }>();
 
-/** Which animation and frame of the sheet shows a fighter's current state. */
-export function pixelFrame(s: FState, t: number): { anim: AnimName; i: number } {
-  const at = (anim: AnimName, time: number) => {
-    const d = ANIM_DEFS[anim];
-    const i = Math.floor(time * d.fps);
-    return { anim, i: d.loop ? i % d.frames : Math.min(d.frames - 1, i) };
-  };
+/** True for a moment after a fighter touches down (0..1 through the landing, or -1). */
+export function touchdown(s: FState, t: number) {
   const air = s.y < FLOOR - 1;
   const l = landing.get(s) ?? { air: false, at: -9 };
   if (l.air && !air) l.at = t;
   l.air = air;
   landing.set(s, l);
+  return t - l.at < 0.18 ? (t - l.at) / 0.18 : -1;
+}
+
+export interface Look {
+  anim: AnyAnim;
+  i: number;
+  /** The frame it is turning into, and how far along (used by the 3D sheets for smooth motion). */
+  j?: number;
+  mix?: number;
+}
+
+/**
+ * Which animation and frame shows a fighter's current state. The blows follow their own timing
+ * (wind-up, hit, recovery); the moves of the heroes' kits have animations only the 3D sheets have.
+ */
+export function frameOf(s: FState, t: number, f?: Fight): Look {
+  const at = (anim: AnyAnim, time: number): Look => {
+    const d = animDef(anim);
+    const p = Math.max(0, time * d.fps);
+    const i = Math.floor(p);
+    const mix = p - i;
+    return d.loop ? { anim, i: i % d.frames, j: (i + 1) % d.frames, mix } : { anim, i: Math.min(d.frames - 1, i), j: Math.min(d.frames - 1, i + 1), mix };
+  };
+  /** Progress 0..1 through the whole animation. */
+  const along = (anim: AnyAnim, k: number): Look => {
+    const n = animDef(anim).frames;
+    const p = Math.max(0, Math.min(0.999, k)) * n;
+    const i = Math.floor(p);
+    return { anim, i, j: Math.min(n - 1, i + 1), mix: p - i };
+  };
+  const landed = touchdown(s, t);
+  const air = s.y < FLOOR - 1;
   switch (s.mode) {
     case 'attack': {
       const a = s.atk;
       if (!a) return at('idle', s.anim);
-      // The blow's own timing picks the frame inside each phase (wind-up, hit, recovery).
-      const anim: AnimName = a.kind === 'heavy' ? 'heavy' : 'attack';
-      const ph = PHASES[anim];
-      const pick = (list: readonly number[], p: number) => list[Math.min(list.length - 1, Math.floor(Math.max(0, p) * list.length))];
+      const anim: AnyAnim = a.fin ? (a.fin === 1 ? 'fin1' : 'fin2') : a.kind === 'heavy' ? 'heavy' : a.alt ? 'attack2' : 'attack';
+      const ph = PHASES[anim as keyof typeof PHASES];
+      const pick = (list: readonly number[], p: number): Look => {
+        const q = Math.max(0, Math.min(0.999, p)) * list.length;
+        const i = Math.floor(q);
+        const all = [...ph.startup, ...ph.active, ...ph.recover];
+        return { anim, i: list[i], j: all[Math.min(all.length - 1, (all as number[]).indexOf(list[i]) + 1)], mix: q - i };
+      };
       const e = s.t - a.startup;
-      if (e < 0) return { anim, i: pick(ph.startup, s.t / Math.max(0.01, a.startup)) };
-      if (e < a.active) return { anim, i: pick(ph.active, e / Math.max(0.01, a.active)) };
-      return { anim, i: pick(ph.recover, (e - a.active) / Math.max(0.01, a.recover)) };
+      if (e < 0) return pick(ph.startup, s.t / Math.max(0.01, a.startup));
+      if (e < a.active) return pick(ph.active, e / Math.max(0.01, a.active));
+      return pick(ph.recover, (e - a.active) / Math.max(0.01, a.recover));
     }
-    case 'special':
-      return { anim: 'power', i: Math.min(ANIM_DEFS.power.frames - 1, Math.floor((s.t / 0.6) * ANIM_DEFS.power.frames)) };
+    case 'special': {
+      if (s.skill === 'u') {
+        // The supreme: wind-up, the held power, and the finish timed to the last blow.
+        const c = f?.cine;
+        if (!c) return along('ult', 0);
+        if (c.t < CINE_WIND) return along('ult', (c.t / CINE_WIND) * 0.4);
+        const last = CINE[c.id].ticks[CINE[c.id].ticks.length - 1];
+        const e = c.t - CINE_WIND;
+        if (e < last - 0.18) {
+          const p = (e * 7) % 4;
+          const k = p < 2 ? p : 4 - p;
+          return { anim: 'ult', i: 4 + Math.floor(Math.min(1.99, k)), j: 4 + Math.min(2, Math.floor(k) + 1), mix: k % 1 };
+        }
+        return along('ult', 0.7 + Math.min(0.3, ((e - last + 0.18) / 0.62) * 0.3));
+      }
+      const own = skillOf(s);
+      if (!own) return along('power', s.t / 0.6);
+      const anim: AnyAnim = s.skill === 'f' ? 'skillf' : 'skilld';
+      if (own.kind === 'grab') return s.grabT > 0 ? along(anim, 0.25 + (s.grabT / 0.6) * 0.5) : s.t < 0.36 ? along(anim, (s.t / 0.36) * 0.25) : along(anim, 0.75 + ((s.t - 0.36) / 0.26) * 0.25);
+      if (own.kind === 'counter') return s.counterT > 0 ? along(anim, Math.min(0.5, s.t * 2.5)) : along(anim, 0.5 + (0.25 - Math.min(0.25, Math.max(0, own.time - s.t))) * 2);
+      return along(anim, s.t / own.time);
+    }
     case 'block':
       return { anim: 'block', i: s.flash > 0 ? 1 : 0 };
     case 'dodge':
-      return { anim: 'dodge', i: Math.min(ANIM_DEFS.dodge.frames - 1, Math.floor((s.t / 0.3) * ANIM_DEFS.dodge.frames)) };
+      return along('dodge', s.t / 0.3);
     case 'hurt':
-      return { anim: 'hurt', i: Math.min(ANIM_DEFS.hurt.frames - 1, Math.floor((s.t / 0.3) * ANIM_DEFS.hurt.frames)) };
-    case 'stun':
-      return { anim: 'hurt', i: Math.floor(s.anim * 4) % 2 };
+      // Knocked off their feet: the first frames of the fall, by how it flies.
+      if (air && FLOOR - s.y > 10) return { anim: 'death', i: s.vy < 0 ? 1 : 2, j: s.vy < 0 ? 2 : 3, mix: 0 };
+      return along('hurt', s.t / 0.3);
+    case 'stun': {
+      const p = s.anim * 4;
+      return { anim: 'hurt', i: Math.floor(p) % 2, j: (Math.floor(p) + 1) % 2, mix: p % 1 };
+    }
     case 'ko':
       return at('death', s.t);
     case 'win':
       return at('win', s.anim);
     default:
       if (air) return s.vy < -60 ? { anim: 'jump', i: s.vy < -180 ? 1 : 2 } : at('fall', s.anim);
-      if (t - l.at < 0.18) return { anim: 'land', i: Math.min(2, Math.floor(((t - l.at) / 0.18) * 3)) };
+      if (landed >= 0) return along('land', landed);
       if (Math.abs(s.vx) > 80) return at('run', s.anim);
-      if (Math.abs(s.vx) > 8) return at('walk', s.anim);
+      if (Math.abs(s.vx) > 8) return at('walk', s.vx * s.face > 0 ? s.anim : 1e4 - s.anim);
       return at('idle', s.anim);
   }
+}
+
+/** The same for the pixel sheets, which have fewer animations. */
+export function pixelFrame(s: FState, t: number, f?: Fight): { anim: AnimName; i: number } {
+  const { anim, i } = frameOf(s, t, f);
+  if (!(anim in EXTRA_DEFS)) return { anim: anim as AnimName, i };
+  const d = EXTRA_DEFS[anim as ExtraName];
+  return { anim: d.like, i: Math.min(ANIM_DEFS[d.like].frames - 1, Math.floor((i / d.frames) * ANIM_DEFS[d.like].frames)) };
 }
 
 /** Motion arc in front of the fist or weapon while a blow is out (a pixel smear). */
@@ -153,7 +217,7 @@ function sprite(ctx: Ctx, s: FState, anim: AnimName, i: number, x: number, y: nu
   ctx.restore();
 }
 
-export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
+export function drawFighter(ctx: Ctx, f: Fight, s: FState, t: number) {
   const k = BODY * s.size;
   // Shadow on the floor.
   const lift = Math.max(0, FLOOR - s.y);
@@ -163,7 +227,7 @@ export function drawFighter(ctx: Ctx, _f: Fight, s: FState, t: number) {
   ctx.fill();
   if (s.f.aura) aura(ctx, s, s.f.aura, t);
   dust(ctx, s, t);
-  const { anim, i } = pixelFrame(s, t);
+  const { anim, i } = pixelFrame(s, t, f);
   // Afterimages: the last few positions fade behind a fighter moving fast.
   const trail = ghosts.get(s) ?? [];
   if (fast(s) && (!trail.length || t - trail[trail.length - 1].at > 0.035)) trail.push({ x: s.x, y: s.y, anim, i, face: s.face, at: t });
@@ -266,7 +330,7 @@ function overlays(ctx: Ctx, s: FState, t: number, k: number) {
     ctx.stroke();
   }
   // Rays of light around Jesus while the light shines.
-  const st = movesOf(s.f.id).special;
+  const st = specOf(s);
   if (s.mode === 'special' && st.kind === 'flash' && st.style === 'light' && s.t > 0.18) {
     const p = Math.min(1, (s.t - 0.18) / 0.4);
     ctx.globalAlpha = 0.6 * (1 - p);
@@ -304,7 +368,24 @@ export function drawDarken(ctx: Ctx, f: Fight, w: number) {
   ctx.globalAlpha = 1;
 }
 
+/** The supremes of the heroes' kits on phones without WebGL2: light, darkness and the blow. */
+function drawCine(ctx: Ctx, f: Fight) {
+  const c = f.cine;
+  const u = c && kitOf(c.id)?.u;
+  if (!c || !u) return;
+  const e = c.t - CINE_WIND;
+  const s = f[c.by];
+  if (e < 0) return glowAt(ctx, s.x, s.y - 50 * s.size, 40 + c.t * 40, u.glow, 0.7);
+  const { ticks } = CINE[c.id];
+  const near = Math.max(0, ...ticks.map((k) => 1 - Math.abs(e - k) * 5));
+  glowAt(ctx, c.x, FLOOR - 50, 50 + 40 * near, u.color, 0.5 + 0.5 * near);
+  ctx.globalAlpha = 0.5 * near;
+  r(ctx, c.x - 14, 0, 28, FLOOR, u.glow);
+  ctx.globalAlpha = 1;
+}
+
 export function drawEffects(ctx: Ctx, f: Fight, t: number) {
+  drawCine(ctx, f);
   for (const b of f.strikes) drawStrike(ctx, b, t);
   for (const p of f.shots) drawShot(ctx, p, t);
   for (const g of f.rings) {
@@ -324,7 +405,8 @@ export function drawEffects(ctx: Ctx, f: Fight, t: number) {
 }
 
 /** Floating texts (combo, block, special names) with a dark outline. */
-export function drawPops(ctx: Ctx, f: Fight, font: string) {
+/** `at` maps a place of the fight to the screen (the 3D view has a camera). */
+export function drawPops(ctx: Ctx, f: Fight, font: string, at: (x: number, y: number) => [number, number] = (x, y) => [x, y]) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const p of f.pops) {
@@ -334,9 +416,10 @@ export function drawPops(ctx: Ctx, f: Fight, font: string) {
     ctx.font = `${Math.round((p.big ? 12 : 9) * grow)}px ${font}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#1a0a04';
-    ctx.strokeText(p.text, p.x, p.y);
+    const [x, y] = at(p.x, p.y);
+    ctx.strokeText(p.text, x, y);
     ctx.fillStyle = p.color;
-    ctx.fillText(p.text, p.x, p.y);
+    ctx.fillText(p.text, x, y);
   }
   ctx.globalAlpha = 1;
 }
@@ -397,6 +480,10 @@ function drawStrike(ctx: Ctx, b: Strike, t: number) {
       ctx.lineTo(b.x - 2, FLOOR - h);
       ctx.lineTo(b.x + 1, FLOOR);
       ctx.fill();
+      break;
+    }
+    case 'sheaf': {
+      drawSheaf(ctx, b.x, FLOOR - 6, 1.6 * Math.min(1, p * 5));
       break;
     }
     case 'torch': {
@@ -501,6 +588,17 @@ function drawSeal(ctx: Ctx, x: number, y: number, k: number, t: number) {
 function drawShot(ctx: Ctx, p: Shot, t: number) {
   if (p.t < 0) return;
   const dir = Math.sign(p.vx) || 1;
+  if (p.kind === 'wall' || p.style === 'serpent') {
+    // Pillar of fire that stays, or the staff turned serpent.
+    if (p.style === 'serpent') {
+      ctx.fillStyle = p.color;
+      for (let k = 0; k < 9; k++) ctx.fillRect(p.x - dir * k * 4, FLOOR - 4 - Math.abs(Math.sin(t * 14 + k)) * 4 - (k < 2 ? 6 : 0), 4, 4);
+      return;
+    }
+    for (let k = 0; k < 6; k++) r(ctx, p.x - 9 + k * 3, FLOOR - 40 - ((k * 37 + Math.floor(t * 30)) % 22), 4, 62, k % 2 ? '#ffe080' : '#ff7a1a');
+    glowAt(ctx, p.x, FLOOR - 30, 40, '#ff8a2a', 0.5);
+    return;
+  }
   if (p.kind === 'wave') {
     if (p.style === 'water') {
       // A wall of water with foam on top.

@@ -1433,6 +1433,74 @@ button:focus-visible {
   box-shadow: 0 0 6px #ffe08a;
 }
 /* Virtual joystick of the fight (phones). */
+/* Grid of fighters: as wide as the screen allows, in both orientations. */
+.arena-grid-w {
+  width: min(42vw, calc((100dvh - 9rem) * 3.2), 27rem);
+}
+.arena-face {
+  image-rendering: auto;
+  object-position: 50% 20%;
+}
+/* The keys of a move, like little caps. */
+.arena-move {
+  display: inline-block;
+  padding: 0 0.3em;
+  border-radius: 3px;
+  background: #3a2414;
+  box-shadow: inset 0 0 0 1px #a8742a;
+  color: #ffe9b0;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+/* On parchment the list is written in ink. */
+.rpg-frame .arena-moves,
+.rpg-frame .arena-moves span:not(.arena-move) {
+  color: #4a2a14;
+  text-shadow: none;
+}
+.rpg-frame .arena-moves span:not(.arena-move):not(.block) {
+  color: #8a2f14;
+}
+/* Upright phones: the moves are shown between the fight and the controls. */
+.arena-under {
+  display: none;
+}
+@media (orientation: portrait) {
+  .arena-grid,
+  .arena-grid-w {
+    width: min(94vw, 30rem);
+  }
+  .arena-under {
+    display: block;
+    position: absolute;
+    inset: calc(env(safe-area-inset-top) + 4.25rem + min(69.3vw, 62dvh)) 0.75rem auto;
+    pointer-events: none;
+  }
+  .arena-moves {
+    gap: 0.4rem;
+    font-size: 0.95rem;
+  }
+  .arena-under .arena-moves > :first-child {
+    font-size: 0.8rem;
+  }
+  .arena-pad,
+  .arena-joy {
+    bottom: calc(env(safe-area-inset-bottom) + 2.75rem);
+  }
+}
+/* Where the fight is shown: the whole screen, or the upper part of a phone held upright. */
+.arena-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+@media (orientation: portrait) {
+  .arena-view {
+    inset: calc(env(safe-area-inset-top) + 3.75rem) 0 auto;
+    aspect-ratio: 13 / 9;
+    max-height: 62dvh;
+  }
+}
 .arena-joy {
   width: 7.5rem;
   height: 7.5rem;

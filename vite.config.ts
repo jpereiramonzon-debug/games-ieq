@@ -16,7 +16,8 @@ function walk(dir: string, root = dir): string[] {
 
 /**
  * Builds /sw.js from sw/sw.js with the list of files to keep offline: the
- * built app plus everything in public/ (the music is downloaded by the page).
+ * built app plus everything in public/ (the music is downloaded by the page, and
+ * the 3D art of the Arena is kept as each fighter is played: it is big).
  */
 function offline(): Plugin {
   let publicDir = 'public';
@@ -28,7 +29,7 @@ function offline(): Plugin {
     },
     generateBundle(_, bundle) {
       const hash = createHash('sha256');
-      const pub = walk(publicDir).filter((f) => !f.startsWith('music/') && (!f.startsWith('media/') || f === 'media/imagens/abertura-final.webp' || f === 'media/imagens/titulo-loop.webp' || f.startsWith('media/guardiao-3d/') || f.startsWith('media/arena/')) && !f.endsWith('.md') && !f.startsWith('.'));
+      const pub = walk(publicDir).filter((f) => !f.startsWith('music/') && (!f.startsWith('media/') || f === 'media/imagens/abertura-final.webp' || f === 'media/imagens/titulo-loop.webp' || f.startsWith('media/guardiao-3d/') || (f.startsWith('media/arena/') && !f.startsWith('media/arena/hd/'))) && !f.endsWith('.md') && !f.startsWith('.'));
       for (const f of pub) hash.update(f).update(readFileSync(join(publicDir, f)));
       const built = Object.keys(bundle).filter((f) => !f.endsWith('.map'));
       for (const f of built) {

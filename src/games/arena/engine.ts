@@ -6,6 +6,7 @@
  */
 import { assertMatch, type Fighter } from './fighters';
 import { movesOf, type FxStyle, type HeavyMod, type OnHit } from './moves';
+import { CINE, CINE_FREEZE, CINE_WIND, kitOf, skillOf, specOf, type Finisher, type Slot } from './kits';
 
 export const FLOOR = 160;
 export const ROUND_TIME = 60;
@@ -43,6 +44,10 @@ interface Atk {
   left: number;
   next: number;
   swung: boolean;
+  /** Alternate arm of a light string, and the hero's own finisher (0 = none). */
+  alt: boolean;
+  fin: 0 | 1 | 2;
+  extra: Finisher['extra'] | null;
 }
 
 export interface FState {
@@ -65,7 +70,7 @@ export interface FState {
   dodgeCd: number;
   flash: number;
   /** Buffered button pressed slightly early (keeps combos smooth). */
-  buffer: { k: 'light' | 'heavy' | 'special'; t: number } | null;
+  buffer: { k: 'light' | 'heavy' | 'special'; t: number; slot?: Slot } | null;
   superMove: boolean;
   fired: boolean;
   guard: number;
@@ -82,6 +87,27 @@ export interface FState {
   counterT: number;
   /** Cannot be knocked out of the current move (seconds). */
   armorT: number;
+  /** Which special is out (kits.ts). */
+  skill: Slot;
+  /** Sansão: seconds since he got hold of the foe (0 = empty hands). */
+  grabT: number;
+  /** Sansão: damage soaked by the iron chest, given back at the end. */
+  soak: number;
+  /** Flying after a throw: hitting the edge of the arena hurts. */
+  thrownT: number;
+}
+
+/** A hero's supreme: wind-up (everyone can still answer it), then the scene, or the recovery if it missed. */
+export interface Cine {
+  id: string;
+  by: 'a' | 'b';
+  t: number;
+  /** wait: not decided yet; hit, block or miss. */
+  res: 'wait' | 'hit' | 'block' | 'miss';
+  /** Blows already struck. */
+  n: number;
+  /** Where the foe was caught. */
+  x: number;
 }
 
 /** What a special leaves on the opponent when it lands. */
@@ -93,7 +119,8 @@ interface HitFx {
   steal?: number;
 }
 export interface Shot extends HitFx {
-  kind: 'projectile' | 'wave';
+  /** wall: stays where it was raised. */
+  kind: 'projectile' | 'wave' | 'wall';
   style: FxStyle;
   owner: FState;
   x: number;
@@ -105,6 +132,8 @@ export interface Shot extends HitFx {
   /** Keeps going after it hits (walls of water, trumpet blasts). */
   through: boolean;
   hit: boolean;
+  /** Close to the floor: it skips along and is jumped over. */
+  low?: boolean;
   dmg: number;
   color: string;
   glow: string;
@@ -162,7 +191,7 @@ export interface Ring {
 }
 
 export type Phase = 'intro' | 'fight' | 'ko' | 'over';
-export type FightEvent = 'hit' | 'heavy' | 'block' | 'special' | 'super' | 'ko' | 'round' | 'fight' | 'whiff' | 'dodge' | 'time' | 'swing' | 'hswing' | 'sphit' | 'jump' | 'land' | 'counter';
+export type FightEvent = 'hit' | 'heavy' | 'block' | 'special' | 'super' | 'ko' | 'round' | 'fight' | 'whiff' | 'dodge' | 'time' | 'swing' | 'hswing' | 'sphit' | 'jump' | 'land' | 'counter' | 'cine' | 'reflect';
 
 const rand = Math.random;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -200,6 +229,10 @@ function fighter(f: Fighter, x: number, face: 1 | -1, bonus: number): FState {
     netT: 0,
     counterT: 0,
     armorT: 0,
+    skill: 'n',
+    grabT: 0,
+    soak: 0,
+    thrownT: 0,
   };
 }
 
@@ -207,8 +240,14 @@ function fighter(f: Fighter, x: number, face: 1 | -1, bonus: number): FState {
 function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
   const quick = 1.15 - s.f.velocidade * 0.06;
   const str = s.f.forca;
-  const base = { hit: false, combo, mod: null, left: 1, next: 0, swung: false };
-  if (kind === 'light') return { ...base, kind, startup: 0.07 * quick, active: 0.08, recover: 0.13 * quick, reach: 30 * s.size, dmg: 4 + str * 0.6, push: 24 };
+  const base = { hit: false, combo, mod: null, left: 1, next: 0, swung: false, alt: combo % 2 === 1, fin: 0 as const, extra: null };
+  // The third blow of a hero with a kit is a finisher of their own.
+  const kit = kitOf(s.f.id);
+  if (kit && combo >= 2) {
+    const n = kind === 'light' ? kit.fin1 : kit.fin2;
+    return { ...base, kind: 'heavy', mod: n.mod, startup: n.startup * quick, active: n.active, recover: n.recover * quick, reach: n.reach * s.size, dmg: (n.dmg * (0.8 + str * 0.07)) / 1.5, push: n.push / 1.8, left: n.hits, fin: kind === 'light' ? 1 : 2, extra: n.extra ?? null };
+  }
+  if (kind === 'light') return { ...base, kind, startup: 0.07 * quick, active: 0.08, recover: 0.13 * quick * (kit?.trait === 'flow' ? 0.7 : 1), reach: (kit?.trait === 'tide' ? 40 : 30) * s.size, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
   // Each fighter's heavy blow has its own trait (see moves.ts).
   const mod = movesOf(s.f.id).mod;
   const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, reach: 37 * s.size, dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
@@ -251,6 +290,8 @@ export class Fight {
   perfect = 0;
   /** Darkness over the arena (the final boss's special). */
   darken = 0;
+  /** The supreme being played. */
+  cine: Cine | null = null;
   private groups = new Set<number>();
   private groupN = 0;
   /** Two people play (online): no AI, no difficulty bonus. */
@@ -294,10 +335,15 @@ export class Fight {
       s.guard = 0;
       s.flash = 0;
       s.buffer = null;
+      s.grabT = 0;
+      s.counterT = 0;
+      s.armorT = 0;
+      s.thrownT = 0;
       s.en = Math.min(s.en, 30);
     }
     this.shots = [];
     this.strikes = [];
+    this.cine = null;
     this.clock = ROUND_TIME;
     this.phase = 'intro';
     this.phaseT = 0;
@@ -339,7 +385,19 @@ export class Fight {
       this.step(this.a, noInput(), dt);
       this.step(this.b, noInput(), dt);
     } else if (this.phase === 'fight') {
-      this.clock -= dtRaw;
+      if (this.cine) {
+        const c = this.cine;
+        c.t += dt;
+        if (c.t < CINE_FREEZE) {
+          // The world holds its breath while the hero calls the supreme.
+          const s = this[c.by];
+          s.t += dt;
+          s.anim += dt;
+          this.tickFx(dt);
+          return;
+        }
+        this.tickCine(c);
+      } else this.clock -= dtRaw;
       this.step(this.a, input, dt);
       this.step(this.b, inputB ?? this.ai?.think(dt, this) ?? noInput(), dt);
       if (this.clock <= 0) this.timeUp();
@@ -415,6 +473,7 @@ export class Fight {
     s.guard = Math.max(0, s.guard - dt);
     s.netT = Math.max(0, s.netT - dt);
     s.armorT = Math.max(0, s.armorT - dt);
+    s.thrownT = Math.max(0, s.thrownT - dt);
     if (s.counterT > 0 && (s.counterT -= dt) <= 0 && s.mode === 'special') this.counterMiss(s, o);
     if (s.dot > 0) {
       s.dot -= dt;
@@ -435,7 +494,11 @@ export class Fight {
     if (live) {
       if (inp.light) s.buffer = { k: 'light', t: 0.22 };
       if (inp.heavy) s.buffer = { k: 'heavy', t: 0.22 };
-      if (inp.special) s.buffer = { k: 'special', t: 0.22 };
+      // Direction with the button picks the technique of a hero with a kit.
+      if (inp.special) {
+        const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+        s.buffer = { k: 'special', t: 0.22, slot: !kitOf(s.f.id) ? 'n' : inp.block || dir === -s.face ? 'd' : dir === s.face ? 'f' : 'n' };
+      }
     }
 
     switch (s.mode) {
@@ -464,10 +527,7 @@ export class Fight {
         if (b) {
           s.buffer = null;
           if (b.k === 'special') {
-            if (s.en >= SPECIAL_COST) {
-              this.startSpecial(s);
-              break;
-            }
+            if (this.startSpecial(s, b.slot ?? 'n')) break;
             this.pop(s, 'Sem energia', '#c8c8d8');
           } else {
             const chain = s.combo > 0 && s.comboT > 0 ? s.combo : 0;
@@ -505,6 +565,7 @@ export class Fight {
         }
         // Lunging blows cover ground while winding up.
         if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = s.face * 250;
+        if (a.extra === 'reflect' && s.t >= a.startup * 0.5 && s.t < a.startup + a.active) this.reflect(s, 40 * s.size);
         if (s.t >= a.startup && s.t < a.startup + a.active && !a.hit && s.t >= a.next) this.tryHit(s, o, a);
         if (s.t >= total) {
           if (!a.hit) this.emit('whiff', s);
@@ -521,6 +582,10 @@ export class Fight {
         break;
       case 'block':
         s.vx *= 0.7;
+        if (live && s.buffer?.k === 'special' && s.buffer.slot === 'd' && this.startSpecial(s, 'd')) {
+          s.buffer = null;
+          break;
+        }
         if (!inp.block || !live) {
           s.mode = 'free';
           s.t = 0;
@@ -563,6 +628,17 @@ export class Fight {
       s.vy = 0;
     }
     s.x = clamp(s.x + s.vx * dt, 18, this.w - 18);
+    if (s.thrownT > 0 && (s.x <= 18.5 || s.x >= this.w - 18.5)) {
+      // Thrown against the edge of the arena.
+      s.thrownT = 0;
+      s.vx *= -0.3;
+      this.pop(s, 'Contra a parede!', '#ffd23a', true);
+      this.burst(s.x, s.y - 40 * s.size, '#d8c8a8', 18, 2.2);
+      this.rings.push({ x: s.x, y: s.y - 40 * s.size, r: 6, grow: 200, life: 0.3, max: 0.3, color: '#ffe0a0' });
+      this.shake = 9;
+      this.emit('heavy', s);
+      if (s.hp > 0) this.damage(o, s, 6, 0, { heavy: true, unblockable: true });
+    }
   }
 
   /** Bodies do not overlap: push them apart. */
@@ -585,12 +661,14 @@ export class Fight {
     const third = a.combo >= 2;
     const heavy = a.kind === 'heavy';
     const mult = third ? 1.5 : 1;
-    const landed = this.damage(s, o, a.dmg * mult, a.push * (third ? 1.8 : 1), { heavy: heavy || third, onHit: a.mod === 'burn' ? 'burn' : undefined });
+    const back = kitOf(s.f.id)?.trait === 'back' && o.face === s.face;
+    if (back && o.inv <= 0 && o.mode !== 'ko') this.pop(o, 'Por trás!', '#e8c8ff');
+    const landed = this.damage(s, o, a.dmg * mult * (back ? 1.25 : 1), a.push * (third ? 1.8 : 1), { heavy: heavy || third, onHit: a.mod === 'burn' ? 'burn' : undefined });
     if (a.left > 1) {
       // Two-hit blows: the second one comes a moment later.
       a.left--;
       a.hit = false;
-      a.next = s.t + 0.08;
+      a.next = s.t + 0.09;
     }
     if (landed) {
       s.combo = a.combo + 1;
@@ -604,6 +682,29 @@ export class Fight {
         o.t = 0.4;
         this.pop(o, 'Rasteira!', '#ffe08a');
       }
+      if (a.extra === 'wall' && o.hp > 0) o.thrownT = 0.6;
+      if (a.extra === 'splash') for (let i = 0; i < 26; i++) this.sparks.push({ x: o.x + (rand() - 0.5) * 16, y: FLOOR - 2, vx: (rand() - 0.5) * 60, vy: -120 - rand() * 190, life: 0.7, max: 0.7, color: i % 3 ? '#7ac8f0' : '#ffffff', size: 2 });
+    }
+    if (a.extra === 'quake') {
+      this.shake = 9;
+      this.rings.push({ x: s.x + s.face * 26, y: FLOOR, r: 8, grow: 240, life: 0.35, max: 0.35, color: '#e8c890' });
+      for (let i = 0; i < 16; i++) this.sparks.push({ x: s.x + s.face * (14 + rand() * 30), y: FLOOR - 2, vx: (rand() - 0.5) * 120, vy: -60 - rand() * 150, life: 0.6, max: 0.6, color: i % 2 ? '#8a6a4a' : '#c8a878', size: 2 });
+    }
+  }
+
+  /** Shots of the foe that come close bounce back (Ester's sceptre, José's coat). */
+  private reflect(s: FState, reach: number) {
+    for (const p of this.shots) {
+      if (p.owner === s || p.kind !== 'projectile' || p.life <= 0 || Math.abs(p.x - s.x) > reach || Math.sign(p.vx) === Math.sign(p.x - s.x)) continue;
+      p.owner = s;
+      p.vx *= -1.15;
+      p.vy = p.grav ? -40 : 0;
+      p.homing = false;
+      p.hit = false;
+      p.life = Math.max(p.life, 1.5);
+      this.pop(s, 'Devolvido!', '#ffe9a0');
+      this.rings.push({ x: p.x, y: p.y, r: 4, grow: 140, life: 0.3, max: 0.3, color: '#fff4c8' });
+      this.emit('reflect', s);
     }
   }
 
@@ -625,6 +726,15 @@ export class Fight {
       this.counterHit(to, from);
       return false;
     }
+    // Sansão's iron chest: the blow lands softer and its strength is kept.
+    const soaking = to.mode === 'special' && specOf(to).kind === 'bulwark' && to.t < (skillOf(to)?.at ?? 0);
+    if (soaking) {
+      dmg *= 0.4;
+      to.soak += dmg;
+      to.en = Math.min(100, to.en + 5);
+    }
+    // Sansão with little life left: "fortalece-me só esta vez" (Judges 16:28).
+    if (kitOf(from.f.id)?.trait === 'fury' && from.hp < from.max * 0.3) dmg *= 1.18;
     const dir = to.x >= from.x ? 1 : -1;
     const facing = to.face === -dir;
     const y = to.y - 44 * to.size;
@@ -632,7 +742,7 @@ export class Fight {
       const chip = dmg * (opt.pierce ? 0.6 : 0.18);
       to.hp = Math.max(1, to.hp - chip);
       to.vx = dir * push * 0.5;
-      to.en = Math.min(100, to.en + 5);
+      to.en = Math.min(100, to.en + (kitOf(to.f.id)?.trait === 'foresee' ? 10 : 5));
       from.en = Math.min(100, from.en + 2);
       this.burst(to.x - dir * 10, y, '#9ad8ff', 8, 1.5);
       this.rings.push({ x: to.x - dir * 8, y, r: 6, grow: 90, life: 0.25, max: 0.25, color: '#9ad8ff' });
@@ -651,6 +761,7 @@ export class Fight {
       to.mode = to.hp <= 0 ? 'ko' : 'hurt';
       to.t = 0;
       to.atk = null;
+      to.grabT = 0;
       to.vx = dir * push;
       if (opt.heavy) to.vy = Math.min(to.vy, -110);
     } else this.pop(to, 'Firme!', '#ffd23a');
@@ -675,6 +786,12 @@ export class Fight {
   /** What a special leaves on the one it hits. */
   private afflict(from: FState, to: FState, what: OnHit, dir: number) {
     switch (what) {
+      case 'trip':
+        if (to.y < FLOOR - 4) break;
+        to.mode = 'stun';
+        to.t = 0.42;
+        this.pop(to, 'Rasteira!', '#ffe08a');
+        break;
       case 'stun':
         to.mode = 'stun';
         to.t = 0.35;
@@ -722,29 +839,144 @@ export class Fight {
 
   // ------------------------------------------------------------------ specials
 
-  private startSpecial(s: FState) {
-    const full = s.en >= 100;
-    const m = movesOf(s.f.id).special;
+  /** Starts the special of a slot; false when there is not enough energy. */
+  private startSpecial(s: FState, slot: Slot): boolean {
+    const kit = kitOf(s.f.id);
+    const full = s.en >= 100 && slot === 'n';
+    const own = kit && (slot === 'f' || slot === 'd') ? kit[slot] : null;
+    const cost = full ? 100 : (own?.cost ?? SPECIAL_COST);
+    if (s.en < cost) {
+      this.pop(s, 'Sem energia', '#c8c8d8');
+      return false;
+    }
+    s.skill = full && kit ? 'u' : own ? slot : 'n';
+    const m = specOf(s);
     s.superMove = full;
-    s.en -= full ? 100 : SPECIAL_COST;
+    s.en -= cost;
     s.mode = 'special';
     s.t = 0;
     s.fired = false;
     s.vx = 0;
+    s.grabT = 0;
+    s.soak = 0;
+    if (s.skill === 'u' && kit) {
+      // A supreme with its own scene.
+      this.cine = { id: s.f.id, by: s === this.a ? 'a' : 'b', t: 0, res: 'wait', n: 0, x: this.other(s).x };
+      this.pop(s, `${kit.u.name}!`, '#ffe08a', true);
+      this.screenFlash = 0.6;
+      this.screenColor = kit.u.glow;
+      this.emit('super', s);
+      return true;
+    }
     if (m.kind === 'counter') s.counterT = (m.guardT ?? 0.9) * (full ? 1.6 : 1);
+    if (m.kind === 'bulwark') s.armorT = own?.at ?? 0.8;
+    if (m.kind === 'backshot') {
+      s.vx = -s.face * 190;
+      s.vy = -235;
+      s.inv = 0.22;
+    }
     if (m.darken) this.darken = full ? 1.6 : 1.1;
-    this.pop(s, full ? `${s.f.special.name}!` : s.f.special.name, full ? '#ffe08a' : s.f.special.glow, full);
+    const name = own?.name ?? s.f.special.name;
+    this.pop(s, full ? `${name}!` : name, full ? '#ffe08a' : (own?.glow ?? s.f.special.glow), full);
     if (full) {
       this.screenFlash = 0.6;
       this.screenColor = s.f.special.glow;
       this.hitstop = 0.18;
     }
     this.emit(full ? 'super' : 'special', s);
+    return true;
+  }
+
+  /**
+   * The scene of a supreme. Until CINE_WIND the foe can block (a third of the damage) or be away
+   * from it (dodging or high in the air: nothing); a foe already reeling from a combo cannot.
+   */
+  private tickCine(c: Cine) {
+    const s = this[c.by];
+    const o = this.other(s);
+    if (s.mode !== 'special') {
+      // Only a knock-out by poison or time ends it early.
+      this.cine = null;
+      return;
+    }
+    const sc = CINE[c.id];
+    const total = 36 * (0.85 + s.f.forca * 0.05);
+    s.inv = 0.1;
+    if (c.t < CINE_WIND) return;
+    if (c.res === 'wait') {
+      c.x = o.x;
+      const facing = o.face === (o.x >= s.x ? -1 : 1);
+      if (o.inv > 0 || o.y < FLOOR - 55) c.res = 'miss';
+      else if (o.mode === 'block' && facing) c.res = 'block';
+      else c.res = 'hit';
+      if (c.res === 'hit') {
+        s.vx = 0;
+        this.shots = [];
+        this.strikes = [];
+      } else {
+        this.pop(o, c.res === 'block' ? 'Defendeu o supremo!' : 'Escapou!', '#9ad8ff', true);
+        if (c.res === 'block') this.damage(s, o, total, 120, { special: true, pierce: false });
+        if (c.res === 'block' && o.hp > 1) o.hp = Math.max(1, o.hp - total * 0.14);
+        s.t = 0;
+        this.cine = null;
+        s.skill = 'n';
+        s.superMove = false;
+        s.fired = true;
+        // Long recovery: the time to punish a wasted supreme.
+        s.mode = 'stun';
+        s.t = 0.25;
+        s.inv = 0;
+        return;
+      }
+    }
+    const e = c.t - CINE_WIND;
+    // The foe is held inside the scene.
+    if (o.mode !== 'ko' && c.n < sc.ticks.length) {
+      o.mode = 'stun';
+      o.t = 0;
+      o.vx = 0;
+      o.atk = null;
+      o.armorT = 0;
+      o.guard = 0;
+      o.counterT = 0;
+      o.grabT = 0;
+    }
+    while (c.n < sc.ticks.length && e >= sc.ticks[c.n]) {
+      const last = c.n === sc.ticks.length - 1;
+      c.n++;
+      if (!last) {
+        const d = (total * 0.45) / (sc.ticks.length - 1);
+        o.hp = Math.max(1, o.hp - d);
+        o.flash = 0.12;
+        this.shake = Math.max(this.shake, 5);
+        this.burst(o.x, o.y - 44 * o.size, s.f.special.glow, 8, 1.8);
+        this.emit('cine', s);
+      } else {
+        o.inv = 0;
+        this.shake = 14;
+        this.screenFlash = 0.7;
+        this.screenColor = kitOf(c.id)?.u.glow ?? '#ffffff';
+        this.damage(s, o, total * 0.55, 190, { heavy: true, unblockable: true, special: true, color: s.f.special.glow });
+        if (o.hp > 0) o.vy = -230;
+        this.hitstop = 0.16;
+        this.shake = 14;
+      }
+    }
+    if (e >= sc.dur) {
+      this.cine = null;
+      s.mode = 'free';
+      s.skill = 'n';
+      s.t = 0;
+      s.superMove = false;
+    }
   }
 
   /** How long the special keeps the fighter busy. */
   private specialTime(s: FState) {
-    const m = movesOf(s.f.id).special;
+    if (s.skill === 'u') return 99;
+    const own = skillOf(s);
+    if (own && own.kind !== 'counter') return s.grabT > 0 ? 99 : own.time;
+    const m = specOf(s);
     if (m.kind === 'dive') return 0.8;
     if (m.kind === 'dash') return 0.55;
     if (m.kind === 'counter') return 0.15 + (m.guardT ?? 0.9) * (s.superMove ? 1.6 : 1);
@@ -752,14 +984,17 @@ export class Fight {
   }
 
   private tickSpecial(s: FState, o: FState) {
-    const sp = s.f.special;
-    const m = movesOf(s.f.id).special;
+    if (s.skill === 'u') return;
+    const own = skillOf(s);
+    const sp = own ?? s.f.special;
+    const m = specOf(s);
     const big = s.superMove;
     const pw = (big ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
     const dmg = 14 * pw * (m.dmg ?? 1);
     const n = big ? (m.superN ?? m.n ?? 1) : (m.n ?? 1);
     const fx = { onHit: m.onHit, push: m.push, pierce: m.pierce, unblockable: m.unblockable, steal: m.steal };
-    if (!s.fired && s.t >= 0.22) {
+    if (own) this.tickOwn(s, o, dmg);
+    if (!s.fired && s.t >= (own?.at ?? 0.22)) {
       s.fired = true;
       const hy = s.y - 46 * s.size;
       switch (m.kind) {
@@ -773,10 +1008,11 @@ export class Fight {
               owner: s,
               // Trumpet blasts follow one another; stones and poison fan out.
               x: s.x + s.face * 22 * s.size,
-              y: m.style === 'spear' ? hy - 4 : hy,
+              y: m.low ? FLOOR - 12 : m.style === 'spear' ? hy - 4 : hy,
+              low: !!m.low,
               vx: s.face * (m.speed ?? 200) * (1 + s.f.velocidade * 0.04) * (m.grav ? 1 + fan * 0.18 : 1),
-              vy: (m.vy ?? 0) + (m.grav ? 0 : fan * 55),
-              grav: m.grav ?? 0,
+              vy: m.low ? 40 : (m.vy ?? 0) + (m.grav ? 0 : fan * 55),
+              grav: m.low ? 520 : (m.grav ?? 0),
               homing: !!m.homing,
               through: !!m.through,
               hit: false,
@@ -791,7 +1027,7 @@ export class Fight {
           }
           break;
         case 'wave':
-          this.shots.push({ ...fx, kind: 'wave', style: m.style, owner: s, x: s.x + s.face * 20, y: s.y, vx: s.face * (m.speed ?? 150), vy: 0, grav: 0, homing: false, through: !!m.through, hit: false, dmg, color: sp.color, glow: sp.glow, big, life: 3, t: 0 });
+          this.shots.push({ ...fx, kind: 'wave', style: m.style, owner: s, x: s.x + s.face * 20, y: s.y, vx: s.face * (m.speed ?? 150), vy: 0, grav: 0, homing: false, through: !!m.through, hit: false, low: !!m.low, dmg, color: sp.color, glow: sp.glow, big, life: 3, t: 0 });
           break;
         case 'strike': {
           const g = ++this.groupN;
@@ -840,7 +1076,7 @@ export class Fight {
           s.inv = 0.3;
           break;
         case 'dash':
-          s.vx = s.face * 380;
+          s.vx = s.face * (m.speed ?? 380);
           if (m.style === 'shield') s.armorT = 0.5;
           else s.inv = 0.2;
           break;
@@ -863,7 +1099,47 @@ export class Fight {
             if (big && o.mode === 'stun') o.t = -0.6;
           }
           break;
+        case 'backshot': {
+          // From the top of the leap, straight at the foe.
+          const dx = o.x - s.x;
+          const dy = o.y - 44 * o.size - hy;
+          const l = Math.max(30, Math.hypot(dx, dy));
+          const v = m.speed ?? 300;
+          this.shots.push({ ...fx, kind: 'projectile', style: m.style, owner: s, x: s.x + s.face * 16, y: hy, vx: (dx / l) * v || s.face * v, vy: (dy / l) * v, grav: 0, homing: false, through: false, hit: false, dmg, color: sp.color, glow: sp.glow, big, life: 2, t: 0 });
+          break;
+        }
+        case 'pillar':
+          this.shots = this.shots.filter((p) => p.kind !== 'wall' || p.owner !== s);
+          this.shots.push({ ...fx, kind: 'wall', style: m.style, owner: s, x: clamp(s.x + s.face * 36, 14, this.w - 14), y: FLOOR, vx: 0, vy: 0, grav: 0, homing: false, through: true, hit: false, dmg, color: sp.color, glow: sp.glow, big, life: 2.6, t: 0 });
+          this.shake = 4;
+          break;
+        case 'blink': {
+          const veil = (x: number) => {
+            for (let k = 0; k < 18; k++) this.sparks.push({ x: x + (rand() - 0.5) * 18, y: s.y - rand() * 70 * s.size, vx: (rand() - 0.5) * 60, vy: -20 - rand() * 50, life: 0.6, max: 0.6, color: k % 3 ? sp.color : sp.glow, size: 1.5 });
+          };
+          veil(s.x);
+          const to = clamp(o.x - o.face * 24 * o.size, 18, this.w - 18);
+          s.x += clamp(to - s.x, -210, 210);
+          s.y = Math.min(FLOOR, o.y);
+          s.face = o.x >= s.x ? 1 : -1;
+          s.inv = 0.1;
+          veil(s.x);
+          break;
+        }
+        case 'sceptre':
+          s.hp = Math.min(s.max, s.hp + (m.heal ?? 0));
+          this.rings.push({ x: s.x + s.face * 16, y: hy, r: 8, grow: 190, life: 0.4, max: 0.4, color: sp.glow });
+          if (Math.abs(o.x - s.x) < (m.radius ?? 48) * s.size) this.damage(s, o, dmg, m.push ?? 240, { heavy: true, special: true, color: sp.glow });
+          break;
+        case 'bulwark': {
+          this.shake = 7;
+          this.rings.push({ x: s.x, y: s.y - 34 * s.size, r: 10, grow: 300, life: 0.35, max: 0.35, color: sp.glow });
+          this.rings.push({ x: s.x, y: FLOOR, r: 10, grow: 260, life: 0.4, max: 0.4, color: sp.color });
+          if (Math.abs(o.x - s.x) < (m.radius ?? 60) * s.size) this.damage(s, o, dmg + s.soak * 0.9, m.push ?? 200, { heavy: true, special: true, color: sp.glow });
+          break;
+        }
         case 'counter':
+        case 'grab':
           break;
       }
     }
@@ -878,7 +1154,7 @@ export class Fight {
       }
       for (let k = 0; k < 2; k++) this.sparks.push({ x: s.x - s.face * 10, y: s.y - 10 - rand() * 60 * s.size, vx: -s.face * 60, vy: (rand() - 0.5) * 30, life: 0.35, max: 0.35, color: sp.glow, size: 2 });
       if (!s.atk && Math.abs(o.x - s.x) < 28 * s.size && Math.abs(o.y - s.y) < 55) {
-        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true };
+        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null };
         this.damage(s, o, dmg, m.push ?? 180, { heavy: true, pierce: m.pierce, special: true, color: sp.glow });
       }
       if (m.kind === 'dive' && s.y >= FLOOR - 0.5 && s.t > 0.45) {
@@ -896,25 +1172,98 @@ export class Fight {
     }
   }
 
+  /** Parts of the kits' techniques that last: the grab, the step behind the foe, the open palm. */
+  private tickOwn(s: FState, o: FState, dmg: number) {
+    const m = specOf(s);
+    if (m.kind === 'sceptre' && s.t < 0.62) this.reflect(s, 46 * s.size);
+    if (m.kind === 'blink' && s.t >= 0.28 && !s.atk && s.fired) {
+      s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null };
+      s.face = o.x >= s.x ? 1 : -1;
+      if (Math.abs(o.x - s.x) < 40 * o.size && Math.abs(o.y - s.y) < 46) {
+        const back = o.face === s.face;
+        if (this.damage(s, o, dmg * (back ? 1.25 : 1), m.push ?? 90, { heavy: true, special: true, color: '#ffe9ff' }) && back) this.pop(o, 'Por trás!', '#e8c8ff');
+      }
+    }
+    if (m.kind !== 'grab') return;
+    if (s.grabT <= 0) {
+      if (s.t > 0.08 && s.t < 0.3) s.vx = s.face * 210;
+      else s.vx *= 0.7;
+      // Hands close on whoever is on the floor within reach, blocking or not.
+      const dx = (o.x - s.x) * s.face;
+      if (s.t >= 0.18 && s.t < 0.34 && dx > -4 && dx < 32 * s.size + 6 && o.y > FLOOR - 16 && o.inv <= 0 && o.guard <= 0 && o.mode !== 'ko' && this.phase === 'fight') {
+        s.grabT = 0.001;
+        s.vx = 0;
+        o.atk = null;
+        o.armorT = 0;
+        o.counterT = 0;
+        o.grabT = 0;
+        this.pop(o, 'Agarrado!', '#ffd23a');
+        this.emit('block', s);
+      }
+      return;
+    }
+    const dt = Math.max(0, s.t - 0.2 - s.grabT);
+    s.grabT += Math.min(0.05, dt || 0.016);
+    s.vx = 0;
+    if (s.grabT < 0.6) {
+      // Lifted over his head.
+      const k = Math.min(1, s.grabT / 0.32);
+      o.mode = 'stun';
+      o.t = 0;
+      o.vx = o.vy = 0;
+      o.x = clamp(s.x + s.face * (24 - 22 * k) * s.size, 18, this.w - 18);
+      o.y = FLOOR - 62 * s.size * k * k;
+      return;
+    }
+    // Hurled across the arena.
+    s.grabT = 0;
+    s.t = (skillOf(s)?.time ?? 0.6) - 0.16;
+    o.inv = 0;
+    o.x = clamp(s.x + s.face * 20 * s.size, 18, this.w - 18);
+    this.damage(s, o, dmg, m.push ?? 300, { heavy: true, unblockable: true, special: true, color: '#ffd890' });
+    if (o.hp > 0) {
+      o.vx = s.face * (m.push ?? 300);
+      o.vy = -120;
+      o.thrownT = 0.8;
+    }
+    this.shake = 9;
+  }
+
   /** The counter stance read a blow: answer it at once. */
   private counterHit(s: FState, o: FState) {
-    const m = movesOf(s.f.id).special;
+    const m = specOf(s);
+    const own = skillOf(s);
+    const glow = own?.glow ?? s.f.special.glow;
+    if (own?.style === 'dream') {
+      // José was there before the blow: he appears at the foe's back.
+      for (let k = 0; k < 18; k++) this.sparks.push({ x: s.x + (rand() - 0.5) * 18, y: s.y - rand() * 70, vx: (rand() - 0.5) * 40, vy: -30 - rand() * 40, life: 0.7, max: 0.7, color: k % 2 ? '#8a9aff' : '#fff4b0', size: 1.5 });
+      s.x = clamp(o.x - o.face * 26 * o.size, 18, this.w - 18);
+    }
     const pw = (s.superMove ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
     s.counterT = 0;
     s.t = this.specialTime(s) - 0.25;
     s.face = o.x >= s.x ? 1 : -1;
     // Even an armoured blow is broken by the counter.
     o.armorT = 0;
-    this.pop(s, 'Sabedoria!', '#ffe08a', true);
-    this.rings.push({ x: s.x, y: s.y - 40 * s.size, r: 8, grow: 200, life: 0.35, max: 0.35, color: s.f.special.glow });
+    this.pop(s, own?.word ?? 'Sabedoria!', '#ffe08a', true);
+    this.rings.push({ x: s.x, y: s.y - 40 * s.size, r: 8, grow: 200, life: 0.35, max: 0.35, color: glow });
     this.screenFlash = 0.35;
-    this.screenColor = s.f.special.glow;
+    this.screenColor = glow;
     this.emit('counter', s);
-    this.damage(s, o, 14 * pw * (m.dmg ?? 1), 160, { heavy: true, unblockable: true, special: true, color: s.f.special.glow, onHit: 'stun' });
+    this.damage(s, o, 14 * pw * (m.dmg ?? 1), 160, { heavy: true, unblockable: true, special: true, color: glow, onHit: 'stun' });
   }
 
   /** The stance ran out without a blow to answer: a smaller column of light falls on the foe. */
   private counterMiss(s: FState, o: FState) {
+    const own = skillOf(s);
+    if (own) {
+      // A dream with nothing in it still rests him; the rock just stood there.
+      if (own.style === 'dream') {
+        s.en = Math.min(100, s.en + 18);
+        this.pop(s, 'Energia do sonho', '#c8d0ff');
+      }
+      return;
+    }
     const sp = s.f.special;
     const pw = (s.superMove ? 1.8 : 1) * (0.85 + s.f.forca * 0.06);
     this.strikes.push({ kind: 'beam', style: 'light', from: 'sky', owner: s, x: o.x, t: 0, warn: 0.3, dmg: 9 * pw, color: sp.color, glow: sp.glow, big: s.superMove, done: false, track: false, group: 0, heal: 0 });
@@ -936,17 +1285,35 @@ export class Fight {
       if (p.grav) p.vy += p.grav * dt;
       p.x += p.vx * dt;
       if (p.kind === 'projectile') p.y += p.vy * dt;
-      if (p.kind === 'projectile' && p.grav && p.y >= FLOOR - 2) {
+      if (p.low && p.kind === 'projectile' && p.y >= FLOOR - 4) {
+        // Skips along the floor.
+        p.y = FLOOR - 4;
+        p.vy = -95;
+        this.burst(p.x, FLOOR - 3, '#d8c8a8', 5, 0.8);
+      }
+      if (p.kind === 'wall') {
+        // The column puts out what the foe throws and burns again after a moment.
+        for (const q of this.shots) if (q.owner !== p.owner && q.life > 0 && q.kind !== 'wall' && Math.abs(q.x - p.x) < 12) {
+          q.life = 0;
+          this.burst(p.x, q.y, p.glow, 10, 1.4);
+          this.pop(p.owner, 'Apagou!', '#ffe0a0');
+        }
+        if (p.hit && Math.abs(o.x - p.x) > 26 * o.size) p.hit = false;
+      }
+      if (p.kind === 'projectile' && !p.low && p.grav && p.y >= FLOOR - 2) {
         // Poison splashes on the floor.
         p.life = 0;
         this.burst(p.x, FLOOR - 3, p.color, 8, 1.2);
       }
-      const tall = p.kind === 'wave' || p.style === 'sound';
-      const near = tall ? Math.abs(o.x - p.x) < (p.style === 'water' ? 20 : 14) * o.size && o.y > FLOOR - (p.style === 'sound' ? 70 : p.style === 'water' ? 60 : 30) : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
+      const tall = p.kind !== 'projectile' || p.style === 'sound';
+      const near = p.low ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 22 : p.kind === 'wall' ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 62 : tall ? Math.abs(o.x - p.x) < (p.style === 'water' ? 20 : 14) * o.size && o.y > FLOOR - (p.style === 'sound' ? 70 : p.style === 'water' ? 60 : 30) : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
       if (near && !p.hit && o.mode !== 'ko' && o.inv <= 0) {
         if (p.through) p.hit = true;
         else p.life = 0;
-        this.damage(p.owner, o, p.dmg, p.push ?? 110, { heavy: p.big || p.style === 'spear' || p.style === 'water', color: p.glow, special: true, onHit: p.onHit, pierce: p.pierce, unblockable: p.unblockable, steal: p.steal });
+        // David's stones find the forehead of whoever is busy attacking or in the air.
+        const head = p.style === 'stone' && kitOf(p.owner.f.id)?.trait === 'head' && !p.low && (o.mode === 'attack' || o.mode === 'special' || o.y < FLOOR - 12);
+        if (head) this.pop(o, 'Na testa!', '#ffffff', true);
+        this.damage(p.owner, o, p.dmg * (head ? 1.3 : 1), p.push ?? 110, { heavy: p.big || p.style === 'spear' || p.style === 'water', color: p.glow, special: true, onHit: head ? 'stun' : p.onHit, pierce: p.pierce, unblockable: p.unblockable, steal: p.steal });
       }
       if (rand() < 0.7) this.trail(p);
     }
@@ -1048,6 +1415,7 @@ class Ai {
   private react: number;
   private blockP: number;
   private aggr: number;
+  private sawCine: unknown = null;
   constructor(
     private me: FState,
     private foe: FState,
@@ -1067,6 +1435,14 @@ class Ai {
       inp[this.queue.shift()!] = true;
       return inp;
     }
+    // A supreme is coming: raise the guard in time (or not, depending on the level).
+    if (f.cine && f[f.cine.by] === foe && f.cine.res === 'wait') {
+      if (this.sawCine !== f.cine) {
+        this.sawCine = f.cine;
+        if (Math.random() < this.blockP * 0.75) this.hold = [{ k: 'block', t: 0.6 }];
+      }
+      return inp;
+    }
     this.wait -= dt;
     if (this.wait > 0) return inp;
     this.wait = this.react * (0.7 + Math.random() * 0.6);
@@ -1078,6 +1454,19 @@ class Ai {
     const ranged = kind === 'shot' || kind === 'wave' || kind === 'strike';
     const threat = (foe.mode === 'attack' || foe.mode === 'special') && dist < 70 * foe.size;
     const incoming = f.shots.some((p) => p.owner === foe && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x));
+    // Against what blocking does not stop: jump over the grab and over what runs along the floor.
+    const fk = foe.mode === 'special' ? specOf(foe) : null;
+    if ((fk?.kind === 'grab' && dist < 60) || f.shots.some((p) => p.owner === foe && p.low && Math.abs(p.x - me.x) < 46)) {
+      if (Math.random() < this.blockP) {
+        inp.jump = true;
+        return inp;
+      }
+    }
+    // Do not feed a counter stance or the iron chest.
+    if ((fk?.kind === 'counter' || fk?.kind === 'bulwark') && Math.random() < this.blockP) {
+      this.hold.push({ k: away, t: 0.25 });
+      return inp;
+    }
     if ((threat || incoming) && Math.random() < this.blockP) {
       if (incoming && Math.random() < 0.35) inp.jump = true;
       else this.hold.push({ k: 'block', t: 0.35 + Math.random() * 0.2 });

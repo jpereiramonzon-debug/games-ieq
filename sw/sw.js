@@ -7,6 +7,8 @@ const VERSION = self.__VERSION__;
 const FILES = self.__FILES__;
 const CORE = `games-ieq-core-${VERSION}`;
 const MUSIC = 'aurapads-music-v1';
+/** 3D art of the Arena: kept between releases, one version of each file (?v=). */
+const ART = 'games-ieq-arena-hd';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -63,6 +65,23 @@ self.addEventListener('fetch', (event) => {
   // Music streams keep their own cache (managed by the page).
   if (url.pathname.startsWith('/music/')) {
     event.respondWith((async () => (await (await caches.open(MUSIC)).match(url.pathname, { ignoreVary: true })) || fetch(req))());
+    return;
+  }
+
+  if (url.pathname.startsWith('/media/arena/hd/')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(ART);
+        const hit = await cache.match(req, { ignoreVary: true });
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          event.waitUntil(cache.delete(req, { ignoreSearch: true, ignoreVary: true }).then(() => cache.put(req, copy)).catch(() => {}));
+        }
+        return res;
+      })(),
+    );
     return;
   }
 

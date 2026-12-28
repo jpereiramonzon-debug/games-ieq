@@ -12,7 +12,7 @@ import { cx } from '../../ui/kit';
 import { useMsg, useRoomStatus } from '../david/coop/link';
 import { STAGE_NAMES, type Fighter, type StageId } from './fighters';
 import { ONLINE } from './roster';
-import { FightView, PortraitTile, Sprite, TopButton } from './Arena';
+import { FightView, PortraitTile, Sprite, TopButton, warmArt } from './Arena';
 import { warmSheet } from './px/sheet';
 import { loadSfx } from './sfx';
 import { ARENA_PREFIX, ARENA_V, type Side } from './net';
@@ -104,6 +104,9 @@ export function Online({ join, onExit }: { join?: string; onExit: () => void }) 
     warmSheet(p1.id);
     warmSheet(p2.id);
     void loadSfx();
+    // The 3D art is heavier: wait until the choice settles.
+    const id = window.setTimeout(() => warmArt([p1.id, p2.id]), 700);
+    return () => window.clearTimeout(id);
   }, [p1, p2]);
   useEffect(() => {
     if (lobby.n) engine.sfx('power');
@@ -299,9 +302,9 @@ function SelectGrid({ p1, p2, lobby, me, onPick, onReady, myReady, theirReady }:
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-1.5">
       <h3 className="arena-select-title text-center text-lg leading-none text-[#ffe08a] short:text-base">Escolha o seu lutador</h3>
-      <div className="flex min-h-0 w-full flex-1 items-stretch justify-center gap-2">
+      <div className="flex min-h-0 w-full flex-1 items-stretch justify-center gap-2 portrait:flex-none portrait:flex-wrap portrait:gap-6">
         <Champion f={p1} player="P1" ready={lobby.ra} you={me === 'a'} />
-        <div className="arena-grid grid shrink-0 self-center" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Lutadores">
+        <div className="arena-grid grid shrink-0 self-center portrait:order-3 portrait:w-full" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Lutadores">
           {ONLINE.map((f) => {
             const a = f.id === p1.id;
             const b = f.id === p2.id;

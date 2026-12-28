@@ -10,7 +10,7 @@ import { noInput } from './engine';
 /** Peer id prefix of Arena rooms (kept apart from the David duo rooms). */
 export const ARENA_PREFIX = 'jogosieq-arena-';
 /** Version of the fight messages: raise it whenever the snapshot changes. */
-export const ARENA_V = 4;
+export const ARENA_V = 5;
 export type Side = 'a' | 'b';
 
 // ------------------------------------------------------------------ input
@@ -40,7 +40,7 @@ export class RemotePad {
 
 // ------------------------------------------------------------------ snapshot
 
-const FK = ['x', 'y', 'vx', 'vy', 'face', 'hp', 'max', 'en', 'mode', 't', 'atk', 'combo', 'comboT', 'inv', 'dodgeCd', 'flash', 'buffer', 'superMove', 'fired', 'guard', 'anim', 'rounds', 'size', 'dot', 'dotDps', 'dotKind', 'netT', 'counterT', 'armorT'] as const;
+const FK = ['x', 'y', 'vx', 'vy', 'face', 'hp', 'max', 'en', 'mode', 't', 'atk', 'combo', 'comboT', 'inv', 'dodgeCd', 'flash', 'buffer', 'superMove', 'fired', 'guard', 'anim', 'rounds', 'size', 'dot', 'dotDps', 'dotKind', 'netT', 'counterT', 'armorT', 'skill', 'grabT'] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const packF = (s: FState) => FK.map((k) => (typeof s[k] === 'number' ? r2(s[k] as number) : s[k]));
 
@@ -53,6 +53,7 @@ export interface Snap {
   b: unknown[];
   g: [string, number, number, number, number, number, number, number, string, number, number];
   bn: Fight['banner'];
+  cn: Fight['cine'];
   win: Side | '';
   rw: Side | '';
   sh: unknown[];
@@ -82,6 +83,7 @@ export class Snapper {
       b: packF(f.b),
       g: [f.phase, r2(f.phaseT), f.round, r2(f.clock), r2(f.shake), r2(f.hitstop), r2(f.slow), r2(f.screenFlash), f.screenColor, f.perfect, r2(f.darken)],
       bn: f.banner,
+      cn: f.cine && { ...f.cine },
       win: side(f.winner),
       rw: side(f.roundWinner),
       sh: f.shots.map((p) => ({ ...p, owner: side(p.owner) })),
@@ -112,6 +114,7 @@ function apply(f: Fight, s: Snap, next: Snap | null, k: number) {
   const [phase, phaseT, round, clock, shake, hitstop, slow, flash, color, perfect, darken] = s.g;
   Object.assign(f, { phase, phaseT, round, clock, shake, hitstop, slow, screenFlash: flash, screenColor: color, perfect, darken: darken ?? 0 });
   f.banner = s.bn ? { ...s.bn } : null;
+  f.cine = s.cn ? { ...s.cn, x: s.cn.x * sx } : null;
   const who = (x: string) => (x === 'a' ? f.a : x === 'b' ? f.b : null);
   f.winner = who(s.win);
   f.roundWinner = who(s.rw);

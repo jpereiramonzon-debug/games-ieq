@@ -32,6 +32,23 @@ export const ANIM_DEFS: Record<AnimName, AnimDef> = {
 };
 export const ANIM_ORDER = Object.keys(ANIM_DEFS) as AnimName[];
 
+/**
+ * Animations that only the 3D sheets have (see hd.ts): the second light blow of everyone and, for
+ * the heroes with a kit of their own (kits.ts), two combo finishers, two techniques and the supreme.
+ * `like` is the row of the pixel sheets that stands in while the 3D ones load.
+ */
+export type ExtraName = 'attack2' | 'fin1' | 'fin2' | 'skillf' | 'skilld' | 'ult';
+export type AnyAnim = AnimName | ExtraName;
+export const EXTRA_DEFS: Record<ExtraName, AnimDef & { like: AnimName }> = {
+  attack2: { frames: 7, fps: 24, loop: false, like: 'attack' },
+  fin1: { frames: 8, fps: 18, loop: false, like: 'heavy' },
+  fin2: { frames: 8, fps: 18, loop: false, like: 'heavy' },
+  skillf: { frames: 8, fps: 14, loop: false, like: 'power' },
+  skilld: { frames: 8, fps: 14, loop: false, like: 'power' },
+  ult: { frames: 10, fps: 10, loop: false, like: 'power' },
+};
+export const animDef = (a: AnyAnim): AnimDef => (a in ANIM_DEFS ? ANIM_DEFS[a as AnimName] : EXTRA_DEFS[a as ExtraName]);
+
 const PI = Math.PI;
 type Key = Partial<Pose>;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -50,6 +67,9 @@ function mix(a: Pose, b: Pose, t: number): Pose {
  */
 export const PHASES = {
   attack: { startup: [0, 1, 2], active: [3, 4], recover: [5, 6] },
+  attack2: { startup: [0, 1, 2], active: [3, 4], recover: [5, 6] },
+  fin1: { startup: [0, 1, 2, 3], active: [4, 5], recover: [6, 7] },
+  fin2: { startup: [0, 1, 2, 3], active: [4, 5], recover: [6, 7] },
   heavy: { startup: [0, 1, 2, 3], active: [4, 5], recover: [6, 7] },
 } as const;
 
@@ -85,7 +105,7 @@ export function longWeapon(s: FigSpec) {
   return w === 'staff' || w === 'crook' || w === 'spear' || w === 'oar';
 }
 
-export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: LightStyle; heavy: HeavyStyle }): Record<AnimName, Pose[]> {
+export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: LightStyle; heavy: HeavyStyle }, id = ''): Record<AnimName, Pose[]> & Partial<Record<ExtraName, Pose[]>> {
   const pole = longWeapon(s);
   const sword = s.weapon?.kind === 'sword';
   const small = !pole && !sword && s.weapon && s.weapon.kind !== 'none' && s.weapon.kind !== 'sling';
@@ -108,7 +128,7 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
   if (s.weapon?.kind === 'sling') Object.assign(stance, { aF: 0.35, eF: 0.4 });
   // Shield bearers keep the shield low in front of the body.
   if (s.shield) Object.assign(stance, { aB: 0.55, eB: 1.1 });
-  const anims = {} as Record<AnimName, Pose[]>;
+  const anims = {} as Record<AnimName, Pose[]> & Partial<Record<ExtraName, Pose[]>>;
 
   // Idle: breathing in a guarded bounce, the arms and weapon rising and settling a beat later.
   anims.idle = chain(
@@ -292,8 +312,211 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
     4,
     true,
   );
+
+  // Second light blow: the other arm (or the back swing of the weapon), so a string never repeats.
+  anims.attack2 = blow(
+    stance,
+    pole || sword || small
+      ? [
+          k({ lean: 0.1, aF: 0.3, eF: 0.9, wpn: 0.5, x: 0 }),
+          k({ lean: 0.3, x: 3, aF: 1.5, eF: 0.35, wpn: 2.3, lF: 0.65, kF: 0.4, lB: -0.55, expr: 'shout' }),
+          k({ lean: 0.28, x: 3, aF: 1.75, eF: 0.3, wpn: 2.75, lF: 0.65, kF: 0.4, lB: -0.55 }),
+          k({ x: 1, aF: 1.1, eF: 0.8, wpn: 2.7 }),
+        ]
+      : mv.light === 'claw'
+        ? [
+            k({ lean: 0.1, aB: 2.4, eB: 0.9, hB: 'open', aF: 0.4, eF: 1.8 }),
+            k({ lean: 0.42, x: 4, aB: 1.35, eB: 0.2, hB: 'open', aF: 0.2, eF: 1.7, lF: 0.7, kF: 0.4, lB: -0.6, expr: 'shout' }),
+            k({ lean: 0.45, x: 4, aB: 0.7, eB: 0.3, hB: 'open', aF: 0.2, eF: 1.7, lF: 0.7, kF: 0.4, lB: -0.6 }),
+            k({ x: 1 }),
+          ]
+        : [
+            k({ lean: 0.08, aB: 0.6, eB: 2.2, aF: 0.6, eF: 2.0 }),
+            k({ lean: 0.36, x: 4, aB: 1.57, eB: 0.02, hB: mv.light === 'palm' ? 'open' : 'fist', aF: 0.45, eF: 2.1, lF: 0.7, kF: 0.45, lB: -0.6, kB: 0.05, expr: 'shout' }),
+            k({ lean: 0.38, x: 4, aB: 1.55, eB: 0.05, hB: mv.light === 'palm' ? 'open' : 'fist', aF: 0.45, eF: 2.1, lF: 0.7, kF: 0.45, lB: -0.6, kB: 0.05 }),
+            k({ x: 1, aB: 0.9, eB: 1.6 }),
+          ],
+  );
+  Object.assign(anims, KIT_ANIMS[id]?.(k, H) ?? {});
   return anims;
 }
+
+type K = (p: Key) => Pose;
+/**
+ * Extra animations of each hero with a kit (kits.ts): two finishers, two techniques and the
+ * supreme, which has a wind-up (0-3), the held power (4-6) and the finish (7-9).
+ */
+const KIT_ANIMS: Record<string, (k: K, H: Record<HeavyStyle, Pose[]>) => Partial<Record<ExtraName, Pose[]>>> = {
+  davi: (k) => ({
+    // The sling whirled flat like a whip; then a leaping kick.
+    fin1: blow(k({}), [
+      k({ lean: -0.1, aF: -0.7, eF: 0.3, wpn: -0.9, aB: 1.3, eB: 0.6 }),
+      k({ lean: -0.15, x: -1, aF: -1.1, eF: 0.1, wpn: -1.6, aB: 1.7, eB: 0.4, expr: 'shout', wind: 0.6 }),
+      k({ lean: 0.4, x: 5, aF: 1.6, eF: 0, wpn: 1.65, lF: 0.9, kF: 0.6, lB: -0.7, aB: -0.5, eB: 0.6, expr: 'shout', wind: -0.8 }),
+      k({ lean: 0.42, x: 5, aF: 2.2, eF: 0.1, wpn: 2.6, lF: 0.9, kF: 0.6, lB: -0.7, aB: -0.6, eB: 0.6, wind: -0.6 }),
+      k({ x: 2, aF: 1.0, eF: 0.6, wpn: 1.0 }),
+    ]),
+    fin2: blow(k({}), [
+      k({ lean: 0.35, lF: 0.8, kF: 1.5, lB: -0.3, kB: 1.2, aF: -0.4, eF: 0.6, aB: -0.6, eB: 0.6 }),
+      k({ lean: 0.1, y: 6, x: 2, lF: 1.3, kF: 1.9, lB: 0.2, kB: 1.4, aF: 1.5, eF: 0.9, aB: 1.2, eB: 0.8, expr: 'shout', wind: -0.6 }),
+      k({ lean: -0.45, y: 11, x: 7, lF: 1.8, kF: 0.02, lB: 0.5, kB: 1.9, aF: 0.2, eF: 0.9, aB: -0.7, eB: 0.7, expr: 'shout', wind: -1 }),
+      k({ lean: -0.4, y: 9, x: 8, lF: 1.75, kF: 0.05, lB: 0.4, kB: 1.8, aF: 0.1, eF: 0.9, aB: -0.8, eB: 0.7, wind: -1 }),
+      k({ x: 4, lF: 0.8, kF: 1.2, kB: 0.8, lean: 0.3 }),
+    ]),
+    // Low side-arm throw that skims the floor.
+    skillf: chain([k({}), k({ lean: 0.35, y: 2, kF: 1.1, kB: 0.9, lF: 0.8, aF: -0.9, eF: 0.4, wpn: -1.4, aB: 1.2, eB: 0.5 }), k({ lean: 0.3, y: 3, kF: 1.3, kB: 1.0, lF: 0.9, aF: -1.3, eF: 0.2, wpn: -2.0, aB: 1.4, eB: 0.4, expr: 'shout' }), k({ lean: 0.6, y: 4, x: 4, kF: 1.3, kB: 0.6, lF: 1.1, lB: -0.8, aF: 1.1, eF: 0, wpn: 1.2, aB: -0.6, eB: 0.6, expr: 'shout' }), k({ lean: 0.55, y: 3, x: 4, kF: 1.2, lF: 1.0, lB: -0.8, aF: 1.5, eF: 0.1, wpn: 1.8 }), k({})], 8, false),
+    // Springs back and slings in the air.
+    skilld: chain([k({ kF: 1.0, kB: 0.9, lF: 0.7 }), k({ lean: -0.3, y: 8, lF: 1.0, kF: 1.4, lB: 0.3, kB: 1.5, aF: 2.6, eF: 0.4, wpn: 3.4, aB: 1.5, eB: 0.4, wind: 0.8 }), k({ lean: -0.35, y: 12, lF: 1.2, kF: 1.6, lB: 0.5, kB: 1.7, aF: 3.2, eF: 0.2, wpn: 4.2, aB: 1.6, eB: 0.3, wind: 0.6, expr: 'shout' }), k({ lean: 0.2, y: 9, lF: 0.9, kF: 1.2, lB: -0.1, kB: 1.4, aF: 1.4, eF: 0, wpn: 1.2, aB: -0.2, eB: 0.6, wind: 0.4, expr: 'shout' }), k({ lean: 0.3, lF: 0.8, kF: 1.4, kB: 1.1 }), k({})], 8, false),
+    ult: [
+      k({ aF: 2.4, eF: 0.3, wpn: 3.0, lean: -0.02, aB: 0.9, eB: 0.7, hB: 'open' }),
+      k({ aF: 2.9, eF: 0.2, wpn: 4.3, lean: -0.06, aB: 1.2, eB: 0.5, hB: 'open', wind: 0.3 }),
+      k({ aF: 3.1, eF: 0.15, wpn: 5.6, lean: -0.1, aB: 1.4, eB: 0.35, hB: 'open', wind: 0.5 }),
+      k({ aF: 2.8, eF: 0.2, wpn: 1.2, lean: -0.08, aB: 1.5, eB: 0.25, hB: 'open', wind: 0.6 }),
+      k({ aF: 3.0, eF: 0.15, wpn: 2.6, lean: -0.14, aB: 1.55, eB: 0.2, hB: 'open', wind: 0.8, expr: 'shout', kF: 0.5 }),
+      k({ aF: 3.2, eF: 0.1, wpn: 4.0, lean: -0.2, x: -2, aB: 1.57, eB: 0.12, hB: 'open', wind: 1, expr: 'shout', kF: 0.5, kB: 0.5 }),
+      k({ aF: 3.4, eF: 0.15, wpn: 4.9, lean: -0.28, x: -3, aB: 1.57, eB: 0.1, hB: 'open', wind: 1, expr: 'shout', kF: 0.4, kB: 0.6 }),
+      k({ aF: 1.9, eF: 0, wpn: 2.0, lean: 0.4, x: 5, lF: 1.05, kF: 0.8, lB: -0.9, kB: 0.05, aB: -0.4, eB: 0.6, wind: -1, expr: 'shout' }),
+      k({ aF: 1.45, eF: 0, wpn: 1.3, lean: 0.5, x: 6, lF: 1.1, kF: 0.85, lB: -0.95, kB: 0.05, aB: -0.6, eB: 0.6, wind: -0.8, expr: 'shout' }),
+      k({ aF: 0.9, eF: 0.1, wpn: 0.5, lean: 0.4, x: 4, lF: 0.9, kF: 0.8, lB: -0.8, aB: -0.3, eB: 0.8 }),
+    ],
+  }),
+  sansao: (k, H) => ({
+    fin1: blow(k({}), H.overhead.map((q) => ({ ...q, y: q.lean > 0.4 ? 3 : q.y, kF: q.lean > 0.4 ? 1.3 : q.kF, kB: q.lean > 0.4 ? 1.0 : q.kB, lean: q.lean > 0.4 ? 0.8 : q.lean, aF: q.lean > 0.4 ? 0.8 : q.aF, aB: q.lean > 0.4 ? 0.8 : q.aB }))),
+    // Shoulder charge that ends in a hook.
+    fin2: blow(k({}), [
+      k({ lean: 0.3, x: -2, aF: -0.6, eF: 1.4, aB: 0.9, eB: 2.0, kF: 0.9, kB: 0.6 }),
+      k({ lean: 0.45, x: -1, aF: -0.9, eF: 1.5, aB: 1.0, eB: 2.1, kF: 1.1, kB: 0.7, expr: 'shout' }),
+      k({ lean: 0.55, x: 8, aF: 1.75, eF: 0.9, aB: -0.5, eB: 1.5, lF: 1.15, kF: 0.8, lB: -0.95, kB: 0.05, expr: 'shout', wind: -1 }),
+      k({ lean: 0.5, x: 8, aF: 2.1, eF: 1.1, aB: -0.6, eB: 1.5, lF: 1.1, kF: 0.8, lB: -0.9, kB: 0.05, wind: -0.8 }),
+      k({ x: 3, aF: 1.0, eF: 1.6 }),
+    ]),
+    // Grab, hoist over the head and hurl.
+    skillf: [
+      k({ lean: 0.1, aF: 1.0, eF: 0.9, aB: 1.0, eB: 0.9, hF: 'open', hB: 'open' }),
+      k({ lean: 0.55, x: 5, aF: 1.5, eF: 0.15, aB: 1.45, eB: 0.2, hF: 'open', hB: 'open', lF: 1.0, kF: 0.7, lB: -0.8, expr: 'shout' }),
+      k({ lean: 0.4, x: 4, aF: 1.4, eF: 0.8, aB: 1.35, eB: 0.8, kF: 1.1, kB: 0.8, expr: 'focus' }),
+      k({ lean: -0.05, x: 1, aF: 2.4, eF: 0.5, aB: 2.3, eB: 0.5, kF: 0.6, kB: 0.5, expr: 'shout' }),
+      k({ lean: -0.15, aF: 3.0, eF: 0.15, aB: 2.95, eB: 0.15, kF: 0.15, kB: 0.15, lF: 0.35, lB: -0.35, expr: 'shout', wind: 0.6 }),
+      k({ lean: -0.1, aF: 3.0, eF: 0.25, aB: 2.95, eB: 0.25, kF: 0.3, kB: 0.3, lF: 0.35, lB: -0.35, expr: 'shout', wind: 0.6 }),
+      k({ lean: 0.65, x: 4, aF: 1.2, eF: 0, aB: 1.15, eB: 0.05, hF: 'open', hB: 'open', lF: 1.0, kF: 0.9, lB: -0.7, expr: 'shout', wind: -1 }),
+      k({ lean: 0.3, x: 1 }),
+    ],
+    // Bare chest to the blows: arms crossed, then flung open with a roar.
+    skilld: chain([k({}), k({ lean: 0.2, aF: 1.1, eF: 2.2, aB: 1.0, eB: 2.3, kF: 0.7, kB: 0.6, expr: 'closed' }), k({ lean: 0.22, aF: 1.15, eF: 2.25, aB: 1.05, eB: 2.35, kF: 0.8, kB: 0.7, expr: 'focus' }), k({ lean: -0.22, y: -1, aF: -0.7, eF: 1.5, aB: 1.1, eB: 1.4, lF: 0.5, lB: -0.5, kF: 0.5, kB: 0.5, tilt: -0.35, expr: 'shout', wind: 0.8 }), k({ lean: -0.2, y: -1, aF: -0.6, eF: 1.6, aB: 1.0, eB: 1.5, lF: 0.5, lB: -0.5, kF: 0.5, kB: 0.5, tilt: -0.3, expr: 'shout', wind: 0.8 }), k({})], 8, false),
+    // Arms against the two pillars; he pushes them apart and pulls the temple down.
+    ult: [
+      k({ lean: 0.1, tilt: 0.3, aF: 0.3, eF: 0.5, aB: 0.3, eB: 0.5, expr: 'closed', hF: 'open', hB: 'open' }),
+      k({ lean: 0, tilt: -0.1, aF: -0.9, eF: -0.2, aB: 1.2, eB: 0.9, expr: 'closed', hF: 'open', hB: 'open' }),
+      k({ lean: 0, tilt: -0.25, aF: -1.35, eF: 0.0, aB: 1.5, eB: 0.4, hF: 'open', hB: 'open', kF: 0.5, kB: 0.5, lF: 0.5, lB: -0.5 }),
+      k({ lean: 0.05, aF: -1.5, eF: 0.0, aB: 1.57, eB: 0.1, hF: 'open', hB: 'open', kF: 0.7, kB: 0.6, lF: 0.6, lB: -0.6, expr: 'focus' }),
+      k({ lean: 0.08, x: 1, aF: -1.57, eF: 0.0, aB: 1.57, eB: 0.02, hF: 'open', hB: 'open', kF: 0.8, kB: 0.7, lF: 0.65, lB: -0.65, expr: 'shout', wind: 0.6 }),
+      k({ lean: 0.04, x: -1, aF: -1.6, eF: 0.0, aB: 1.6, eB: 0.0, hF: 'open', hB: 'open', kF: 0.85, kB: 0.75, lF: 0.7, lB: -0.7, tilt: -0.3, expr: 'shout', wind: 0.9 }),
+      k({ lean: 0, aF: -1.65, eF: 0.0, aB: 1.62, eB: 0.0, hF: 'open', hB: 'open', kF: 0.6, kB: 0.6, lF: 0.7, lB: -0.7, tilt: -0.4, expr: 'shout', wind: 1 }),
+      k({ lean: -0.15, y: -2, aF: 2.9, eF: 0.3, aB: 2.8, eB: 0.3, kF: 0.2, kB: 0.2, lF: 0.4, lB: -0.4, expr: 'shout', wind: 1 }),
+      k({ lean: 0.85, x: 4, aF: 0.8, eF: 0.05, aB: 0.75, eB: 0.1, lF: 1.1, kF: 1.7, lB: -0.4, kB: 1.4, expr: 'shout', wind: -1 }),
+      k({ lean: 0.7, x: 3, aF: 0.7, eF: 0.2, aB: 0.65, eB: 0.2, lF: 1.0, kF: 1.6, lB: -0.4, kB: 1.3, wind: -0.5 }),
+    ],
+  }),
+  moises: (k, H) => ({
+    fin1: blow(k({}), H.overhead.map((q) => ({ ...q, aB: q.aF * 0.95, eB: 0.5, hB: 'fist' as const }))),
+    fin2: blow(k({}), H.uppercut),
+    // Casts the staff down: it runs along the floor as a serpent.
+    skillf: chain([k({}), k({ lean: -0.15, aF: 2.6, eF: 0.4, wpn: 2.2, aB: 0.9, eB: 0.9, hB: 'open' }), k({ lean: -0.2, aF: 2.9, eF: 0.3, wpn: 2.0, aB: 1.2, eB: 0.6, hB: 'open', expr: 'shout' }), k({ lean: 0.65, y: 2, x: 3, aF: 1.0, eF: 0.1, wpn: 1.35, aB: 0.2, eB: 0.9, hB: 'open', lF: 1.0, kF: 1.2, lB: -0.6, kB: 0.6, expr: 'shout' }), k({ lean: 0.55, y: 2, x: 3, aF: 1.15, eF: 0.1, wpn: 1.5, aB: 0.4, eB: 0.9, hB: 'open', lF: 0.9, kF: 1.1, lB: -0.6, kB: 0.6 }), k({})], 8, false),
+    // Plants the staff upright in front of him.
+    skilld: chain([k({}), k({ lean: 0, aF: 1.7, eF: 0.6, wpn: Math.PI, aB: 1.4, eB: 0.7, hB: 'open', expr: 'closed' }), k({ lean: 0.05, aF: 1.35, eF: 0.5, wpn: Math.PI, aB: 1.6, eB: 0.2, hB: 'open', expr: 'focus', wind: 0.5 }), k({ lean: 0.05, aF: 1.3, eF: 0.5, wpn: Math.PI, aB: 1.7, eB: 0.1, hB: 'open', expr: 'shout', wind: 0.8 }), k({ lean: 0.05, aF: 1.3, eF: 0.5, wpn: Math.PI, aB: 1.65, eB: 0.15, hB: 'open', expr: 'shout', wind: 0.6 }), k({})], 8, false),
+    // Stretches out his hand over the sea, then brings the waters together.
+    ult: [
+      k({ lean: 0, aF: 1.3, eF: 0.6, wpn: Math.PI, aB: 0.4, eB: 0.5, hB: 'open', expr: 'closed', tilt: 0.2 }),
+      k({ lean: -0.05, aF: 2.0, eF: 0.4, wpn: Math.PI, aB: 1.0, eB: 0.5, hB: 'open', expr: 'closed', wind: 0.3 }),
+      k({ lean: -0.1, y: -1, aF: 2.7, eF: 0.2, wpn: Math.PI, aB: 1.5, eB: 0.3, hB: 'open', wind: 0.6, expr: 'focus' }),
+      k({ lean: -0.12, y: -2, aF: 2.95, eF: 0.1, wpn: Math.PI, aB: 1.7, eB: 0.1, hB: 'open', wind: 0.9, tilt: -0.2, expr: 'shout' }),
+      k({ lean: -0.14, y: -2, aF: 2.98, eF: 0.08, wpn: Math.PI + 0.05, aB: 1.85, eB: 0.05, hB: 'open', wind: 1, tilt: -0.25, expr: 'shout' }),
+      k({ lean: -0.12, y: -2, aF: 2.95, eF: 0.1, wpn: Math.PI - 0.03, aB: 2.0, eB: 0.05, hB: 'open', wind: 0.8, tilt: -0.25, expr: 'shout' }),
+      k({ lean: -0.14, y: -2, aF: 3.0, eF: 0.08, wpn: Math.PI + 0.05, aB: 2.1, eB: 0.05, hB: 'open', wind: 1, tilt: -0.28, expr: 'shout' }),
+      k({ lean: 0.3, x: 2, aF: 1.9, eF: 0.1, wpn: 2.1, aB: 1.5, eB: 0.1, hB: 'open', lF: 0.8, kF: 0.6, lB: -0.6, wind: -1, expr: 'shout' }),
+      k({ lean: 0.45, x: 4, aF: 1.35, eF: 0.05, wpn: 1.5, aB: 1.2, eB: 0.2, hB: 'open', lF: 0.95, kF: 0.8, lB: -0.7, wind: -1, expr: 'shout' }),
+      k({ lean: 0.35, x: 3, aF: 1.2, eF: 0.2, wpn: 1.6, aB: 0.8, eB: 0.5, hB: 'open', lF: 0.8, kF: 0.7, lB: -0.6, wind: -0.4 }),
+    ],
+  }),
+  pedro: (k, H) => ({
+    // Oar driven up from below; then a flurry with the shoulder behind it.
+    fin1: blow(k({}), H.uppercut),
+    fin2: blow(k({}), [
+      k({ lean: 0.2, x: 0, aB: 0.4, eB: 2.3, aF: 0.6, eF: 1.0, wpn: 2.6 }),
+      k({ lean: 0.4, x: 4, aB: 1.6, eB: 0.05, aF: 0.3, eF: 1.2, wpn: 2.7, lF: 0.8, kF: 0.6, expr: 'shout' }),
+      k({ lean: 0.5, x: 7, aF: 1.55, eF: 0.1, wpn: 2.9, aB: -0.3, eB: 1.6, lF: 1.1, kF: 0.8, lB: -0.9, expr: 'shout', wind: -1 }),
+      k({ lean: 0.5, x: 7, aF: 1.6, eF: 0.05, wpn: 3.0, aB: -0.4, eB: 1.6, lF: 1.1, kF: 0.8, lB: -0.9, wind: -0.8 }),
+      k({ x: 2 }),
+    ]),
+    // Glides over the water, leaning in with the shoulder.
+    skillf: chain([k({ kF: 0.9, kB: 0.7, lean: 0.3 }), k({ lean: 0.6, x: 4, lF: 1.1, kF: 0.9, lB: -0.8, kB: 0.2, aF: 0.2, eF: 1.6, wpn: 2.9, aB: 1.2, eB: 1.7, expr: 'shout', wind: -1 }), k({ lean: 0.62, x: 6, lF: 1.15, kF: 0.9, lB: -0.9, kB: 0.15, aF: 0.1, eF: 1.6, wpn: 3.0, aB: 1.3, eB: 1.7, expr: 'shout', wind: -1 }), k({ lean: 0.6, x: 6, lF: 1.15, kF: 0.9, lB: -0.9, kB: 0.15, aF: 0.15, eF: 1.6, wpn: 2.95, aB: 1.3, eB: 1.65, expr: 'shout', wind: -0.9 }), k({})], 8, false),
+    // Feet planted like a rock, oar across the body, then the answer.
+    skilld: [
+      k({ lean: 0, kF: 0.8, kB: 0.7, aF: 1.2, eF: 0.7, wpn: 2.2, aB: 1.2, eB: 1.2 }),
+      k({ lean: -0.05, kF: 0.9, kB: 0.8, aF: 1.3, eF: 0.6, wpn: 2.0, aB: 1.35, eB: 0.9, lF: 0.6, lB: -0.6 }),
+      k({ lean: -0.06, kF: 0.9, kB: 0.8, aF: 1.3, eF: 0.6, wpn: 2.0, aB: 1.35, eB: 0.9, lF: 0.6, lB: -0.6 }),
+      k({ lean: -0.05, kF: 0.92, kB: 0.82, aF: 1.32, eF: 0.6, wpn: 2.0, aB: 1.35, eB: 0.9, lF: 0.6, lB: -0.6, expr: 'shout' }),
+      k({ lean: 0.55, x: 6, aB: 1.6, eB: 0, aF: 0, eF: 1.4, wpn: 2.9, lF: 1.1, kF: 0.8, lB: -0.9, expr: 'shout', wind: -1 }),
+      k({ lean: 0.55, x: 6, aB: 1.6, eB: 0, aF: 0, eF: 1.4, wpn: 2.9, lF: 1.1, kF: 0.8, lB: -0.9, wind: -0.8 }),
+      k({ lean: 0.3, x: 3, aB: 1.0, eB: 1.0 }),
+      k({}),
+    ],
+    // Casts the great net high and hauls it in with both hands.
+    ult: [
+      k({ lean: 0.1, aF: -0.4, eF: 0.8, wpn: 2.9, aB: 0.2, eB: 0.9, kF: 0.7, kB: 0.6 }),
+      k({ lean: -0.1, x: -2, aF: -0.9, eF: 0.8, wpn: 3.3, aB: -0.6, eB: 0.8, kF: 0.8, kB: 0.7, expr: 'focus' }),
+      k({ lean: -0.2, x: -3, aF: -1.2, eF: 0.6, wpn: 3.6, aB: -0.9, eB: 0.7, kF: 0.8, kB: 0.8, expr: 'shout', wind: 0.6 }),
+      k({ lean: 0.1, x: 2, y: -2, aF: 2.6, eF: 0.1, wpn: 2.8, aB: 2.5, eB: 0.1, hB: 'open', kF: 0.2, kB: 0.1, expr: 'shout', wind: -0.6 }),
+      k({ lean: 0.2, x: 3, y: -1, aF: 2.2, eF: 0.1, wpn: 2.4, aB: 2.1, eB: 0.1, hB: 'open', lF: 0.7, kF: 0.4, lB: -0.6, expr: 'shout', wind: -0.8 }),
+      k({ lean: 0.4, x: 4, aF: 1.6, eF: 0.1, wpn: 2.2, aB: 1.55, eB: 0.1, kF: 0.9, kB: 0.5, lF: 0.9, lB: -0.6, expr: 'focus' }),
+      k({ lean: 0.1, x: 2, aF: 1.4, eF: 0.9, wpn: 2.4, aB: 1.6, eB: 0.5, kF: 1.0, kB: 0.8, lF: 0.8, lB: -0.6, expr: 'shout' }),
+      k({ lean: -0.35, x: -2, aF: 0.6, eF: 1.8, wpn: 2.7, aB: 0.9, eB: 1.7, kF: 1.1, kB: 1.0, lF: 0.9, lB: -0.4, expr: 'shout', wind: 0.8 }),
+      k({ lean: 0.5, x: 5, aF: 1.3, eF: 0, wpn: 1.5, aB: 1.2, eB: 0.1, lF: 1.0, kF: 0.8, lB: -0.8, expr: 'shout', wind: -1 }),
+      k({ lean: 0.4, x: 4, aF: 1.1, eF: 0.2, wpn: 1.7, aB: 0.9, eB: 0.5, lF: 0.9, kF: 0.8, lB: -0.7 }),
+    ],
+  }),
+  ester: (k, H) => ({
+    // A turn with the veil; then a precise high kick.
+    fin1: blow(k({}), H.spin.map((q) => ({ ...q, hF: 'open' as const, hB: 'open' as const }))),
+    fin2: blow(k({}), H.kick),
+    // Steps through and strikes from behind, fingertips first.
+    skillf: chain([k({ lean: 0.1, kF: 0.7 }), k({ lean: 0.5, x: 4, lF: 1.1, kF: 0.7, lB: -0.9, kB: 0.2, aF: 0.9, eF: 0.4, hF: 'open', aB: -0.6, eB: 0.3, hB: 'open', wind: -1 }), k({ lean: 0.3, x: 3, lF: 0.9, kF: 0.6, lB: -0.7, aF: 1.6, eF: 0, hF: 'open', aB: -0.8, eB: 0.2, hB: 'open', expr: 'shout', wind: -1 }), k({ lean: 0.25, x: 2, aF: 1.7, eF: 0, hF: 'open', aB: -0.7, eB: 0.2, hB: 'open', wind: -0.6 }), k({})], 8, false),
+    // The hand held out, palm open, like the king's sceptre.
+    skilld: chain([k({}), k({ lean: 0, aF: 1.3, eF: 0.7, hF: 'open', aB: 0.3, eB: 0.8, hB: 'open', kF: 0.2, kB: 0.1 }), k({ lean: -0.03, y: -1, aF: 1.65, eF: 0.1, hF: 'open', aB: -0.4, eB: 0.4, hB: 'open', kF: 0.15, kB: 0.05, wind: 0.5 }), k({ lean: -0.03, y: -1, aF: 1.68, eF: 0.08, hF: 'open', aB: -0.45, eB: 0.4, hB: 'open', kF: 0.15, kB: 0.05, wind: 0.7 }), k({ lean: -0.03, aF: 1.6, eF: 0.15, hF: 'open', aB: -0.4, eB: 0.4, hB: 'open', kF: 0.2, kB: 0.1, wind: 0.4 }), k({})], 8, false),
+    ult: [
+      k({ lean: 0.05, lF: 1.4, kF: 1.55, lB: 0.1, kB: 2.4, aF: 0.95, eF: 2.2, aB: 0.95, eB: 2.2, hF: 'open', hB: 'open', expr: 'closed', tilt: 0.3 }),
+      k({ lean: 0.03, lF: 1.4, kF: 1.55, lB: 0.1, kB: 2.4, aF: 1.0, eF: 2.2, aB: 1.0, eB: 2.2, hF: 'open', hB: 'open', expr: 'closed', tilt: 0.15 }),
+      k({ lean: 0, lF: 0.6, kF: 0.6, lB: -0.2, kB: 0.6, aF: 1.4, eF: 1.0, aB: 1.3, eB: 1.0, hF: 'open', hB: 'open', expr: 'closed', wind: 0.4 }),
+      k({ lean: -0.06, y: -1, lF: 0.15, kF: 0.05, lB: -0.15, kB: 0.05, aF: 2.3, eF: 0.4, aB: 2.2, eB: 0.4, hF: 'open', hB: 'open', wind: 0.8, tilt: -0.15 }),
+      k({ lean: -0.08, y: 3, lF: 0.12, kF: 0.15, lB: -0.05, kB: 0.35, aF: 2.0, eF: 0.15, aB: 1.9, eB: 0.15, hF: 'open', hB: 'open', wind: 1, tilt: -0.2 }),
+      k({ lean: -0.08, y: 5, lF: 0.14, kF: 0.2, lB: -0.02, kB: 0.4, aF: 1.8, eF: 0.1, aB: 1.75, eB: 0.1, hF: 'open', hB: 'open', wind: 0.8, tilt: -0.2 }),
+      k({ lean: -0.06, y: 4, lF: 0.12, kF: 0.15, lB: -0.05, kB: 0.35, aF: 2.6, eF: 0.1, aB: 1.2, eB: 0.4, hF: 'open', hB: 'open', wind: 1, tilt: -0.1, expr: 'focus' }),
+      k({ lean: 0.3, x: 3, lF: 0.8, kF: 0.5, lB: -0.7, aF: 1.7, eF: 0, aB: -0.4, eB: 0.3, hF: 'open', hB: 'open', wind: -1, expr: 'shout' }),
+      k({ lean: 0.25, x: 3, lF: 0.8, kF: 0.5, lB: -0.7, aF: 1.55, eF: 0, aB: -0.5, eB: 0.3, hF: 'open', hB: 'open', wind: -0.8, expr: 'shout' }),
+      k({ lean: 0.1, x: 1, aF: 1.1, eF: 0.6, aB: 0.2, eB: 0.8, hF: 'open', hB: 'open', wind: -0.3 }),
+    ],
+  }),
+  jose: (k, H) => ({
+    fin1: blow(k({}), H.overhead),
+    // Whirls the coat of many colours around him.
+    fin2: blow(k({}), H.spin.map((q) => ({ ...q, wind: q.wind * 1.4 }))),
+    skillf: chain([k({}), k({ lean: 0.1, y: 1, aF: 0.5, eF: 0.5, wpn: 1.6, aB: 0.6, eB: 0.4, hB: 'open', kF: 0.9, kB: 0.7 }), k({ lean: -0.08, y: -1, aF: 2.2, eF: 0.2, wpn: 2.7, aB: 2.1, eB: 0.2, hB: 'open', expr: 'shout', wind: 0.8 }), k({ lean: 0.35, x: 2, aF: 1.3, eF: 0.1, wpn: 1.6, aB: 1.2, eB: 0.1, hB: 'open', lF: 0.8, kF: 0.7, lB: -0.6, wind: -0.8, expr: 'shout' }), k({})], 8, false),
+    // Eyes closed, hand to the brow: he has already seen this blow in a dream.
+    skilld: chain([k({}), k({ lean: -0.03, tilt: 0.15, aF: 0.9, eF: 0.9, wpn: 2.9, aB: 1.5, eB: 2.0, hB: 'open', expr: 'closed', kF: 0.15, kB: 0.1 }), k({ lean: -0.04, tilt: 0.12, aF: 0.95, eF: 0.9, wpn: 2.95, aB: 1.7, eB: 2.0, hB: 'open', expr: 'closed', kF: 0.1, kB: 0.1, wind: 0.5 }), k({ lean: -0.04, tilt: 0.1, aF: 0.95, eF: 0.9, wpn: 2.95, aB: 1.7, eB: 2.0, hB: 'open', expr: 'closed', kF: 0.1, kB: 0.1, wind: 0.7 }), k({})], 8, false),
+    ult: [
+      k({ lean: 0, tilt: 0.2, aF: 0.9, eF: 0.9, wpn: 2.9, aB: 1.6, eB: 2.0, hB: 'open', expr: 'closed', kF: 0.1, kB: 0.1 }),
+      k({ lean: 0, tilt: 0.05, aF: 1.4, eF: 0.7, wpn: 3.0, aB: 1.5, eB: 1.2, hB: 'open', expr: 'closed', wind: 0.3 }),
+      k({ lean: -0.06, tilt: -0.15, aF: 2.2, eF: 0.4, wpn: Math.PI, aB: 1.9, eB: 0.5, hB: 'open', wind: 0.6 }),
+      k({ lean: -0.12, y: -1, tilt: -0.3, aF: 2.9, eF: 0.1, wpn: Math.PI, aB: 2.4, eB: 0.2, hB: 'open', wind: 0.9 }),
+      k({ lean: -0.14, y: -2, tilt: -0.35, aF: 2.95, eF: 0.1, wpn: Math.PI + 0.06, aB: 2.6, eB: 0.1, hB: 'open', wind: 1, expr: 'shout' }),
+      k({ lean: -0.13, y: -2, tilt: -0.35, aF: 2.98, eF: 0.08, wpn: Math.PI - 0.04, aB: 2.65, eB: 0.1, hB: 'open', wind: 0.8, expr: 'shout' }),
+      k({ lean: -0.14, y: -2, tilt: -0.35, aF: 2.95, eF: 0.1, wpn: Math.PI + 0.06, aB: 2.6, eB: 0.1, hB: 'open', wind: 1, expr: 'shout' }),
+      k({ lean: 0.25, x: 2, aF: 2.0, eF: 0.1, wpn: 2.2, aB: 1.6, eB: 0.1, hB: 'open', lF: 0.8, kF: 0.6, lB: -0.6, wind: -1, expr: 'shout' }),
+      k({ lean: 0.4, x: 3, aF: 1.4, eF: 0.05, wpn: 1.5, aB: 1.3, eB: 0.1, hB: 'open', lF: 0.9, kF: 0.7, lB: -0.7, wind: -1, expr: 'shout' }),
+      k({ lean: 0.3, x: 2, aF: 1.1, eF: 0.4, wpn: 1.9, aB: 0.8, eB: 0.6, hB: 'open', lF: 0.7, kF: 0.6, lB: -0.6, wind: -0.3 }),
+    ],
+  }),
+};
 
 function powerAnim(style: PowerStyle, k: (p: Key) => Pose, stance: Pose, pole: boolean, s: FigSpec): Pose[] {
   switch (style) {

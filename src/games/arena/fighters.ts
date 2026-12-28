@@ -56,7 +56,7 @@ export const GOOD: Fighter[] = [
     velocidade: 5,
     resistencia: 3,
     special: { name: 'Funda do Pastor', kind: 'projectile', color: '#c8c0b0', glow: '#ffffff' },
-    ability: 'A pedra da funda é a mais rápida da arena. No golpe supremo, três pedras de uma vez.',
+    ability: 'A pedra da funda é a mais rápida da arena.',
     bio: 'Venceu o leão, o urso e o gigante confiando no Senhor (1 Samuel 17).',
   },
   {

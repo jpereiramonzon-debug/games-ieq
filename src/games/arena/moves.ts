@@ -15,7 +15,7 @@ export type HeavyStyle = 'kick' | 'overhead' | 'uppercut' | 'spin' | 'lunge' | '
  * while winding up), double (two hits), reach (longer), push (sends far), burn (sets on fire).
  */
 export type HeavyMod = 'launch' | 'lunge' | 'sweep' | 'armor' | 'double' | 'reach' | 'push' | 'burn';
-export type OnHit = 'stun' | 'poison' | 'burn' | 'net' | 'drain';
+export type OnHit = 'stun' | 'poison' | 'burn' | 'net' | 'drain' | 'trip';
 export type FxStyle =
   | 'light'
   | 'stone'
@@ -38,16 +38,25 @@ export type FxStyle =
   | 'furnace'
   | 'claw'
   | 'spear'
-  | 'dark';
+  | 'dark'
+  // Heroes' kits (kits.ts).
+  | 'serpent'
+  | 'pillar'
+  | 'surf'
+  | 'veil'
+  | 'sheaf'
+  | 'dream';
 
 export interface SpecialSpec {
   /**
    * shot: something thrown; wave: a wall that runs along the floor; strike: falls from the sky or
    * bursts from the ground; row: bursts in a row along the floor towards the foe; dive: flies up
    * and dives; dash: a rush; guard: protection and healing; flash: a blinding light around;
-   * counter: a stance that answers the next blow.
+   * counter: a stance that answers the next blow. The heroes' kits add: backshot (leaps back and
+   * shoots), grab (throws, blocking or not), bulwark (soaks blows and gives them back), pillar (a
+   * column that stays in the way), blink (reappears behind the foe), sceptre (returns shots).
    */
-  kind: 'shot' | 'wave' | 'strike' | 'row' | 'dive' | 'dash' | 'guard' | 'flash' | 'counter';
+  kind: 'shot' | 'wave' | 'strike' | 'row' | 'dive' | 'dash' | 'guard' | 'flash' | 'counter' | 'backshot' | 'grab' | 'bulwark' | 'pillar' | 'blink' | 'sceptre';
   style: FxStyle;
   /** Damage multiplier of each hit (1 = the usual special). */
   dmg?: number;
@@ -62,6 +71,8 @@ export interface SpecialSpec {
   grav?: number;
   homing?: boolean;
   through?: boolean;
+  /** Runs along the floor: jumping clears it. */
+  low?: boolean;
   /** Strikes: from the sky or out of the ground; random spread around the foe; follow the foe until they land. */
   from?: 'sky' | 'ground';
   spread?: number;
@@ -111,7 +122,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'launch',
     hit: 'punch',
     trail: '#ffffff',
-    special: { kind: 'shot', style: 'stone', n: 1, superN: 3, speed: 330, vy: -40, grav: 80, dmg: 0.85, cast: ['sling', 'swing1'], impact: ['thud', 'punch2'] },
+    special: { kind: 'shot', style: 'stone', n: 1, superN: 3, speed: 330, vy: -40, grav: 80, dmg: 1, cast: ['sling', 'swing1'], impact: ['thud', 'punch2'] },
   },
   sansao: {
     light: 'jab',
@@ -119,7 +130,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'armor',
     hit: 'punch',
     trail: '#ffd23a',
-    special: { kind: 'row', style: 'rock', n: 5, superN: 8, gap: 0.07, push: 150, dmg: 0.95, unblockable: true, cast: ['quake'], impact: ['rock', 'heavy1'] },
+    special: { kind: 'row', style: 'rock', n: 5, superN: 8, gap: 0.07, push: 150, dmg: 0.6, unblockable: true, cast: ['quake'], impact: ['rock', 'heavy1'] },
   },
   moises: {
     light: 'thrust',
@@ -127,7 +138,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'reach',
     hit: 'staff',
     trail: '#bfe6ff',
-    special: { kind: 'wave', style: 'water', speed: 150, through: true, push: 230, dmg: 0.9, cast: ['water', 'whoosh'], impact: ['water'] },
+    special: { kind: 'wave', style: 'water', speed: 150, through: true, push: 230, dmg: 1.15, cast: ['water', 'whoosh'], impact: ['water'] },
   },
   elias: {
     light: 'thrust',
@@ -143,7 +154,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'sweep',
     hit: 'punch',
     trail: '#f0d060',
-    special: { kind: 'guard', style: 'lion', guardT: 1.6, heal: 5, radius: 95, push: 220, dmg: 0.45, cast: ['lion'], impact: ['heavy1'] },
+    special: { kind: 'guard', style: 'lion', guardT: 1.6, heal: 5, radius: 88, push: 180, dmg: 0.3, cast: ['lion'], impact: ['heavy1'] },
   },
   josue: {
     light: 'thrust',
@@ -151,7 +162,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'lunge',
     hit: 'blade',
     trail: '#ffe8a0',
-    special: { kind: 'shot', style: 'sound', n: 3, superN: 5, speed: 200, through: true, pierce: true, push: 120, dmg: 0.4, cast: ['trumpet'], impact: ['thud'] },
+    special: { kind: 'shot', style: 'sound', n: 3, superN: 5, speed: 200, through: true, pierce: true, push: 120, dmg: 0.62, cast: ['trumpet'], impact: ['thud'] },
   },
   gideao: {
     light: 'slash',
@@ -175,7 +186,7 @@ export const MOVES: Record<string, Moves> = {
     mod: 'launch',
     hit: 'staff',
     trail: '#c8e8ff',
-    special: { kind: 'shot', style: 'net', n: 1, superN: 1, speed: 175, onHit: 'net', dmg: 0.6, cast: ['swing2', 'whoosh'], impact: ['splat'] },
+    special: { kind: 'shot', style: 'net', n: 1, superN: 1, speed: 175, onHit: 'net', dmg: 0.75, cast: ['swing2', 'whoosh'], impact: ['splat'] },
   },
   jose: {
     light: 'thrust',

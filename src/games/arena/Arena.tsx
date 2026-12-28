@@ -13,13 +13,16 @@ import { PixelTitle } from '../../ui/PixelTitle';
 import { enterFullscreen } from '../../ui/fullscreen';
 import { useBgm } from '../bgm';
 import { useStage } from '../pixel/stage';
-import { RotateHint } from '../pixel/orientation';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
 import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type FState, type Input } from './engine';
 import { drawDarken, drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
 import { loadSfx, play } from './sfx';
+import { hasGL, keepOnly, loadSheet, picture } from './hd/assets';
+import { FightScene } from './hd/scene';
 import { movesOf } from './moves';
+import { kitOf, specOf } from './kits';
+import { UI_CELL, useArt } from './hd/ui';
 import { sheetFor, warmSheet } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
 import type { Room } from '../../net/room';
@@ -92,7 +95,6 @@ export default function Arena({ onBack }: { onBack: () => void }) {
         />
       )}
       {screen === 'champion' && <Champion hero={hero} onAgain={() => setScreen('select')} onBack={onBack} />}
-      <RotateHint onExit={onBack} />
     </div>,
     document.body,
   );
@@ -100,25 +102,39 @@ export default function Arena({ onBack }: { onBack: () => void }) {
 
 // ------------------------------------------------------------------ shared bits
 
-/** Animated sprite of a fighter (rig frames on a small canvas). */
-/** Animated pixel-art fighter (frames from its sheet, cropped around the body). */
+/** Animated fighter: the photographed 3D frames, or the pixel sheet until they arrive. */
 export function Sprite({ f, anim = 'idle', className, left = false, still = false }: { f: Fighter; anim?: 'idle' | 'victory' | 'brave' | 'special'; className?: string; left?: boolean; still?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const meta = sheetFor(f.id)?.meta;
   const big = meta ? meta.h / (112 * meta.res) : 1;
   const res = meta?.res ?? 1;
-  const W = Math.round(70 * big * res);
-  const H = Math.round(88 * big * res);
+  const art = useArt(f.id, 'ui');
+  const W = art ? Math.round(70 * UI_CELL.ppu) : Math.round(70 * big * res);
+  const H = art ? Math.round(88 * UI_CELL.ppu) : Math.round(88 * big * res);
   useEffect(() => {
     const ctx = ref.current?.getContext('2d');
-    if (!ctx || !meta) return;
+    if (!ctx || (!meta && !art)) return;
     const name: AnimName = anim === 'special' ? 'power' : anim === 'victory' ? 'win' : 'idle';
     const def = ANIM_DEFS[name];
     let i = 0;
     const draw = () => {
-      const sheet = pixelSheet(f, name);
       ctx.clearRect(0, 0, W, H);
-      if (!sheet) return;
+      if (art) {
+        const c = UI_CELL;
+        const k = still ? 0 : name === 'idle' ? i % 8 : Math.min(3, i % 8);
+        const [col, row] = name === 'idle' ? [k, 0] : name === 'win' ? [k, 1] : [4, 1];
+        ctx.save();
+        if (left) {
+          ctx.translate(W, 0);
+          ctx.scale(-1, 1);
+        }
+        ctx.drawImage(art, col * c.size + (c.size - W) / 2, (row + 1) * c.size - H, W, H, 0, 0, W, H);
+        ctx.restore();
+        i++;
+        return;
+      }
+      const sheet = pixelSheet(f, name);
+      if (!sheet || !meta) return;
       const row = meta.anims[name].row;
       const k = still ? 0 : def.loop ? i % def.frames : Math.min(def.frames - 1, i % (def.frames + 4));
       ctx.save();
@@ -133,8 +149,8 @@ export function Sprite({ f, anim = 'idle', className, left = false, still = fals
     draw();
     const id = window.setInterval(draw, still ? 500 : 1000 / def.fps);
     return () => window.clearInterval(id);
-  }, [f, anim, left, still, meta, W, H, res]);
-  return <canvas ref={ref} width={W} height={H} className={cx('pixelated', className)} aria-hidden />;
+  }, [f, anim, left, still, meta, W, H, res, art]);
+  return <canvas ref={ref} width={W} height={H} className={cx(!art && 'pixelated', className)} aria-hidden />;
 }
 
 /** Draws a fighter's head and shoulders, from the first idle frame, onto a square canvas. */
@@ -254,13 +270,13 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
   }, []);
   return (
     <div className="arena-bg flex h-full flex-col gap-1.5 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
-      <header className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center gap-2">
         <TopButton onClick={onBack} label="Voltar">
           <ArrowLeft size={18} />
         </TopButton>
         <h2 className="arena-select-title flex-1 text-lg leading-none text-[#ffe08a]">Escolha o seu herói</h2>
         <Segmented
-          className="w-56 shrink-0"
+          className="w-56 shrink-0 portrait:w-full"
           label="Dificuldade"
           value={diff}
           onChange={(v) => set({ storyDiff: v })}
@@ -271,7 +287,7 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
           ]}
         />
       </header>
-      <div className="flex min-h-0 flex-1 items-stretch justify-center gap-2">
+      <div className="flex min-h-0 flex-1 items-stretch justify-center gap-2 portrait:flex-none portrait:flex-col portrait:items-center">
         <div className="arena-champ flex w-32 shrink-0 flex-col items-center justify-end sm:w-44">
           <span className="arena-player text-xl leading-none text-[#ff6a5a]">P1</span>
           <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-36 w-auto short:h-32 sm:h-44" />
@@ -280,7 +296,7 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
           <SideTag side="bem" />
         </div>
         <div className="flex min-w-0 flex-col items-center justify-center gap-1.5">
-          <div className="arena-grid grid" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))`, width: 'min(44vw, calc((100dvh - 9rem) * 3.2), 27rem)' }} role="radiogroup" aria-label="Heróis do bem">
+          <div className="arena-grid arena-grid-w grid" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Heróis do bem">
             {GOOD.map((f) => (
               <button
                 key={f.id}
@@ -307,19 +323,13 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
             </div>
           </section>
         </div>
-        <aside className="arena-panel flex w-44 shrink-0 flex-col gap-1 p-2 sm:w-64">
+        <aside className="arena-panel flex w-52 shrink-0 flex-col gap-1 overflow-y-auto p-2 sm:w-72 portrait:w-full portrait:max-w-md portrait:overflow-visible">
           <Stat label="Força" v={hero.forca} />
           <Stat label="Velocidade" v={hero.velocidade} />
           <Stat label="Resistência" v={hero.resistencia} />
-          <p className="text-xs leading-snug">
-            <span className="text-[#ffe08a]">
-              <Zap size={11} className="mr-1 inline" aria-hidden />
-              {hero.special.name}
-            </span>
-            <span className="block text-[11px] text-[#f4e4c0]/80">{hero.ability}</span>
-          </p>
+          <Moves f={hero} />
           <p className="hidden text-[11px] leading-snug text-[#f4e4c0]/65 sm:block">{hero.bio}</p>
-          <button onClick={onStart} className="rpg-wood rpg-plaque arena-cta mt-auto py-1.5 text-base">
+          <button onClick={onStart} className="rpg-wood rpg-plaque arena-cta sticky bottom-0 mt-auto py-1.5 text-base">
             Começar torneio
           </button>
         </aside>
@@ -328,13 +338,36 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
   );
 }
 
-/** Head-and-shoulders portrait cut from the fighter's own pixel sprite. */
+/** The powers of a fighter and how to call each; heroes with a kit have four. */
+export function Moves({ f, full = false }: { f: Fighter; full?: boolean }) {
+  const kit = kitOf(f.id);
+  const row = (keys: string, name: string, text: string) => (
+    <li key={name} className="leading-snug">
+      <span className="arena-move mr-1">{keys}</span>
+      <span className="text-[#ffe08a]">{name}</span>
+      {(full || !kit) && <span className="block text-[11px] text-[#f4e4c0]/80">{text}</span>}
+    </li>
+  );
+  return (
+    <ul className="arena-moves grid gap-0.5 text-left text-xs">
+      {kit && <li className="pb-0.5 text-[11px] leading-snug text-[#f4e4c0]/85">{kit.style}</li>}
+      {row('⚡', f.special.name, f.ability)}
+      {kit && row('▶ + ⚡', kit.f.name, kit.f.hint)}
+      {kit && row('▼ + ⚡', kit.d.name, kit.d.hint)}
+      {kit && row('⚡ 100%', kit.u.name, kit.u.hint)}
+    </ul>
+  );
+}
+
+/** Head-and-shoulders portrait of a fighter. */
 export function PortraitTile({ f }: { f: Fighter }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const art = useArt(f.id, 'face');
   useEffect(() => {
     const c = ref.current;
-    if (c) pixelPortrait(f, c);
-  }, [f]);
+    if (c && !art) pixelPortrait(f, c);
+  }, [f, art]);
+  if (art) return <img src={art.src} alt="" className="arena-face h-full w-full object-cover" draggable={false} />;
   return <canvas ref={ref} width={64} height={64} className="pixelated h-full w-full" aria-hidden />;
 }
 
@@ -346,6 +379,7 @@ function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fig
   useEffect(() => {
     warmSheet(hero.id);
     warmSheet(foe.id);
+    warmArt([hero.id, foe.id], foe.stage ?? 'sombras');
     void loadSfx();
   }, [hero, foe]);
   // The rule is checked again before the button even shows up.
@@ -358,13 +392,13 @@ function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fig
     }
   }, [hero, foe]);
   return (
-    <div className="arena-bg flex h-full gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]">
+    <div className="arena-bg flex h-full gap-2 overflow-y-auto p-2 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] portrait:flex-col-reverse portrait:justify-end">
       <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-2 z-10">
         <TopButton onClick={onBack} label="Sair do torneio">
           <X size={18} />
         </TopButton>
       </div>
-      <ol className="arena-panel flex w-40 shrink-0 flex-col-reverse gap-1 self-center p-1.5 pt-1 sm:w-48" aria-label="Torneio">
+      <ol className="arena-panel flex w-40 shrink-0 flex-col-reverse gap-1 self-center p-1.5 pt-1 sm:w-48 portrait:w-full portrait:max-w-sm" aria-label="Torneio">
         {foes.map((f, i) => (
           <li key={f.id} className={cx('arena-rung flex items-center gap-1.5 px-1', i < idx && 'arena-rung-done', i === idx && 'arena-rung-now', f.boss && 'arena-rung-boss')}>
             <Sprite f={f} still className="h-8 w-auto" left />
@@ -376,7 +410,7 @@ function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fig
           </li>
         ))}
       </ol>
-      <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 portrait:flex-none portrait:py-3">
         <p className="text-sm text-[#ffe08a]">{foe.boss ? 'Chefe final' : `Luta ${idx + 1} de ${foes.length}`} · {STAGE_NAMES[foe.stage ?? 'sombras']}</p>
         <div className="flex items-end justify-center gap-3 sm:gap-8">
           <div className="flex flex-col items-center">
@@ -443,6 +477,37 @@ export interface NetFight {
   me: Side;
 }
 
+/** Starts loading the 3D art of a fight ahead of time (nothing happens without WebGL2). */
+export function warmArt(ids: string[], stage?: StageId) {
+  if (!hasGL()) return;
+  keepOnly(ids);
+  for (const id of ids) void loadSheet(id);
+  void picture('props');
+  if (stage) for (const l of ['far', 'mid', 'floor']) void picture(`places/${stage}-${l}`);
+}
+
+/** The 3D view of a fight, on its own canvas inside `host`; null where the pixel art is used. */
+function useScene(host: React.RefObject<HTMLDivElement | null>, a: string, b: string, stage: StageId) {
+  const scene = useRef<FightScene | null>(null);
+  useEffect(() => {
+    if (!hasGL()) return;
+    const cv = document.createElement('canvas');
+    cv.className = 'absolute inset-0 h-full w-full';
+    try {
+      scene.current = new FightScene(cv, [a, b], stage);
+      host.current!.append(cv);
+    } catch {
+      return;
+    }
+    return () => {
+      scene.current?.dispose();
+      scene.current = null;
+      cv.remove();
+    };
+  }, [host, a, b, stage]);
+  return scene;
+}
+
 export function FightView({
   hero,
   foe,
@@ -466,6 +531,9 @@ export function FightView({
   onQuit: () => void;
 }) {
   const fight = useRef<Fight | null>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(hasGL);
+  const waited = useRef(0);
   const isHost = net?.room.role === 'host';
   const isGuest = net?.room.role === 'guest';
   const me: Side = net?.me ?? 'a';
@@ -481,6 +549,7 @@ export function FightView({
   const [paused, setPaused] = useState(false);
   const touch = useMedia('(pointer: coarse)');
   const stage: StageId = stageId ?? foe.stage ?? 'sombras';
+  const scene = useScene(host, hero.id, foe.id, stage);
   const font = useMemo(() => getComputedStyle(document.documentElement).getPropertyValue('--font-pixel') || 'monospace', []);
   useEffect(() => void loadSfx(), []);
   /** Sounds of the fight: recorded blows and spells (sfx.ts), the bells of the rounds synthesised. */
@@ -490,7 +559,8 @@ export function FightView({
     // Hit events name who was hit; the sound depends on who struck.
     const striker = s && f ? (s === f.a ? f.b : f.a) : null;
     const style = striker ? movesOf(striker.f.id).hit : 'punch';
-    const mine = s ? movesOf(s.f.id).special : null;
+    const mine = s ? specOf(s) : null;
+    const supreme = s?.skill === 'u' ? kitOf(s.f.id)?.u : null;
     if (e === 'hit') {
       if (!play(style === 'blade' ? 'blade' : style === 'staff' ? 'thud' : 'punch', 0.9, at)) engine.drum('kick', 0, 0.9);
       if (style === 'claw') play('swing', 0.4, at);
@@ -506,17 +576,19 @@ export function FightView({
     } else if (e === 'swing') play('swing', 0.45, at);
     else if (e === 'hswing') play('whoosh', 0.55, at);
     else if (e === 'special' || e === 'super') {
-      const cast = mine?.cast ?? [];
+      const cast = supreme?.cast ?? mine?.cast ?? [];
       cast.forEach((c, i) => play(c, i ? 0.7 : 1, at));
-      if (e === 'super' && !play('super', 0.9, at)) {
+      if (e === 'super' && !supreme && !play('super', 0.9, at)) {
         engine.fx('riser');
         engine.fx('thunder');
       }
       if (!cast.length) engine.sfx('power');
     } else if (e === 'sphit') {
-      const hit = mine?.impact ?? [];
+      const hit = supreme?.end ?? mine?.impact ?? [];
       if (!hit.length || !hit.map((c, i) => play(c, i ? 0.7 : 1, at)).some(Boolean)) engine.drum('kick', 0, 1);
-    } else if (e === 'counter') play('holy', 0.9, at);
+    } else if (e === 'cine') supreme?.tick.forEach((c, i) => play(c, i ? 0.6 : 0.9, at));
+    else if (e === 'reflect') play('shield', 0.9, at);
+    else if (e === 'counter') play('holy', 0.9, at);
     else if (e === 'ko') {
       if (!play('ko', 1, 0.5)) {
         engine.drum('crash', 0, 1);
@@ -562,8 +634,15 @@ export function FightView({
     for (const k of HELD) inp[k] = !!held.current[k];
     Object.assign(inp, edge.current);
     edge.current = {};
+    // The 3D art is shown as soon as it is on the graphics card; a fight alone waits for it a little.
+    const sc = scene.current;
+    const hd = !!sc && sc.warm();
+    if (loading) {
+      waited.current += dt;
+      if (!sc || hd || sc.settled || waited.current > (net ? 3 : 12)) setLoading(false);
+    }
     if (!net) {
-      if (!paused) f.update(dt, inp);
+      if (!paused && !loading) f.update(dt, inp);
     } else if (isHost) {
       const other = pad.current.take();
       if (me === 'a') f.update(dt, inp, other);
@@ -584,6 +663,12 @@ export function FightView({
         net.room.send({ t: 'in', h, e });
       }
       playback.current!.step(f, dt);
+    }
+    if (hd) {
+      const cam = sc.draw(f, w, t, paused || loading ? 0 : dt, dt * 1000, w < 300);
+      ctx.clearRect(0, 0, w, 180);
+      drawPops(ctx, f, font, (x, y) => [Math.max(24, Math.min(w - 24, (x - cam.x) * cam.z + w / 2)), Math.max(34, (y - cam.y) * cam.z + 90)]);
+      return;
     }
     ctx.save();
     if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
@@ -656,7 +741,15 @@ export function FightView({
 
   return (
     <>
-      <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
+      <div className="arena-view">
+        <div ref={host} className="absolute inset-0" aria-hidden />
+        <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
+        {loading && (
+          <div className="absolute inset-0 grid place-items-center bg-[#0a0612]" role="status">
+            <p className="animate-pulse text-lg text-[#ffe08a]">Preparando a arena...</p>
+          </div>
+        )}
+      </div>
       {hud && (
         <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] pt-1.5">
           <Bar f={hero} s={hud.a} you={net && me === 'a'} />
@@ -678,14 +771,22 @@ export function FightView({
         </div>
       )}
       {!over && (
-        <Pad touch={touch} press={press} ready={ready} full={full} />
+        <>
+          <div className="arena-under">
+            <Moves f={me === 'a' ? hero : foe} />
+          </div>
+          <Pad touch={touch} press={press} ready={ready} full={full} />
+        </>
       )}
       {paused && !over && (
         <div className="absolute inset-0 z-20 grid place-items-center bg-black/60 p-4 backdrop-blur-[2px]">
           <div className="rpg-frame rpg-text retry-card flex w-full max-w-sm flex-col gap-2 p-3 text-center">
             <p className="text-xl">{net ? 'Luta online' : 'Pausa'}</p>
             {net && <p className="text-xs leading-snug">A luta continua enquanto este menu está aberto.</p>}
-            <Controls />
+            <div className="grid max-h-[46dvh] gap-2 overflow-y-auto">
+              <Moves f={me === 'a' ? hero : foe} full />
+              <Controls />
+            </div>
             <button className="rpg-wood py-2 text-lg" onClick={() => setPaused(false)}>
               {net ? 'Voltar para a luta' : 'Continuar'}
             </button>
@@ -810,7 +911,7 @@ function Pad({ touch, press, ready, full }: { touch: boolean; press: (k: keyof I
   return (
     <>
       <Joystick press={press} />
-      <div className="absolute bottom-3 right-[max(0.75rem,env(safe-area-inset-right))] grid grid-cols-3 grid-rows-2 gap-1.5">
+      <div className="arena-pad absolute bottom-3 right-[max(0.75rem,env(safe-area-inset-right))] grid grid-cols-3 grid-rows-2 gap-1.5">
         {btn('dodge', 'Esquiva', 'col-start-1 row-start-1 h-11 w-16 text-[10px]', 'Esquivar')}
         {btn('special', <Zap size={20} />, cx('col-start-2 row-start-1 h-12 w-14', ready ? 'arena-btn-ready' : 'opacity-50', full && 'arena-btn-full'), 'Golpe especial')}
         {btn('heavy', 'Forte', 'col-start-3 row-start-1 h-12 w-14 text-xs arena-btn-heavy', 'Golpe forte')}
@@ -900,6 +1001,8 @@ function Controls() {
       <li>Defesa: segure para bloquear quase todo o dano.</li>
       <li>Esquiva: um passo para trás sem levar golpe.</li>
       <li>Especial ⚡: gasta um terço da energia. Com a barra cheia vira o golpe supremo.</li>
+      <li>▶ é na direção do rival e ▼ é defesa (ou para trás): junto com ⚡ saem as outras técnicas.</li>
+      <li>Leve, leve, forte e leve, leve, leve terminam de jeitos diferentes.</li>
       <li>A energia enche quando você bate, apanha ou defende.</li>
     </ul>
   );
