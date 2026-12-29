@@ -317,6 +317,8 @@ function touch(s: FState, i: number) {
 }
 /** From how far a fighter's first light blow lands (the machine keeps this distance). */
 const lightReach = (s: FState) => touch(s, 0).reach;
+/** How far a blow carries its owner forward: whoever fights with short arms closes in with a longer step. */
+const stepIn = (reach: number, chained: boolean) => (chained ? 34 : 16) + clamp(50 - reach, 0, 22);
 
 /** What each kind of thing thrown does to the body besides the damage: where it lands and how hard. */
 function blowOf(style: FxStyle): { reg?: number; pow?: number } {
@@ -367,12 +369,15 @@ function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
   if (kind === 'light') {
     const c = touch(s, combo % 2);
     // A long weapon takes longer to come around, and to come back when it misses.
-    return { ...base, kind, startup: (0.07 + Math.max(0, c.reach - 46) * 0.0016) * quick, active: 0.08, recover: (0.13 + Math.max(0, c.reach - 46) * 0.0022) * quick * (kit?.trait === 'flow' ? 0.7 : 1), ...c, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
+    return { ...base, kind, startup: (0.07 + Math.max(0, c.reach - 46) * 0.0024) * quick, active: 0.08, recover: (0.13 + Math.max(0, c.reach - 46) * 0.0042) * quick * (kit?.trait === 'flow' ? 0.7 : 1), ...c, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
   }
   // Each fighter's heavy blow has its own trait (see moves.ts).
   const mod = movesOf(s.f.id).mod;
   const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, ...touch(s, 2), dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
-  a.recover += Math.max(0, a.reach - 46) * 0.0025;
+  a.startup += Math.max(0, a.reach - 46) * 0.0018;
+  a.recover += Math.max(0, a.reach - 46) * 0.0045;
+  // Who walks through the blows of others pays for it when missing.
+  if (mod === 'armor') a.recover += 0.09;
   if (mod === 'reach') a.startup *= 1.1;
   else if (mod === 'double') {
     a.left = 2;
@@ -649,8 +654,10 @@ export class Fight {
     if (gap < 0 || o.mode === 'down') return;
     // Too far to matter: only the weight goes forward.
     // Inside a string the feet follow the foe the last blow pushed.
-    const step = a.combo > 0 ? 34 : 16;
+    const step = stepIn(a.reach, a.combo > 0);
     const move = gap > far + step ? 5 : clamp(gap - clamp(gap, a.reach * 0.72, far), -26, step);
+    // Legs, not a slide: a longer step takes the blow a moment more.
+    a.startup = Math.max(a.startup, Math.abs(move) / 320);
     a.slide = (s.face * move) / Math.max(0.05, a.startup);
   }
 
@@ -682,7 +689,8 @@ export class Fight {
     }
     s.comboT -= dt;
     if (s.comboT <= 0) s.combo = 0;
-    if (s.buffer && (s.buffer.t -= dt) <= 0) s.buffer = null;
+    // Slower in the middle of a blow: a press for the next one lasts until this one comes back.
+    if (s.buffer && (s.buffer.t -= s.mode === 'attack' ? dt * 0.6 : dt) <= 0) s.buffer = null;
     const ground = s.y >= FLOOR - 0.5;
     const live = this.phase === 'fight';
     if (live) this.remember(s, inp);
@@ -1881,7 +1889,7 @@ class Ai {
     const dist = Math.abs(foe.x - me.x);
     const toward: 'left' | 'right' = foe.x > me.x ? 'right' : 'left';
     const away: 'left' | 'right' = toward === 'right' ? 'left' : 'right';
-    const range = lightReach(me) * 0.92;
+    const range = lightReach(me) * 0.92 + stepIn(lightReach(me), false) * 0.75;
     const threat = (foe.mode === 'attack' || foe.mode === 'special') && dist < Math.max(70 * foe.size, lightReach(foe) + 30);
     // Coming down from a leap over the foe: the foot goes first.
     if (me.y < FLOOR - 8 && me.vy > 0 && dist < 48 && me.mode === 'free' && Math.random() < this.aggr) {
@@ -1974,7 +1982,12 @@ class Ai {
     else if (r < 0.12 + this.aggr * 0.55) {
       inp.light = true;
       if (Math.random() < this.aggr * 0.6) this.queue = Math.random() < this.aggr * 0.5 ? ['light', 'light', 'heavy'] : Math.random() < 0.5 ? ['light', 'heavy'] : ['light'];
-    } else if (r < 0.92) inp.heavy = true;
+    } else if (r < 0.92) {
+      // The strong blow may be shorter than the quick one (staffs, crooks): only when it gets there.
+      const strong = touch(me, 2).reach;
+      if (dist < strong + stepIn(strong, false)) inp.heavy = true;
+      else inp.light = true;
+    }
     else this.hold.push({ k: 'block', t: 0.3 });
     return inp;
   }
