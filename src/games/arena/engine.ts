@@ -641,11 +641,14 @@ export class Fight {
 
   /** The step into (or out of) a blow, so fist, foot or weapon lands on the body and not through it. */
   private aim(s: FState, o: FState, a: Atk) {
-    const gap = (o.x - s.x) * s.face;
-    const far = a.reach + 6 * o.size;
+    // Where the foe will be when the blow lands, still sliding from the last one.
+    const gap = (o.x - s.x) * s.face + clamp(o.vx * s.face, 0, 200) * 0.09;
+    const far = a.reach + 3 * o.size;
     if (gap < 0 || o.mode === 'down') return;
     // Too far to matter: only the weight goes forward.
-    const move = gap > far + 16 ? 5 : clamp(gap - clamp(gap, a.reach * 0.72, far), -26, 16);
+    // Inside a string the feet follow the foe the last blow pushed.
+    const step = a.combo > 0 ? 34 : 16;
+    const move = gap > far + step ? 5 : clamp(gap - clamp(gap, a.reach * 0.72, far), -26, step);
     a.slide = (s.face * move) / Math.max(0.05, a.startup);
   }
 
@@ -963,7 +966,9 @@ export class Fight {
       onHit: a.mod === 'burn' || (fin && trait === 'ember') ? 'burn' : fin && trait === 'venom' ? 'poison' : undefined,
       steal: fin && trait === 'thirst' ? 0.35 : undefined,
       knock: a.close && a.left <= 1,
-      fall: a.mod === 'sweep' && !a.close && a.left <= 1 ? FALL.sweep : undefined,
+      // Inside a string the sweep only buckles the legs, so the closing blow still comes.
+      fall: a.mod === 'sweep' && a.fin !== 1 && a.left <= 1 ? FALL.sweep : undefined,
+      reg: a.mod === 'sweep' ? 2 : undefined,
       launch: a.mod === 'launch' && !a.close,
       pow: a.close ? 3 : heavy || third ? 2 : a.air ? 1 : 0,
       at,
@@ -1130,8 +1135,9 @@ export class Fight {
       to.landT = 0;
       to.vx = (dir * (push * 0.85 + HIT.push[pow])) / Math.sqrt(to.size);
       to.react = air || opt.launch ? REACT.air : pow >= 2 ? (reg === 2 ? REACT.legs : REACT.stagger) : reg;
-      // Two light blows in a row at the chest bend them one way, then the other.
-      if (to.react === last && last < 2 && on > 40 && on < 60) to.react = 1 - last;
+      // Two blows in a row bend them one way, then the other.
+      if (to.react === last && last < 2) to.react = 1 - last;
+      else if (to.react === last && last === REACT.stagger) to.react = REACT.body;
       to.fall = opt.fall ?? (away ? FALL.face : FALL.back);
       if (opt.launch) {
         to.vy = -285;

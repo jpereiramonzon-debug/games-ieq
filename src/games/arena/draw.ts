@@ -152,7 +152,6 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
       if (s.fall === FALL.sweep) return e < -0.01 || !low ? place('sweep', (s.t / DOWN_FLY) * 2.2) : e < 0.07 ? { anim: 'sweep', i: 2 } : place('death', 4 + (e - 0.07) * 9);
       if (s.fall === FALL.face) return e < -0.01 || !low ? place('fallf', Math.min(1.2, s.t * 5)) : place('fallf', 1.4 + e * 9);
       if (low && e >= -0.01) return place('death', 3 + e * 16);
-      if (s.t < 0.05) return { anim: 'stagger', i: 0 };
       // Folded by the blow on the way up, opening on the way down.
       return s.vy < 40 ? place('airhit', (s.vy + 130) / 120) : place('death', 2 + Math.min(1, (s.vy - 40) / 110));
     }
