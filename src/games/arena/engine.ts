@@ -24,6 +24,8 @@ const PARRY = 0.13;
 export const DOWN_FLY = 0.3;
 export const DOWN_LIE = 0.74;
 export const DOWN_UP = 1.18;
+/** Weight of a body in the air during its own technique. */
+const SKILL_G = 760;
 /** Knees bent before a leap leaves the floor, and after it comes down. */
 export const SQUAT = 0.065;
 export const LANDING = 0.12;
@@ -874,7 +876,7 @@ export class Fight {
     }
     // Gravity (a body falls faster than it rises) and the floor.
     const falls = s.mode === 'hurt' || s.mode === 'down' || s.mode === 'ko';
-    const g = falls ? 980 : s.mode === 'free' || s.mode === 'attack' ? (s.vy < 0 ? 880 : 1120) : 760;
+    const g = falls ? 980 : s.mode === 'free' || s.mode === 'attack' ? (s.vy < 0 ? 880 : 1120) : SKILL_G;
     s.y += s.vy * dt + 0.5 * g * dt * dt;
     s.vy += g * dt;
     if (s.y > FLOOR) {
@@ -1562,11 +1564,13 @@ export class Fight {
       }
     }
     // Rushes and dives hit what they touch.
-    if ((m.kind === 'dash' && s.fired && s.t < 0.42) || (m.kind === 'dive' && s.t >= 0.4)) {
+    if ((m.kind === 'dash' && s.fired && (s.t < 0.42 || s.vx * s.face > 45)) || (m.kind === 'dive' && s.t >= 0.4)) {
       if (m.kind === 'dive' && !s.atk && s.t < 0.43) {
         // Top of the flight: turn towards the foe and come down.
         const dx = o.x - s.x;
-        s.vx = Math.sign(dx || s.face) * Math.min(430, Math.abs(dx) * 2.6 + 60);
+        // Fast enough to be on the foe when the feet reach the floor, not a step short.
+        const fall = (Math.sqrt(430 * 430 + 2 * SKILL_G * Math.max(0, FLOOR - s.y)) - 430) / SKILL_G;
+        s.vx = Math.sign(dx || s.face) * clamp((Math.abs(dx) - 14) / Math.max(0.12, fall), 40, 520);
         s.face = (Math.sign(dx) || s.face) as 1 | -1;
         s.vy = 430;
       }

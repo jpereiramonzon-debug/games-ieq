@@ -149,7 +149,12 @@ export class FightScene implements Stagehand {
   }
   dust(x: number, n: number, v: number, dir = 0, size = 5) {
     const c = mul(DUST, PLACES[this.stage].key);
-    for (let i = 0; i < n; i++) this.gl.spawn(PART.dust, x + (rand() - 0.5) * 8, FLOOR - 1 - rand() * 3, (dir || rand() - 0.5) * v * (0.4 + rand()), -6 - rand() * 14, 0.5 + rand() * 0.5, size * (0.6 + rand() * 0.8), c, 0.3);
+    // Thrown out from under the feet to both sides, so it never hides who stands there.
+    const a = 0.3 * Math.min(1, Math.sqrt(5 / n));
+    for (let i = 0; i < n; i++) {
+      const side = dir || (i % 2 ? 1 : -1);
+      this.gl.spawn(PART.dust, x + side * (dir ? rand() * 8 - 4 : 6 + rand() * 10), FLOOR + 1 - rand() * 3, side * v * (0.3 + rand() * 0.8), -4 - rand() * 9, 0.4 + rand() * 0.4, size * (0.5 + rand() * 0.6), c, a);
+    }
   }
 
   // ---------------------------------------------------------------- one frame
@@ -265,12 +270,14 @@ export class FightScene implements Stagehand {
     let x = (a.x + b.x) / 2;
     let base = BASE;
     let speed = 5;
-    const high = Math.min(a.y, b.y);
+    // Where the feet are about to be: the camera is already open when the head gets there.
+    const soon = (s: FState) => (s.y < FLOOR - 1 ? s.y + Math.min(0, s.vy) * 0.12 : s.y);
+    const high = Math.min(soon(a), soon(b));
     // Jumps and throws: opens enough for the highest head and the floor to stay in the picture.
     if (high < FLOOR - 2) {
       base -= Math.min(5, (FLOOR - 2 - high) * 0.2);
       z = Math.max(1.02, Math.min(z, 180 / (base - high + 84 * (a.y < b.y ? a.size : b.size))));
-      speed = 10;
+      speed = 13;
     }
     const down = a.mode === 'down' ? a : b.mode === 'down' ? b : null;
     if (down) {
@@ -441,7 +448,7 @@ export class FightScene implements Stagehand {
     if (m.from && m.from !== a && e < 1) return { sheet, a: m.from, b: a, mix: ease(e), l };
     // Blend only the last part of each frame: smooth, without turning the pose into a ghost.
     const calm = l.anim === 'idle' || l.anim === 'walk' || l.anim === 'win' || l.anim === 'ult' || l.anim === 'dizzy';
-    const w = calm ? 0.6 : 0.42;
+    const w = calm ? 0.6 : s.mode === 'hurt' || s.mode === 'down' || s.mode === 'attack' ? 0.24 : 0.42;
     const mix = b && b !== a ? ease(((l.mix ?? 0) - (1 - w)) / w) : 0;
     m.cur = b && mix > 0.5 ? b : a;
     return { sheet, a, b, mix, l };

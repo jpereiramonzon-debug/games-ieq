@@ -20,7 +20,7 @@ export interface Sheet3D {
 
 export const ROOT = '/media/arena/hd';
 /** Change it when the art changes: the service worker keeps this folder between releases. */
-export const ART = '?v=2';
+export const ART = '?v=3';
 const sheets = new Map<string, Promise<Sheet3D | null>>();
 const ready = new Map<string, Sheet3D>();
 
