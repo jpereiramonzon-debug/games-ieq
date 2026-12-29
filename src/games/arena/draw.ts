@@ -3,7 +3,7 @@
  * particles animated on top), the fighters with their sprites, wings and auras, and every effect.
  */
 import { drawStageHD } from './stages';
-import { FLOOR, type Fight, type FState, DOWN_LIE, DOWN_UP } from './engine';
+import { FLOOR, type Fight, type FState, DOWN_FLY, DOWN_LIE, DOWN_UP, FALL, LANDING, REACT, RUN } from './engine';
 import type { Fighter, StageId } from './fighters';
 import { ensureAnim, type PixelSheetMeta } from './px/sheet';
 import { ANIM_DEFS, EXTRA_DEFS, PHASES, animDef, type AnimName, type AnyAnim, type ExtraName } from './px/anims';
@@ -44,17 +44,15 @@ export function pixelSheet(f: Fighter, anim: AnimName = 'idle'): { img: HTMLCanv
   return s ? { img: s.canvas, meta: s.meta } : null;
 }
 
-/** Remembers when a fighter touched down, to play the landing frames. */
+/** Remembers when a fighter touched down, for the dust. */
 const landing = new WeakMap<FState, { air: boolean; at: number }>();
 
-/** True for a moment after a fighter touches down (0..1 through the landing, or -1). */
-export function touchdown(s: FState, t: number) {
+function touchdown(s: FState, t: number) {
   const air = s.y < FLOOR - 1;
   const l = landing.get(s) ?? { air: false, at: -9 };
   if (l.air && !air) l.at = t;
   l.air = air;
   landing.set(s, l);
-  return t - l.at < 0.18 ? (t - l.at) / 0.18 : -1;
 }
 
 export interface Look {
@@ -64,6 +62,9 @@ export interface Look {
   j?: number;
   mix?: number;
 }
+
+/** The animation of each answer to a blow (REACT in engine.ts). */
+const REACTS: AnyAnim[] = ['hurt', 'hurt2', 'hurtl', 'stagger', 'airhit'];
 
 /**
  * Which animation and frame shows a fighter's current state. The blows follow their own timing
@@ -84,12 +85,19 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
     const i = Math.floor(p);
     return { anim, i, j: Math.min(n - 1, i + 1), mix: p - i };
   };
-  const landed = touchdown(s, t);
-  const air = s.y < FLOOR - 1;
+  /** From one frame to the next at a place counted in frames. */
+  const place = (anim: AnyAnim, p: number): Look => {
+    const n = animDef(anim).frames;
+    const i = Math.max(0, Math.min(n - 1, Math.floor(p)));
+    return { anim, i, j: Math.min(n - 1, i + 1), mix: Math.max(0, Math.min(1, p - i)) };
+  };
+  touchdown(s, t);
+  const air = s.y < FLOOR - 0.02;
   switch (s.mode) {
     case 'attack': {
       const a = s.atk;
       if (!a) return at('idle', s.anim);
+      if (a.air) return { anim: 'air', i: s.t < a.startup ? 0 : s.t < a.startup + a.active ? 1 : 2 };
       const anim: AnyAnim = a.fin ? (a.fin === 1 ? 'fin1' : 'fin2') : a.kind === 'heavy' ? 'heavy' : a.alt ? 'attack2' : 'attack';
       const ph = PHASES[anim as keyof typeof PHASES];
       const pick = (list: readonly number[], p: number): Look => {
@@ -126,39 +134,43 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
       return along(anim, s.t / own.time);
     }
     case 'block':
-      return { anim: 'block', i: s.flash > 0 ? 1 : 0 };
+      return { anim: 'block', i: s.hitT < s.len + 0.06 ? 1 : 0 };
     case 'dodge':
       return along('dodge', s.t / 0.3);
     case 'hurt':
-      // Knocked off their feet: the first frames of the fall, by how it flies.
-      if (air && FLOOR - s.y > 10) return { anim: 'death', i: s.vy < 0 ? 1 : 2, j: s.vy < 0 ? 2 : 3, mix: 0 };
-      return along(s.react ? 'hurt2' : 'hurt', s.t / 0.3);
-    case 'down': {
-      // Falls, lies for a moment and gets up the way they fell.
-      const n = ANIM_DEFS.death.frames;
-      if (air) return { anim: 'death', i: s.vy < 0 ? 1 : 2, j: s.vy < 0 ? 2 : 3, mix: Math.min(1, Math.abs(s.vy) / 200) };
-      if (s.t < DOWN_LIE) {
-        const p = Math.min(n - 1.001, 3 + Math.max(0, s.t - 0.42) * 16);
-        return { anim: 'death', i: Math.floor(p), j: Math.min(n - 1, Math.floor(p) + 1), mix: p % 1 };
+      if (s.react === REACT.air) return place('airhit', (s.vy + 60) / 160);
+      return along(REACTS[s.react] ?? 'hurt', s.t / s.len);
+    case 'down':
+    case 'ko': {
+      const low = FLOOR - s.y < 12;
+      const e = s.t - DOWN_FLY;
+      if (s.mode === 'down' && s.t >= DOWN_LIE) {
+        // Up by way of the elbow, the knee and the guard; who fell on the face is already on the hands.
+        const q = (s.t - DOWN_LIE) / (DOWN_UP - DOWN_LIE);
+        return s.fall === FALL.face ? place('getup', 1 + q * 3) : place('getup', q * 4);
       }
-      const q = (s.t - DOWN_LIE) / (DOWN_UP - DOWN_LIE);
-      if (q > 0.6) return along('land', (q - 0.6) / 0.4);
-      const p = (n - 1) * (1 - q / 0.6) + 1.2 * (q / 0.6);
-      return { anim: 'death', i: Math.floor(p), j: Math.min(n - 1, Math.floor(p) + 1), mix: p % 1 };
+      if (s.fall === FALL.sweep) return e < -0.01 || !low ? place('sweep', (s.t / DOWN_FLY) * 2.2) : e < 0.07 ? { anim: 'sweep', i: 2 } : place('death', 4 + (e - 0.07) * 9);
+      if (s.fall === FALL.face) return e < -0.01 || !low ? place('fallf', Math.min(1.2, s.t * 5)) : place('fallf', 1.4 + e * 9);
+      if (low && e >= -0.01) return place('death', 3 + e * 16);
+      if (s.t < 0.05) return { anim: 'stagger', i: 0 };
+      // Folded by the blow on the way up, opening on the way down.
+      return s.vy < 40 ? place('airhit', (s.vy + 130) / 120) : place('death', 2 + Math.min(1, (s.vy - 40) / 110));
     }
     case 'stun': {
-      const p = s.anim * 4;
-      return { anim: 'hurt', i: Math.floor(p) % 2, j: (Math.floor(p) + 1) % 2, mix: p % 1 };
+      const a = REACTS[s.react] ?? 'hurt';
+      if (s.react === REACT.air) return { anim: a, i: 0 };
+      // The blow first, then they sway without knowing where they are.
+      const n = animDef(a).frames;
+      return s.t < 0.3 ? place(a, (s.t / 0.3) * (n - 1)) : at('dizzy', s.t - 0.3);
     }
-    case 'ko':
-      return at('death', s.t);
     case 'win':
       return at('win', s.anim);
     default:
-      if (air) return s.vy < -60 ? { anim: 'jump', i: s.vy < -180 ? 1 : 2 } : at('fall', s.anim);
-      if (landed >= 0) return along('land', landed);
-      if (Math.abs(s.vx) > 80) return at('run', s.anim);
-      if (Math.abs(s.vx) > 8) return at('walk', s.vx * s.face > 0 ? s.anim : 1e4 - s.anim);
+      if (s.squat > 0) return { anim: 'jump', i: 0 };
+      if (air) return s.vy < -190 ? { anim: 'jump', i: 1 } : s.vy < 90 ? place('jump', 1 + (s.vy + 190) / 90) : place('fall', (s.vy - 90) / 140);
+      if (s.landT > 0) return along('land', 1 - s.landT / LANDING);
+      // The legs move by the ground covered, so the feet never skate.
+      if (Math.abs(s.vx) > 8) return Math.abs(s.vx) > RUN ? { anim: 'run', i: Math.floor(s.step * 10) % 10, j: Math.floor(s.step * 10 + 1) % 10, mix: (s.step * 10) % 1 } : { anim: 'walk', i: Math.floor(s.step * 10) % 10, j: Math.floor(s.step * 10 + 1) % 10, mix: (s.step * 10) % 1 };
       return at('idle', s.anim);
   }
 }

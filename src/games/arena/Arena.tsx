@@ -31,6 +31,11 @@ import { packInput, Playback, RemotePad, Snapper, type Side, type Snap } from '.
 import { Online, arenaInvite } from './Online';
 import { STORY_SEEN, Story } from './Story';
 
+const buzz = (ms: number) => {
+  if (!still.matches) navigator.vibrate?.(ms);
+};
+const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 type Screen = 'story' | 'title' | 'select' | 'ladder' | 'fight' | 'champion' | 'online';
 
 export default function Arena({ onBack }: { onBack: () => void }) {
@@ -563,6 +568,15 @@ export function FightView({
     // Blows name who took them; powers name who cast them.
     if (f && s && (e === 'hit' || e === 'heavy')) combo.hit(s === f.a ? 'b' : 'a');
     else if (f && s && e === 'sphit') combo.hit(s === f.a ? 'a' : 'b');
+    // The phone answers in the hand too (where it can): a tap for a blow, more for a strong one or one taken.
+    const me = f && (isGuest ? f.b : f.a);
+    if (f && s) {
+      const took = e === 'hit' || e === 'heavy' || e === 'block' || e === 'down' || e === 'ko' ? s === me : e === 'sphit' && s !== me;
+      if (e === 'hit' || e === 'block') buzz(took ? 14 : 8);
+      else if (e === 'heavy' || e === 'sphit') buzz(took ? 32 : 18);
+      else if (e === 'down' || e === 'perfect' || e === 'counter') buzz(26);
+      else if (e === 'ko') buzz(70);
+    }
     if (e === 'hit') {
       if (!play(style === 'blade' ? 'blade' : style === 'staff' ? 'thud' : 'punch', 0.9, at)) engine.drum('kick', 0, 0.9);
       if (style === 'claw') play('swing', 0.4, at);
@@ -867,6 +881,8 @@ function Controls() {
       <li>Leve, leve, forte e leve, leve, leve são sequências com finais diferentes.</li>
       <li>Defesa: segure para bloquear. Se defender no instante do golpe, é defesa perfeita e abre o rival.</li>
       <li>Esquiva: um passo para trás sem levar golpe.</li>
+      <li>Pule e bata no ar: a voadora abre a sequência. O pulo também passa por cima de tudo que corre pelo chão.</li>
+      <li>Caiu? Toque em pular ou esquivar para levantar mais depressa.</li>
       <li>Os três botões de poder são as técnicas: cada uma gasta um terço da energia.</li>
       <li>Com a energia cheia, a técnica principal vira o golpe supremo. Toque rápido durante a cena para bater mais forte.</li>
       <li>No teclado: L, ▶ + L e ▼ + L soltam as três técnicas.</li>

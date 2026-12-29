@@ -5,7 +5,9 @@ from PIL import Image
 SRC=5; PPU=4.4; PG=2048;   # frames/: 5 px a unit, packed at 4.4; frames7/ (when it exists): 7 px, packed at BIG (moves) or STILL (poses that stay on the screen)
 BIG=5.; STILL=6.; STILLS=('idle','block','win'); OUT='/home/user/games-ieq/public/media/arena/hd'
 HEAD={}
+REDO=('jump','fall','air','hurtl','stagger','airhit','dizzy','sweep','fallf','getup')
 def find(id,a,i):
+    if a in REDO: return f'framesr/{id}',5,PPU
     d=f'frames7/{id}'
     return (d,7,STILL if a in STILLS else BIG) if os.path.exists(f'{d}/{a}_{i}_n.png') and os.path.exists(f'{d}/{a}_{i}.json') else (f'frames/{id}',5,PPU)
 # Small sheets for who only appears in someone else's supreme.
@@ -14,7 +16,7 @@ def pack(id):
     mini=MINI.get(id); out=id
     if mini: id=mini[0]
     d=f'frames/{id}'; an=json.load(open('poses.json'))[id]['anims']; o=f'{OUT}/{out}'; os.makedirs(o,exist_ok=True)
-    order=['idle','walk','attack','attack2','block','hurt','hurt2','jump','fall','land','dodge','run','heavy','power','fin1','fin2','skillf','skilld','win','death','ult']; items=[]
+    order=['idle','walk','attack','attack2','block','hurt','hurt2','hurtl','stagger','jump','fall','land','air','airhit','sweep','fallf','getup','dizzy','dodge','run','heavy','power','fin1','fin2','skillf','skilld','win','death','ult']; items=[]
     for a in (mini[1] if mini else order):
         for i in range(len(an.get(a,[]))):
             d,sr,pp=(f'frames/{id}',5,PPU) if mini else find(id,a,i); K=pp/sr

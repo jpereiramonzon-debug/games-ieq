@@ -37,9 +37,12 @@ export const ANIM_ORDER = Object.keys(ANIM_DEFS) as AnimName[];
  * Animations that only the 3D sheets have (see hd.ts): the second light blow of everyone and, for
  * their kits (kits.ts), two combo finishers, two techniques and the supreme; `hurt2` is a blow to the
  * body, folded over it.
+ * The rest answers the blows (see `react` in engine.ts): `hurtl` the legs buckle, `stagger` thrown
+ * off balance, `airhit` hit in the air, `dizzy` reeling, `sweep` the feet taken away, `fallf` a fall
+ * on the face, `getup` from the floor to the stance. `air` is the blow of a leap.
  * `like` is the row of the pixel sheets that stands in while the 3D ones load.
  */
-export type ExtraName = 'attack2' | 'fin1' | 'fin2' | 'skillf' | 'skilld' | 'ult' | 'hurt2';
+export type ExtraName = 'attack2' | 'fin1' | 'fin2' | 'skillf' | 'skilld' | 'ult' | 'hurt2' | 'air' | 'hurtl' | 'stagger' | 'airhit' | 'dizzy' | 'sweep' | 'fallf' | 'getup';
 export type AnyAnim = AnimName | ExtraName;
 export const EXTRA_DEFS: Record<ExtraName, AnimDef & { like: AnimName }> = {
   attack2: { frames: 7, fps: 24, loop: false, like: 'attack' },
@@ -49,6 +52,14 @@ export const EXTRA_DEFS: Record<ExtraName, AnimDef & { like: AnimName }> = {
   skilld: { frames: 8, fps: 14, loop: false, like: 'power' },
   ult: { frames: 10, fps: 10, loop: false, like: 'power' },
   hurt2: { frames: 4, fps: 14, loop: false, like: 'hurt' },
+  air: { frames: 3, fps: 16, loop: false, like: 'heavy' },
+  hurtl: { frames: 3, fps: 12, loop: false, like: 'hurt' },
+  stagger: { frames: 4, fps: 10, loop: false, like: 'hurt' },
+  airhit: { frames: 2, fps: 8, loop: false, like: 'death' },
+  dizzy: { frames: 4, fps: 5, loop: true, like: 'hurt' },
+  sweep: { frames: 3, fps: 12, loop: false, like: 'death' },
+  fallf: { frames: 3, fps: 12, loop: false, like: 'death' },
+  getup: { frames: 4, fps: 10, loop: false, like: 'land' },
 };
 export const animDef = (a: AnyAnim): AnimDef => (a in ANIM_DEFS ? ANIM_DEFS[a as AnimName] : EXTRA_DEFS[a as ExtraName]);
 
@@ -344,11 +355,66 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
   const b1 = k({ lean: 0.72, tilt: 0.45, x: -5, aF: 0.6, eF: 1.7, aB: 0.5, eB: 1.7, kF: 1.0, kB: 0.8, expr: 'hurt', hF: 'open', hB: 'open', wind: -0.6 });
   const b2 = k({ lean: 0.35, tilt: 0.1, x: -2, kF: 0.7, kB: 0.4, expr: 'hurt' });
   anims.hurt2 = [b0, b1, mix(b1, b2, 0.5), b2];
+  Object.assign(anims, reactions(k));
   Object.assign(anims, KIT_ANIMS[id]?.(k, H) ?? techniques(id, { k, robe: s.skirt === 'robe', H, blow, chain }) ?? {});
   return anims;
 }
 
 type K = (p: Key) => Pose;
+/** How the body answers a blow by where and how hard it lands, how it falls and how it gets up. */
+function reactions(k: K): Partial<Record<ExtraName, Pose[]>> {
+  const h = (p: Key) => k({ expr: 'hurt', hF: 'open', hB: 'open', ...p });
+  return {
+    // A flying kick, leg out in front and a little down.
+    air: [
+      k({ lean: 0.1, lF: 1.3, kF: 1.9, lB: 0.1, kB: 1.5, aB: 1.0, eB: 1.6, wind: 0.5 }),
+      k({ lean: -0.3, x: 4, lF: 1.22, kF: 0.06, lB: 0.3, kB: 1.95, aB: -0.5, eB: 0.9, expr: 'shout', wind: -1 }),
+      k({ lean: -0.1, x: 2, lF: 0.95, kF: 0.9, lB: 0.05, kB: 1.3, aB: 0.1, eB: 1.2, wind: -0.5 }),
+    ],
+    hurtl: [
+      h({ lean: 0.4, tilt: 0.25, x: -1, lF: -0.1, kF: 0.75, lB: -0.4, kB: 0.55, aF: 1.1, eF: 0.6, aB: 1.3, eB: 0.6, wind: -0.8 }),
+      h({ lean: 0.6, tilt: 0.3, x: -2, lF: 0.75, kF: 1.6, lB: -0.15, kB: 1.45, aF: 0.8, eF: 0.5, aB: 0.4, eB: 0.8, wind: -0.3 }),
+      h({ lean: 0.35, lF: 0.6, kF: 1.0, lB: -0.35, kB: 0.85, aB: 0.35, eB: 1.4 }),
+    ],
+    stagger: [
+      h({ lean: -0.55, tilt: -0.55, x: -3, lF: 0.75, kF: 0.12, lB: -0.15, kB: 0.6, aF: 0.95, eF: 0.3, aB: 1.35, eB: 0.3, wind: 1 }),
+      h({ lean: -0.4, tilt: -0.3, x: -4, lF: 0.95, kF: 0.4, lB: -0.5, kB: 0.55, aF: 1.5, eF: 0.5, aB: -0.9, eB: 0.5, wind: 0.8 }),
+      h({ lean: 0.08, tilt: 0.1, x: -4, lF: 0.1, kF: 0.75, lB: -0.8, kB: 0.3, aF: 1.15, eF: 0.8, aB: -0.4, eB: 0.8, wind: 0.2 }),
+      h({ lean: 0.38, tilt: 0.1, x: -2, lF: 0.6, kF: 0.85, lB: -0.55, kB: 0.6, aF: 0.6, eF: 1.1, aB: 0.2, eB: 1.2, wind: -0.3 }),
+    ],
+    airhit: [
+      h({ lean: 0.8, tilt: 0.4, lF: 1.15, kF: 0.25, lB: 0.9, kB: 0.35, aF: 1.6, eF: 0.15, aB: 1.4, eB: 0.25, wind: -1 }),
+      h({ lean: -0.55, tilt: -0.5, lF: 0.9, kF: 0.8, lB: 0.2, kB: 1.05, aF: 1.9, eF: 0.3, aB: 2.3, eB: 0.4, wind: 1 }),
+    ],
+    dizzy: chain(
+      [
+        h({ lean: 0.28, tilt: 0.4, x: 1, aF: 0.3, eF: 0.45, aB: 0.05, eB: 0.5, lF: 0.45, kF: 0.75, lB: -0.4, kB: 0.55 }),
+        h({ lean: 0.08, tilt: 0.05, aF: 0.15, eF: 0.4, aB: -0.1, eB: 0.4, lF: 0.4, kF: 0.6, lB: -0.42, kB: 0.5 }),
+        h({ lean: -0.16, tilt: -0.35, x: -2, aF: 0.0, eF: 0.5, aB: -0.2, eB: 0.6, lF: 0.5, kF: 0.6, lB: -0.35, kB: 0.7 }),
+        h({ lean: 0.1, tilt: 0.1, aF: 0.2, eF: 0.5, aB: 0, eB: 0.5, lF: 0.42, kF: 0.7, lB: -0.4, kB: 0.6 }),
+      ],
+      4,
+      true,
+    ),
+    sweep: [
+      h({ rot: -0.4, x: -2, lean: 0.15, lF: 1.15, kF: 0.25, lB: 0.75, kB: 0.45, aF: 1.7, eF: 0.3, aB: 2.1, eB: 0.3, wind: 1 }),
+      h({ rot: -0.95, x: -4, lean: 0.35, lF: 1.3, kF: 0.5, lB: 0.9, kB: 0.6, aF: 0.7, eF: 0.3, aB: -0.6, eB: 0.3, wind: 1 }),
+      h({ rot: -1.3, x: -6, lean: 0.5, lF: 1.0, kF: 0.9, lB: 0.55, kB: 1.0, aF: -0.3, eF: 0.3, aB: -0.9, eB: 0.3, wind: 0.6 }),
+    ],
+    fallf: [
+      h({ rot: 0.45, x: 3, lean: 0.35, lF: 0.1, kF: 0.8, lB: -0.35, kB: 0.5, aF: 1.9, eF: 0.3, aB: 2.2, eB: 0.4, wind: 1 }),
+      h({ rot: 1.05, x: 6, lean: 0.15, lF: 0.05, kF: 0.7, lB: -0.2, kB: 0.8, aF: 2.0, eF: 0.5, aB: 2.2, eB: 0.6, wind: 1 }),
+      h({ rot: 1.53, x: 9, lean: 0, lF: 0.05, kF: 0.12, lB: -0.05, kB: 0.2, aF: 2.3, eF: 0.9, aB: 2.6, eB: 1.0, expr: 'closed' }),
+    ],
+    getup: [
+      h({ rot: -1.0, x: -7, lean: 0.8, tilt: 0.2, lF: 0.9, kF: 1.35, lB: 0.6, kB: 1.1, aF: -0.55, eF: 0.15, aB: -0.95, eB: 0.1 }),
+      h({ lean: 1.0, tilt: -0.2, x: -4, lF: 1.45, kF: 2.2, lB: -0.35, kB: 1.75, aF: 0.35, eF: 0.15, aB: 0.0, eB: 0.2 }),
+      k({ lean: 0.72, x: -2, lF: 1.15, kF: 1.75, lB: -0.3, kB: 1.45, aF: 0.6, eF: 0.7, aB: 0.2, eB: 0.8, expr: 'focus' }),
+      k({ lean: 0.38, x: -1, lF: 0.7, kF: 1.05, lB: -0.35, kB: 0.85, aB: 0.3, eB: 1.6 }),
+    ],
+  };
+}
+
 /**
  * Extra animations of each hero with a kit (kits.ts): two finishers, two techniques and the
  * supreme, which has a wind-up (0-3), the held power (4-6) and the finish (7-9).

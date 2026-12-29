@@ -10,7 +10,7 @@ import { noInput } from './engine';
 /** Peer id prefix of Arena rooms (kept apart from the David duo rooms). */
 export const ARENA_PREFIX = 'jogosieq-arena-';
 /** Version of the fight messages: raise it whenever the snapshot changes. */
-export const ARENA_V = 6;
+export const ARENA_V = 7;
 export type Side = 'a' | 'b';
 
 // ------------------------------------------------------------------ input
@@ -40,7 +40,7 @@ export class RemotePad {
 
 // ------------------------------------------------------------------ snapshot
 
-const FK = ['x', 'y', 'vx', 'vy', 'face', 'hp', 'max', 'en', 'mode', 't', 'atk', 'combo', 'comboT', 'inv', 'dodgeCd', 'flash', 'buffer', 'superMove', 'fired', 'guard', 'anim', 'rounds', 'size', 'dot', 'dotDps', 'dotKind', 'netT', 'counterT', 'armorT', 'skill', 'grabT', 'react'] as const;
+const FK = ['x', 'y', 'vx', 'vy', 'face', 'hp', 'max', 'en', 'mode', 't', 'atk', 'combo', 'comboT', 'inv', 'dodgeCd', 'flash', 'buffer', 'superMove', 'fired', 'guard', 'anim', 'rounds', 'size', 'dot', 'dotDps', 'dotKind', 'netT', 'counterT', 'armorT', 'skill', 'grabT', 'react', 'len', 'hitT', 'hitPow', 'hitReg', 'hitDir', 'fall', 'squat', 'landT', 'step'] as const;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const packF = (s: FState) => FK.map((k) => (typeof s[k] === 'number' ? r2(s[k] as number) : s[k]));
 

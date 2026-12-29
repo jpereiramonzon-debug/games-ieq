@@ -6,6 +6,7 @@
  */
 import { assertMatch, type Fighter } from './fighters';
 import { movesOf, type FxStyle, type HeavyMod, type OnHit } from './moves';
+import { CONTACT } from './contact';
 import { CINE, CINE_FREEZE, CINE_WIND, kitOf, skillOf, specOf, tuneOf, type Finisher, type Slot } from './kits';
 
 export const FLOOR = 160;
@@ -16,9 +17,22 @@ export const MAX_GAP = 215;
 export const ENTRANCE = 2.2;
 /** Raising the guard this close to the blow turns it into a perfect defence. */
 const PARRY = 0.13;
-/** Knocked down: seconds until the fighter starts to rise, and until they are up. */
-export const DOWN_LIE = 0.78;
-export const DOWN_UP = 1.12;
+/**
+ * Knocked down: the clock waits at DOWN_FLY until the body meets the floor, then the fighter lies
+ * until DOWN_LIE and is up at DOWN_UP.
+ */
+export const DOWN_FLY = 0.3;
+export const DOWN_LIE = 0.74;
+export const DOWN_UP = 1.18;
+/** Knees bent before a leap leaves the floor, and after it comes down. */
+export const SQUAT = 0.065;
+export const LANDING = 0.12;
+/** Speed a leap leaves the floor with; it rises lighter than it falls. */
+const LEAP = 285;
+/** Ground covered by one full cycle of the legs (the feet stay where they step). */
+const STRIDE = { walk: 48, run: 78 };
+/** Above this speed they run. */
+export const RUN = 80;
 export const ROUNDS_TO_WIN = 2;
 export const SPECIAL_COST = 35;
 
@@ -37,6 +51,12 @@ export const noInput = (): Input => ({ left: false, right: false, block: false, 
 
 type Mode = 'free' | 'attack' | 'special' | 'hurt' | 'block' | 'dodge' | 'stun' | 'down' | 'ko' | 'win';
 type AtkKind = 'light' | 'heavy';
+/** How the body answers a blow: which animation plays (see draw.ts). */
+export const REACT = { head: 0, body: 1, legs: 2, stagger: 3, air: 4 } as const;
+/** How they go down: on the back, feet swept away, or on the face (hit from behind). */
+export const FALL = { back: 0, sweep: 1, face: 2 } as const;
+/** Answers by strength, from a jab to a crushing blow: seconds reeling, push, pause at the contact, shake. */
+const HIT = { len: [0.28, 0.36, 0.5, 0.56], push: [42, 50, 60, 80], stop: [0.06, 0.08, 0.11, 0.14], shake: [2, 3.5, 6, 9] };
 
 interface Atk {
   kind: AtkKind;
@@ -59,6 +79,12 @@ interface Atk {
   extra: Finisher['extra'] | null;
   /** The blow that closes a full string: runs in and knocks down. */
   close: boolean;
+  /** A flying kick: it ends when the feet touch the floor. */
+  air: boolean;
+  /** Height of the fist, foot or weapon when it lands, from the attacker's feet. */
+  at: number;
+  /** Step taken while winding up, so the blow lands at its own distance (speed). */
+  slide: number;
 }
 
 export interface FState {
@@ -81,7 +107,7 @@ export interface FState {
   dodgeCd: number;
   flash: number;
   /** Buffered button pressed slightly early (keeps combos smooth). */
-  buffer: { k: 'light' | 'heavy' | 'special'; t: number; slot?: Slot } | null;
+  buffer: { k: 'light' | 'heavy' | 'special' | 'jump' | 'dodge'; t: number; slot?: Slot } | null;
   superMove: boolean;
   fired: boolean;
   guard: number;
@@ -106,8 +132,22 @@ export interface FState {
   soak: number;
   /** Flying after a throw: hitting the edge of the arena hurts. */
   thrownT: number;
-  /** Which way the last blow bent them (0 head, 1 body): two reactions, so a string never looks the same. */
+  /** Which way the last blow bent them (REACT). */
   react: number;
+  /** How long the present reeling, dizziness or push against the guard lasts. */
+  len: number;
+  /** Seconds since the last blow taken, its strength (0..3), height (0 head, 1 body, 2 legs) and direction: the body bends by these. */
+  hitT: number;
+  hitPow: number;
+  hitReg: number;
+  hitDir: number;
+  /** How they are falling (FALL). */
+  fall: number;
+  /** Knees bent before a leap and after it (seconds left). */
+  squat: number;
+  landT: number;
+  /** Where the legs are in their cycle (0..1). */
+  step: number;
   /** Perfect defence: seconds left of the window, and until another one can be tried. */
   parry: number;
   parryCd: number;
@@ -254,31 +294,85 @@ function fighter(f: Fighter, x: number, face: 1 | -1, bonus: number): FState {
     soak: 0,
     thrownT: 0,
     react: 0,
+    len: 0.3,
+    hitT: 9,
+    hitPow: 0,
+    hitReg: 1,
+    hitDir: 1,
+    fall: 0,
+    squat: 0,
+    landT: 0,
+    step: 0,
     parry: 0,
     parryCd: 0,
   };
 }
 
+/** Reach and height of a blow as drawn (contact.ts), for this body. Rising blows end with the arm up: they count from the shoulder. */
+function touch(s: FState, i: number) {
+  const [x, y] = CONTACT[s.f.id]?.[i] ?? [36, 52];
+  return x < 30 ? { reach: 32 * s.size, at: 56 * s.size } : { reach: x * s.size, at: (y < 10 ? 45 : y) * s.size };
+}
+/** From how far a fighter's first light blow lands (the machine keeps this distance). */
+const lightReach = (s: FState) => touch(s, 0).reach;
+
+/** What each kind of thing thrown does to the body besides the damage: where it lands and how hard. */
+function blowOf(style: FxStyle): { reg?: number; pow?: number } {
+  switch (style) {
+    case 'stone':
+    case 'jar':
+    case 'spear':
+      return { pow: 2 };
+    case 'water':
+    case 'sand':
+    case 'wind':
+    case 'sound':
+    case 'word':
+      return { reg: 1, pow: 2 };
+    case 'serpent':
+      return { reg: 2, pow: 1 };
+    case 'whisper':
+    case 'wisdom':
+    case 'feather':
+      return { reg: 0, pow: 1 };
+    case 'fire':
+    case 'furnace':
+    case 'pillar':
+    case 'torch':
+      return { reg: 1, pow: 1 };
+    default:
+      return {};
+  }
+}
+
+/** Slows a speed down the same at any frame rate; `k` is what is left after 1/60 s. */
+const drag = (k: number, dt: number) => Math.pow(k, dt * 60);
+
 /** Attack timings: quicker fighters recover faster, stronger ones hit harder. */
 function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
-  const quick = 1.15 - s.f.velocidade * 0.06;
+  // Giants telegraph every blow: slow to start and slow to come back, and it hurts.
+  const quick = (1.15 - s.f.velocidade * 0.06) * (1 + Math.max(0, s.size - 1) * 1.7);
   const str = s.f.forca;
-  const base = { hit: false, combo, mod: null, left: 1, next: 0, swung: false, alt: combo % 2 === 1, fin: 0 as const, extra: null, close: false };
+  const base = { hit: false, combo, mod: null, left: 1, next: 0, swung: false, alt: combo % 2 === 1, fin: 0 as const, extra: null, close: false, air: false, slide: 0 };
+  if (s.y < FLOOR - 2) return { ...base, combo: 0, alt: false, air: true, kind, startup: 0.07, active: 0.22, recover: 0.12, reach: 33 * s.size, at: 20 * s.size, dmg: (4 + str * 0.6) * (kind === 'heavy' ? 1.7 : 1.15), push: kind === 'heavy' ? 90 : 40 };
   // The third blow of a string is a finisher of their own; heavy (or the fourth blow) closes it and knocks down.
   const kit = kitOf(s.f.id);
   if (kit && combo >= 2) {
     const close = kind === 'heavy' || combo >= 3;
     const n = close ? kit.fin2 : kit.fin1;
-    return { ...base, kind: 'heavy', mod: n.mod, startup: n.startup * quick, active: n.active, recover: n.recover * quick, reach: n.reach * s.size, dmg: (n.dmg * (0.8 + str * 0.07)) / 1.5, push: n.push / 1.8, left: n.hits, fin: close ? 2 : 1, extra: n.extra ?? null, close };
+    return { ...base, kind: 'heavy', mod: n.mod, startup: n.startup * quick, active: n.active, recover: n.recover * quick, ...touch(s, close ? 4 : 3), dmg: (n.dmg * (0.8 + str * 0.07)) / 1.5, push: n.push / 1.8, left: n.hits, fin: close ? 2 : 1, extra: n.extra ?? null, close };
   }
-  if (kind === 'light') return { ...base, kind, startup: 0.07 * quick, active: 0.08, recover: 0.13 * quick * (kit?.trait === 'flow' ? 0.7 : 1), reach: (kit?.trait === 'tide' ? 40 : 30) * s.size, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
+  if (kind === 'light') {
+    const c = touch(s, combo % 2);
+    // A long weapon takes longer to come around, and to come back when it misses.
+    return { ...base, kind, startup: (0.07 + Math.max(0, c.reach - 46) * 0.0016) * quick, active: 0.08, recover: (0.13 + Math.max(0, c.reach - 46) * 0.0022) * quick * (kit?.trait === 'flow' ? 0.7 : 1), ...c, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
+  }
   // Each fighter's heavy blow has its own trait (see moves.ts).
   const mod = movesOf(s.f.id).mod;
-  const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, reach: 37 * s.size, dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
-  if (mod === 'reach') {
-    a.reach += 14 * s.size;
-    a.startup *= 1.1;
-  } else if (mod === 'double') {
+  const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, ...touch(s, 2), dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
+  a.recover += Math.max(0, a.reach - 46) * 0.0025;
+  if (mod === 'reach') a.startup *= 1.1;
+  else if (mod === 'double') {
     a.left = 2;
     a.active = 0.2;
     a.dmg *= 0.62;
@@ -287,6 +381,8 @@ function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
   else if (mod === 'lunge') a.startup *= 1.12;
   return a;
 }
+
+const heldOnly = (i: Input): Input => ({ ...noInput(), left: i.left, right: i.right, block: i.block });
 
 export class Fight {
   a: FState;
@@ -366,6 +462,8 @@ export class Fight {
       s.armorT = 0;
       s.thrownT = 0;
       s.parry = s.parryCd = 0;
+      s.squat = s.landT = 0;
+      s.hitT = 9;
       s.en = Math.min(s.en, 30);
     }
     this.shots = [];
@@ -398,9 +496,20 @@ export class Fight {
 
   /** `inputB` drives side b when two people play; otherwise the AI does. */
   update(dtRaw: number, input: Input, inputB?: Input) {
+    // Long frames are cut in steps, so a slow phone plays the same fight; a press counts once.
+    const n = Math.max(1, Math.ceil(dtRaw * 60 - 0.01));
+    for (let i = 0; i < n; i++) this.tick(dtRaw / n, i ? heldOnly(input) : input, i && inputB ? heldOnly(inputB) : inputB);
+  }
+
+  private tick(dtRaw: number, input: Input, inputB?: Input) {
     if (this.hitstop > 0) {
       this.hitstop -= dtRaw;
       this.tickFx(dtRaw * 0.3);
+      // What is pressed during the pause of a blow comes out right after it.
+      if (this.phase === 'fight') {
+        this.remember(this.a, input);
+        if (inputB) this.remember(this.b, inputB);
+      }
       return;
     }
     const dt = dtRaw * this.slow;
@@ -460,7 +569,7 @@ export class Fight {
       this.step(this.a, noInput(), dt);
       this.step(this.b, noInput(), dt);
     }
-    this.separate();
+    this.separate(dt);
     this.keepClose();
     this.tickShots(dt);
     this.tickFx(dt);
@@ -483,8 +592,11 @@ export class Fight {
     if (win === this.a && win.hp === win.max) this.perfect++;
     this.banner = { text, sub: `${win.f.name} vence o round`, t: 0 };
     if (lose.hp > 0) {
-      lose.mode = 'hurt';
+      lose.mode = 'stun';
       lose.t = 0;
+      lose.len = 9;
+      lose.react = REACT.body;
+      lose.atk = null;
     }
   }
 
@@ -514,8 +626,33 @@ export class Fight {
     return s === this.a ? this.b : this.a;
   }
 
+  /** Buttons pressed during an action are remembered for a moment. */
+  private remember(s: FState, inp: Input) {
+    if (inp.dodge) s.buffer = { k: 'dodge', t: 0.18 };
+    if (inp.jump) s.buffer = { k: 'jump', t: 0.18 };
+    if (inp.light) s.buffer = { k: 'light', t: 0.34 };
+    if (inp.heavy) s.buffer = { k: 'heavy', t: 0.28 };
+    // Direction with the button picks the technique of a hero with a kit.
+    if (inp.special) {
+      const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+      s.buffer = { k: 'special', t: 0.28, slot: !kitOf(s.f.id) ? 'n' : inp.block || dir === -s.face ? 'd' : dir === s.face ? 'f' : 'n' };
+    }
+  }
+
+  /** The step into (or out of) a blow, so fist, foot or weapon lands on the body and not through it. */
+  private aim(s: FState, o: FState, a: Atk) {
+    const gap = (o.x - s.x) * s.face;
+    const far = a.reach + 6 * o.size;
+    if (gap < 0 || o.mode === 'down') return;
+    // Too far to matter: only the weight goes forward.
+    const move = gap > far + 16 ? 5 : clamp(gap - clamp(gap, a.reach * 0.72, far), -26, 16);
+    a.slide = (s.face * move) / Math.max(0.05, a.startup);
+  }
+
   private step(s: FState, inp: Input, dt: number) {
     const o = this.other(s);
+    s.hitT += dt;
+    s.landT = Math.max(0, s.landT - dt);
     s.t += dt;
     s.anim += dt;
     s.inv = Math.max(0, s.inv - dt);
@@ -543,69 +680,84 @@ export class Fight {
     if (s.buffer && (s.buffer.t -= dt) <= 0) s.buffer = null;
     const ground = s.y >= FLOOR - 0.5;
     const live = this.phase === 'fight';
-    // Buttons pressed during an action are remembered for a moment.
-    if (live) {
-      if (inp.light) s.buffer = { k: 'light', t: 0.22 };
-      if (inp.heavy) s.buffer = { k: 'heavy', t: 0.22 };
-      // Direction with the button picks the technique of a hero with a kit.
-      if (inp.special) {
-        const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-        s.buffer = { k: 'special', t: 0.22, slot: !kitOf(s.f.id) ? 'n' : inp.block || dir === -s.face ? 'd' : dir === s.face ? 'f' : 'n' };
-      }
-    }
+    if (live) this.remember(s, inp);
 
     switch (s.mode) {
       case 'free': {
         const swift = kitOf(s.f.id)?.trait === 'swift';
         if (ground) s.face = o.x >= s.x ? 1 : -1;
         if (!live) {
-          s.vx *= 0.8;
+          s.vx *= drag(0.8, dt);
+          s.squat = 0;
           break;
         }
-        if (ground && inp.block) {
-          s.mode = 'block';
-          s.t = 0;
-          // Only a guard raised in time is perfect: hammering the button does not work.
-          if (s.parryCd <= 0) s.parry = PARRY;
-          s.parryCd = 0.55;
-          s.vx = 0;
-          break;
-        }
-        if (ground && inp.dodge && s.dodgeCd <= 0) {
-          s.mode = 'dodge';
-          s.t = 0;
-          s.inv = 0.3;
-          s.dodgeCd = swift ? 0.5 : 0.75;
-          s.vx = -s.face * 240;
-          this.emit('dodge', s);
+        const sp = (40 + s.f.velocidade * 12) * (swift ? 1.12 : 1);
+        const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+        if (s.squat > 0) {
+          // The knees bend first, then the whole body leaves the floor.
+          s.vx *= drag(0.86, dt);
+          if ((s.squat -= dt) <= 0) {
+            s.squat = 0;
+            s.vy = -LEAP * (0.97 + s.f.velocidade * 0.01);
+            s.vx = dir * sp * 1.1;
+            this.emit('jump', s);
+          }
           break;
         }
         const b = s.buffer;
-        if (b) {
+        if (b && (b.k === 'jump' || b.k === 'dodge')) {
+          if (ground && b.k === 'jump') {
+            s.buffer = null;
+            s.squat = SQUAT;
+            s.landT = 0;
+            break;
+          }
+          if (ground && s.dodgeCd <= 0) {
+            s.buffer = null;
+            s.mode = 'dodge';
+            s.t = 0;
+            s.inv = 0.3;
+            s.dodgeCd = swift ? 0.5 : 0.75;
+            s.vx = -s.face * 240;
+            this.emit('dodge', s);
+            break;
+          }
+        } else if (b && b.k === 'special' && !ground) {
+          // Techniques are planted on the floor: called in the air, they come out on landing.
+          b.t = Math.max(b.t, 0.1);
+        } else if (b) {
           s.buffer = null;
           if (b.k === 'special') {
             if (this.startSpecial(s, b.slot ?? 'n')) break;
             this.pop(s, 'Sem energia', '#c8c8d8');
           } else {
             const chain = s.combo > 0 && s.comboT > 0 ? s.combo : 0;
-            s.atk = makeAtk(s, b.k, chain);
+            s.atk = makeAtk(s, b.k as AtkKind, chain);
             s.mode = 'attack';
             s.t = 0;
-            if (ground) s.vx = 0;
+            if (ground) {
+              s.vx = 0;
+              this.aim(s, o, s.atk);
+            }
             if (s.atk.mod === 'armor') s.armorT = s.atk.startup + s.atk.active;
             break;
           }
         }
-        const sp = (40 + s.f.velocidade * 12) * (swift ? 1.12 : 1);
-        const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-        if (ground) {
-          s.vx = dir * sp * (dir === -s.face ? 0.8 : 1);
-          if (inp.jump) {
-            s.vy = -255;
-            s.vx = dir * sp * 1.1;
-            this.emit('jump', s);
-          }
+        if (ground && inp.block) {
+          s.mode = 'block';
+          s.t = 0;
+          s.len = 0;
+          // Only a guard raised in time is perfect: hammering the button does not work.
+          if (s.parryCd <= 0) s.parry = PARRY;
+          s.parryCd = 0.55;
+          s.vx = 0;
+          break;
         }
+        // Weight: speed is gained and lost in a few steps, and a little can be corrected in the air.
+        if (ground) {
+          const want = dir * sp * (dir === -s.face ? 0.8 : 1) * (s.landT > 0 ? 0.35 : 1);
+          s.vx += clamp(want - s.vx, -1300 * dt, 1300 * dt);
+        } else if (dir) s.vx += clamp(dir * sp - s.vx, -380 * dt, 380 * dt);
         break;
       }
       case 'attack': {
@@ -616,12 +768,20 @@ export class Fight {
           break;
         }
         const total = a.startup + a.active + a.recover;
+        if (a.air && ground) {
+          // The feet are down: the kick is over.
+          s.mode = 'free';
+          s.t = 0;
+          s.atk = null;
+          break;
+        }
         if (!a.swung && s.t >= a.startup * 0.6) {
           a.swung = true;
           this.emit(a.kind === 'heavy' ? 'hswing' : 'swing', s);
         }
         // Lunging blows cover ground while winding up.
-        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = s.face * 250;
+        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = (o.x - s.x) * s.face > a.reach * 0.66 || (o.x - s.x) * s.face < 0 ? s.face * 250 : 0;
+        else if (ground && !a.close && s.t < a.startup) s.vx = a.slide;
         // The closing blow runs after a foe the string pushed away.
         if (a.close && !a.hit && s.t < a.startup) {
           const gap = Math.abs(o.x - s.x) - a.reach * 0.75;
@@ -629,56 +789,72 @@ export class Fight {
         }
         if (a.extra === 'reflect' && s.t >= a.startup * 0.5 && s.t < a.startup + a.active) this.reflect(s, 40 * s.size);
         if (s.t >= a.startup && s.t < a.startup + a.active && !a.hit && s.t >= a.next) this.tryHit(s, o, a);
+        // Read, countered or thrown back: the blow is over and its own clock no longer counts.
+        if ((s.mode as Mode) !== 'attack') break;
+        // A blow that landed runs into the next one.
+        if (s.buffer && s.buffer.k !== 'jump' && s.combo === a.combo + 1 && a.hit && !a.close && !a.air && a.left <= 1 && s.t >= a.startup + 0.07) {
+          s.mode = 'free';
+          s.t = 0;
+          s.atk = null;
+          break;
+        }
         if (s.t >= total) {
           if (!a.hit) this.emit('whiff', s);
           s.mode = 'free';
           s.t = 0;
           s.atk = null;
         }
-        if (s.y >= FLOOR && a.mod !== 'lunge' && !(a.close && s.t < a.startup)) s.vx *= 0.7;
-        else if (a.mod === 'lunge' && s.t >= a.startup + a.active) s.vx *= 0.7;
+        if (ground && s.t >= a.startup + (a.mod === 'lunge' ? a.active : 0)) s.vx *= drag(0.7, dt);
         break;
       }
       case 'special':
         this.tickSpecial(s, o);
         break;
       case 'block':
-        s.vx *= 0.7;
+        s.vx *= drag(0.8, dt);
         if (live && s.buffer?.k === 'special' && s.buffer.slot === 'd' && this.startSpecial(s, 'd')) {
           s.buffer = null;
           break;
         }
-        if (!inp.block || !live) {
+        // Still shaken by the blow on the guard.
+        if (live && s.hitT < s.len) break;
+        // Any other button leaves the guard at once.
+        if (!inp.block || !live || (s.buffer && s.buffer.k !== 'special')) {
           s.mode = 'free';
           s.t = 0;
         }
         break;
       case 'dodge':
-        s.vx *= 0.9;
+        s.vx *= drag(0.9, dt);
         if (s.t > 0.3) {
           s.mode = 'free';
           s.t = 0;
         }
         break;
       case 'hurt':
-        s.vx *= 0.88;
-        if (s.t > 0.3 && s.hp > 0) {
+        s.vx *= drag(ground ? 0.88 : 0.99, dt);
+        // In the air they only recover once the feet are down.
+        if (s.t > s.len && ground && s.hp > 0) {
           s.mode = 'free';
           s.t = 0;
         }
         break;
       case 'stun':
-        s.vx *= 0.85;
-        if (s.t > 0.95) {
+        s.vx *= drag(0.87, dt);
+        if (s.t > s.len) {
           s.mode = 'free';
           s.t = 0;
         }
         break;
       case 'down':
-        s.vx *= ground ? 0.86 : 0.98;
+        s.vx *= drag(ground ? 0.84 : 0.985, dt);
+        if (!ground) s.t = Math.min(s.t, DOWN_FLY);
         // On the floor nobody can touch them; dodge or jump gets up at once.
         s.inv = 0.12;
-        if (live && ground && s.t > 0.5 && s.t < DOWN_LIE && (inp.dodge || inp.jump)) s.t = DOWN_LIE;
+        if (live && ground && s.t > 0.44 && s.t < DOWN_LIE && s.buffer && (s.buffer.k === 'dodge' || s.buffer.k === 'jump')) {
+          s.t = DOWN_LIE;
+          s.buffer = null;
+        }
         if (s.t > DOWN_UP) {
           s.mode = 'free';
           s.t = 0;
@@ -686,21 +862,45 @@ export class Fight {
         }
         break;
       case 'ko':
-        s.vx *= 0.92;
+        s.vx *= drag(ground ? 0.84 : 0.985, dt);
+        if (!ground) s.t = Math.min(s.t, DOWN_FLY);
         break;
       case 'win':
         s.vx = 0;
         break;
     }
-    // Gravity and the floor.
-    s.vy += 760 * dt;
-    s.y += s.vy * dt;
+    // Gravity (a body falls faster than it rises) and the floor.
+    const falls = s.mode === 'hurt' || s.mode === 'down' || s.mode === 'ko';
+    const g = falls ? 980 : s.mode === 'free' || s.mode === 'attack' ? (s.vy < 0 ? 880 : 1120) : 760;
+    s.y += s.vy * dt + 0.5 * g * dt * dt;
+    s.vy += g * dt;
     if (s.y > FLOOR) {
-      if (s.vy > 240) this.emit('land', s);
+      const v = s.vy;
       s.y = FLOOR;
       s.vy = 0;
+      if (s.mode === 'down' || s.mode === 'ko') {
+        // The body hits the floor, bounces once and settles.
+        if (v > 150) {
+          s.vy = -v * 0.3;
+          s.vx *= 0.7;
+          this.shake = Math.max(this.shake, 4 * s.size);
+          for (let k = 0; k < 10; k++) this.sparks.push({ x: s.x - s.face * (rand() * 34 - 4), y: FLOOR - 2, vx: (rand() - 0.5) * 90, vy: -20 - rand() * 60, life: 0.45, max: 0.45, color: k % 2 ? '#d8c8a8' : '#a89878', size: 2 });
+          this.emit('land', s);
+        }
+      } else if (v > 120) {
+        if (s.mode === 'hurt') {
+          // Knocked into the air and down on their feet: the knees take the weight.
+          s.react = REACT.legs;
+          s.t = 0;
+          s.len = 0.22;
+          s.vx *= 0.5;
+        } else if (s.mode === 'free' || s.mode === 'attack') s.landT = LANDING;
+        this.emit('land', s);
+      }
     }
+    const x0 = s.x;
     s.x = clamp(s.x + s.vx * dt, 18, this.w - 18);
+    s.step = (((s.step + ((s.x - x0) * s.face) / ((Math.abs(s.vx) > RUN ? STRIDE.run : STRIDE.walk) * s.size)) % 1) + 1) % 1;
     if (s.thrownT > 0 && (s.x <= 18.5 || s.x >= this.w - 18.5)) {
       // Thrown against the edge of the arena.
       s.thrownT = 0;
@@ -727,22 +927,28 @@ export class Fight {
   }
 
   /** Bodies do not overlap: push them apart. */
-  private separate() {
-    if (this.a.mode === 'down' || this.b.mode === 'down') return;
-    const min = 25 * (this.a.size + this.b.size) * 0.5;
-    const dx = this.b.x - this.a.x;
-    if (Math.abs(dx) < min && Math.abs(this.a.y - this.b.y) < 40) {
-      const push = (min - Math.abs(dx)) / 2;
-      const d = dx >= 0 ? 1 : -1;
-      this.a.x = clamp(this.a.x - d * push, 18, this.w - 18);
-      this.b.x = clamp(this.b.x + d * push, 18, this.w - 18);
-    }
+  private separate(dt: number) {
+    const { a, b } = this;
+    if (Math.abs(a.y - b.y) >= 30) return;
+    const min = 12.5 * (a.size + b.size);
+    const dx = b.x - a.x;
+    const over = min - Math.abs(dx);
+    if (over <= 0) return;
+    const d = dx > 0 || (dx === 0 && a.face > 0) ? 1 : -1;
+    // Never in one jump: whoever ends up on top of the other is moved aside in a few frames. Who lies on the floor stays there.
+    const lying = (s: FState) => s.mode === 'down' || s.mode === 'ko';
+    const push = Math.min(over, 260 * dt) / (lying(a) || lying(b) ? 1 : 2);
+    if (!lying(a) || lying(b)) a.x = clamp(a.x - d * push, 18, this.w - 18);
+    if (!lying(b) || lying(a)) b.x = clamp(b.x + d * push, 18, this.w - 18);
   }
 
   private tryHit(s: FState, o: FState, a: Atk) {
     const dx = (o.x - s.x) * s.face;
     if (dx < -6 || dx > a.reach + 8 * o.size) return;
     if (Math.abs(o.y - s.y) > 46 * Math.max(s.size, o.size)) return;
+    // Height of the contact from the floor: a blow that passes under the feet of a leap hits nothing.
+    const at = a.at + FLOOR - s.y;
+    if (at < FLOOR - o.y - 3) return;
     a.hit = true;
     const third = a.combo >= 2;
     const heavy = a.kind === 'heavy';
@@ -757,12 +963,18 @@ export class Fight {
       onHit: a.mod === 'burn' || (fin && trait === 'ember') ? 'burn' : fin && trait === 'venom' ? 'poison' : undefined,
       steal: fin && trait === 'thirst' ? 0.35 : undefined,
       knock: a.close && a.left <= 1,
+      fall: a.mod === 'sweep' && !a.close && a.left <= 1 ? FALL.sweep : undefined,
+      launch: a.mod === 'launch' && !a.close,
+      pow: a.close ? 3 : heavy || third ? 2 : a.air ? 1 : 0,
+      at,
       melee: true,
       chip: fin && trait === 'breaker' ? 0.45 : undefined,
     });
     if (!landed && wasBlock && fin && trait === 'breaker' && o.mode === 'block') {
       o.mode = 'stun';
-      o.t = 0.45;
+      o.t = 0;
+      o.len = 0.5;
+      o.react = REACT.stagger;
       this.pop(o, 'Guarda quebrada!', '#ffb060', true);
     }
     // A perfect defence ends the string.
@@ -786,19 +998,10 @@ export class Fight {
         this.shake = 11;
       } else if (a.combo === 2 && !a.close && o.mode === 'hurt') {
         // The finisher leaves them reeling long enough for the closing blow.
-        o.t = -0.22;
+        o.len += 0.12;
         s.comboT = 0.75;
-      } else if (a.combo === 1 && o.mode === 'hurt') o.t = -0.14;
-      if (a.close) {
-        /* knocked down: the string is over */
-      } else if (a.mod === 'launch' && o.hp > 0) {
-        o.vy = -270;
-        o.y -= 1;
-      } else if (a.mod === 'sweep' && o.hp > 0 && o.y >= FLOOR - 2) {
-        o.mode = 'stun';
-        o.t = 0.4;
-        this.pop(o, 'Rasteira!', '#ffe08a');
-      }
+      } else if (a.combo === 1 && o.mode === 'hurt') o.len += 0.1;
+      if (o.mode === 'down') s.combo = 0;
       if (a.extra === 'wall' && o.hp > 0) o.thrownT = 0.6;
       if (a.extra === 'splash') for (let i = 0; i < 26; i++) this.sparks.push({ x: o.x + (rand() - 0.5) * 16, y: FLOOR - 2, vx: (rand() - 0.5) * 60, vy: -120 - rand() * 190, life: 0.7, max: 0.7, color: i % 3 ? '#7ac8f0' : '#ffffff', size: 2 });
     }
@@ -831,7 +1034,7 @@ export class Fight {
     to: FState,
     dmg: number,
     push: number,
-    opt: { heavy?: boolean; unblockable?: boolean; pierce?: boolean; color?: string; special?: boolean; onHit?: OnHit; steal?: number; knock?: boolean; melee?: boolean; chip?: number } = {},
+    opt: { heavy?: boolean; unblockable?: boolean; pierce?: boolean; color?: string; special?: boolean; onHit?: OnHit; steal?: number; knock?: boolean; melee?: boolean; chip?: number; pow?: number; at?: number; reg?: number; launch?: boolean; fall?: number } = {},
   ): boolean {
     if (this.phase !== 'fight') return false;
     if (to.inv > 0 || to.mode === 'ko' || to.guard > 0) {
@@ -856,7 +1059,18 @@ export class Fight {
     if (kitOf(from.f.id)?.trait === 'fury' && from.hp < from.max * 0.3) dmg *= 1.18;
     const dir = to.x >= from.x ? 1 : -1;
     const facing = to.face === -dir;
-    const y = to.y - 44 * to.size;
+    // Where on the body: the height of the contact says head, trunk or legs.
+    const on = opt.at === undefined ? 44 : clamp((opt.at - FLOOR + to.y) / to.size, 6, 70);
+    const reg = opt.reg ?? (on >= 50 ? 0 : on >= 27 ? 1 : 2);
+    const y = to.y - on * to.size;
+    const pow = opt.pow ?? (opt.heavy ? 2 : 1);
+    /** Every blow moves the body, even through a guard or an armour. */
+    const felt = (p: number) => {
+      to.hitT = 0;
+      to.hitPow = p;
+      to.hitReg = reg;
+      to.hitDir = dir;
+    };
     if (to.mode === 'block' && facing && !opt.unblockable) {
       if (to.parry > 0) {
         // Raised right on time: nothing gets through and the attacker is left open.
@@ -870,22 +1084,30 @@ export class Fight {
         this.emit('perfect', to);
         if (opt.melee) {
           from.mode = 'stun';
-          from.t = 0.42;
+          from.t = 0;
+          from.len = 0.6;
+          from.react = REACT.stagger;
+          from.hitT = 0;
+          from.hitPow = 2;
+          from.hitReg = 0;
+          from.hitDir = -dir;
           from.atk = null;
           from.combo = 0;
-          from.vx = -dir * 90;
+          from.vx = -dir * 150;
         }
         return false;
       }
       const chip = dmg * (opt.chip ?? (opt.pierce ? 0.6 : 0.18));
       to.hp = Math.max(1, to.hp - chip);
-      to.vx = dir * push * 0.5;
+      felt(pow >= 2 ? 1 : 0);
+      to.len = pow >= 2 ? 0.24 : 0.14;
+      to.vx = dir * (push * 0.6 + 40);
       to.en = Math.min(100, to.en + (kitOf(to.f.id)?.trait === 'foresee' ? 10 : 5));
       from.en = Math.min(100, from.en + 2);
       this.burst(to.x - dir * 10, y, '#9ad8ff', 8, 1.5);
       this.rings.push({ x: to.x - dir * 8, y, r: 6, grow: 90, life: 0.25, max: 0.25, color: '#9ad8ff' });
       this.pop(to, opt.pierce ? 'Atravessou!' : 'Defesa', '#9ad8ff');
-      this.hitstop = 0.04;
+      this.hitstop = pow >= 2 ? 0.07 : 0.045;
       this.emit('block', to);
       return false;
     }
@@ -896,29 +1118,48 @@ export class Fight {
     // Armoured moves take the damage without stopping (unless it knocks out).
     const armored = to.armorT > 0 && to.hp > 0;
     if (!armored) {
+      const air = to.y < FLOOR - 2;
+      const last = to.hitT < 0.9 ? to.react : -1;
+      const away = to.face === dir;
       to.mode = to.hp <= 0 ? 'ko' : 'hurt';
       to.t = 0;
+      to.len = HIT.len[pow];
       to.atk = null;
       to.grabT = 0;
-      to.vx = dir * push;
-      to.react = to.react ? 0 : 1;
-      if (opt.heavy) to.vy = Math.min(to.vy, -110);
-      if (opt.knock && to.hp > 0) {
+      to.squat = 0;
+      to.landT = 0;
+      to.vx = (dir * (push * 0.85 + HIT.push[pow])) / Math.sqrt(to.size);
+      to.react = air || opt.launch ? REACT.air : pow >= 2 ? (reg === 2 ? REACT.legs : REACT.stagger) : reg;
+      // Two light blows in a row at the chest bend them one way, then the other.
+      if (to.react === last && last < 2 && on > 40 && on < 60) to.react = 1 - last;
+      to.fall = opt.fall ?? (away ? FALL.face : FALL.back);
+      if (opt.launch) {
+        to.vy = -285;
+        to.vx *= 0.5;
+      }
+      else if (air) to.vy = Math.min(to.vy, -100);
+      // Against the edge of the arena the push goes back to who strikes.
+      if (opt.melee && (to.x <= 19 || to.x >= this.w - 19)) from.vx = -dir * 90;
+      // Swept, closed by a full string, or caught in the air by a strong blow: they go down.
+      if ((opt.knock || opt.fall !== undefined || (air && pow >= 2 && !opt.launch)) && to.hp > 0) {
+        const swept = to.fall === FALL.sweep && !air;
         to.mode = 'down';
-        to.vy = -215;
-        to.vx = dir * clamp(push, 120, 230);
+        to.vy = swept ? -120 : -235;
+        to.vx = swept ? dir * 70 : dir * clamp(push, 120, 230);
         to.inv = 0.12;
+        if (swept) this.pop(to, 'Rasteira!', '#ffe08a');
         this.emit('down', to);
       }
     } else this.pop(to, 'Firme!', '#ffd23a');
+    felt(armored ? Math.min(1, pow) : pow);
     this.pops.push({ text: String(Math.max(1, Math.round(done))), x: to.x + (rand() - 0.5) * 18, y: to.y - (62 + rand() * 16) * to.size, t: 0, color: opt.special ? '#ffd84a' : '#ffffff', big: !!opt.heavy, num: true });
     to.flash = 0.12;
     from.en = Math.min(100, from.en + (opt.heavy ? 10 : 7));
     to.en = Math.min(100, to.en + 5);
     this.burst(to.x - dir * 6, y, opt.color ?? (opt.heavy ? '#ffd23a' : '#ffffff'), opt.heavy ? 16 : 9, opt.heavy ? 2.5 : 1.6);
     this.rings.push({ x: to.x - dir * 6, y, r: 4, grow: opt.heavy ? 160 : 100, life: 0.2, max: 0.2, color: opt.heavy ? '#ffd23a' : '#ffffff' });
-    this.hitstop = opt.heavy ? 0.1 : 0.055;
-    this.shake = opt.heavy ? 6 : 3;
+    this.hitstop = HIT.stop[pow];
+    this.shake = HIT.shake[pow];
     if (opt.special) this.emit('sphit', from);
     else this.emit(opt.heavy ? 'heavy' : 'hit', to);
     if (to.hp <= 0) {
@@ -936,18 +1177,26 @@ export class Fight {
     switch (what) {
       case 'trip':
         if (to.y < FLOOR - 4) break;
-        to.mode = 'stun';
-        to.t = 0.42;
+        to.mode = 'down';
+        to.t = 0;
+        to.fall = FALL.sweep;
+        to.vy = -120;
+        to.vx = dir * 70;
+        to.inv = 0.12;
         this.pop(to, 'Rasteira!', '#ffe08a');
+        this.emit('down', to);
         break;
       case 'stun':
         to.mode = 'stun';
-        to.t = 0.35;
+        to.t = 0;
+        to.len = 0.65;
+        if (to.react === REACT.air) to.react = REACT.stagger;
         this.pop(to, 'Tonto!', '#ffe08a');
         break;
       case 'net':
         to.mode = 'stun';
-        to.t = -0.2;
+        to.t = 0;
+        to.len = 1.15;
         to.netT = 1.15;
         to.vx = -dir * 110;
         this.pop(to, 'Preso na rede!', '#e8d8b0');
@@ -976,8 +1225,8 @@ export class Fight {
   private knockOut(win: FState, lose: FState) {
     lose.mode = 'ko';
     lose.t = 0;
-    lose.vy = -200;
-    lose.vx = (lose.x >= win.x ? 1 : -1) * 120;
+    lose.vy = lose.fall === FALL.sweep ? -140 : -215;
+    lose.vx = (lose.x >= win.x ? 1 : -1) * 130;
     this.shake = 10;
     this.screenFlash = 0.8;
     this.screenColor = '#ffffff';
@@ -1053,7 +1302,7 @@ export class Fight {
     if (c.res === 'wait') {
       c.x = o.x;
       const facing = o.face === (o.x >= s.x ? -1 : 1);
-      if (o.inv > 0 || o.y < FLOOR - 55) c.res = 'miss';
+      if (o.inv > 0 || o.y < FLOOR - 24) c.res = 'miss';
       else if (o.mode === 'block' && facing) c.res = 'block';
       else c.res = 'hit';
       if (c.res === 'hit') {
@@ -1071,7 +1320,9 @@ export class Fight {
         s.fired = true;
         // Long recovery: the time to punish a wasted supreme.
         s.mode = 'stun';
-        s.t = 0.25;
+        s.t = 0;
+        s.len = 0.7;
+        s.react = REACT.body;
         s.inv = 0;
         return;
       }
@@ -1079,8 +1330,13 @@ export class Fight {
     const e = c.t - CINE_WIND;
     // The foe is held inside the scene.
     if (o.mode !== 'ko' && c.n < sc.ticks.length) {
-      o.mode = 'stun';
-      o.t = 0;
+      if (o.mode !== 'stun' || o.len < 9) {
+        o.mode = 'stun';
+        o.t = 0;
+        o.len = 9;
+        o.react = REACT.stagger;
+      }
+      o.squat = 0;
       o.vx = 0;
       o.atk = null;
       o.armorT = 0;
@@ -1095,6 +1351,13 @@ export class Fight {
         const d = (total * 0.5) / (sc.ticks.length - 1);
         o.hp = Math.max(1, o.hp - d);
         o.flash = 0.12;
+        // Each blow of the scene bends them a different way.
+        o.t = 0;
+        o.hitT = 0;
+        o.hitPow = 2;
+        o.hitReg = [1, 0, 2][c.n % 3];
+        o.hitDir = o.x >= s.x ? 1 : -1;
+        o.react = [REACT.body, REACT.head, REACT.stagger, REACT.legs][c.n % 4];
         this.shake = Math.max(this.shake, 5);
         this.burst(o.x, o.y - 44 * o.size, s.f.special.glow, 8, 1.8);
         this.emit('cine', s);
@@ -1103,7 +1366,7 @@ export class Fight {
         this.shake = 14;
         this.screenFlash = 0.7;
         this.screenColor = kitOf(c.id)?.u.glow ?? '#ffffff';
-        this.damage(s, o, total * (0.5 + Math.min(12, c.taps) * 0.02), 190, { heavy: true, unblockable: true, special: true, knock: true, color: s.f.special.glow });
+        this.damage(s, o, total * (0.5 + Math.min(12, c.taps) * 0.02), 190, { heavy: true, unblockable: true, special: true, knock: true, pow: 3, color: s.f.special.glow });
         this.slowT = 0.3;
         this.hitstop = 0.16;
         this.shake = 14;
@@ -1283,7 +1546,8 @@ export class Fight {
           this.shake = 7;
           this.rings.push({ x: s.x, y: s.y - 34 * s.size, r: 10, grow: 300, life: 0.35, max: 0.35, color: sp.glow });
           this.rings.push({ x: s.x, y: FLOOR, r: 10, grow: 260, life: 0.4, max: 0.4, color: sp.color });
-          if (Math.abs(o.x - s.x) < (m.radius ?? 60) * s.size) this.damage(s, o, dmg + s.soak * 0.9, m.push ?? 200, { heavy: true, special: true, color: sp.glow });
+          // Whoever struck from the tip of a long weapon is reached too.
+          if (Math.abs(o.x - s.x) < Math.max((m.radius ?? 60) * s.size, s.soak > 0 ? lightReach(o) + 14 : 0)) this.damage(s, o, dmg + s.soak * 0.9, m.push ?? 200, { heavy: true, special: true, color: sp.glow });
           break;
         }
         case 'counter':
@@ -1301,9 +1565,11 @@ export class Fight {
         s.vy = 430;
       }
       for (let k = 0; k < 2; k++) this.sparks.push({ x: s.x - s.face * 10, y: s.y - 10 - rand() * 60 * s.size, vx: -s.face * 60, vy: (rand() - 0.5) * 30, life: 0.35, max: 0.35, color: sp.glow, size: 2 });
-      if (!s.atk && Math.abs(o.x - s.x) < 28 * s.size && Math.abs(o.y - s.y) < 55) {
-        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false };
-        this.damage(s, o, dmg, m.push ?? 180, { heavy: true, pierce: m.pierce, special: true, color: sp.glow });
+      if (!s.atk && Math.abs(o.x - s.x) < 12.5 * (s.size + o.size) + 7 && Math.abs(o.y - s.y) < 55) {
+        s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false, air: false, at: 0, slide: 0 };
+        this.damage(s, o, dmg, m.push ?? 180, { heavy: true, pierce: m.pierce, special: true, at: FLOOR - s.y + 48 * s.size, color: sp.glow });
+        // The body that rushes stops against the other: the strength goes into them.
+        if (m.kind === 'dash') s.vx *= 0.25;
       }
       if (m.kind === 'dive' && s.y >= FLOOR - 0.5 && s.t > 0.45) {
         this.rings.push({ x: s.x, y: FLOOR, r: 8, grow: 220, life: 0.35, max: 0.35, color: sp.glow });
@@ -1325,7 +1591,7 @@ export class Fight {
     const m = specOf(s);
     if (m.kind === 'sceptre' && s.t < 0.62) this.reflect(s, 46 * s.size);
     if (m.kind === 'blink' && s.t >= 0.28 && !s.atk && s.fired) {
-      s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false };
+      s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false, air: false, at: 0, slide: 0 };
       s.face = o.x >= s.x ? 1 : -1;
       if (Math.abs(o.x - s.x) < 40 * o.size && Math.abs(o.y - s.y) < 46) {
         const back = o.face === s.face;
@@ -1335,7 +1601,7 @@ export class Fight {
     if (m.kind !== 'grab') return;
     if (s.grabT <= 0) {
       if (s.t > 0.08 && s.t < 0.3) s.vx = s.face * 210;
-      else s.vx *= 0.7;
+      else s.vx = 0;
       // Hands close on whoever is on the floor within reach, blocking or not.
       const dx = (o.x - s.x) * s.face;
       if (s.t >= 0.18 && s.t < 0.34 && dx > -4 && dx < 32 * s.size + 6 && o.y > FLOOR - 16 && o.inv <= 0 && o.guard <= 0 && o.mode !== 'ko' && this.phase === 'fight') {
@@ -1358,6 +1624,9 @@ export class Fight {
       const k = Math.min(1, s.grabT / 0.32);
       o.mode = 'stun';
       o.t = 0;
+      o.len = 9;
+      o.react = REACT.air;
+      o.squat = 0;
       o.vx = o.vy = 0;
       o.x = clamp(s.x + s.face * (24 - 22 * k) * s.size, 18, this.w - 18);
       o.y = FLOOR - 62 * s.size * k * k;
@@ -1368,7 +1637,7 @@ export class Fight {
     s.t = (skillOf(s)?.time ?? 0.6) - 0.16;
     o.inv = 0;
     o.x = clamp(s.x + s.face * 20 * s.size, 18, this.w - 18);
-    this.damage(s, o, dmg, m.push ?? 300, { heavy: true, unblockable: true, special: true, knock: true, color: '#ffd890' });
+    this.damage(s, o, dmg, m.push ?? 300, { heavy: true, pow: 3, unblockable: true, special: true, knock: true, color: '#ffd890' });
     if (o.hp > 0) {
       o.vx = s.face * (m.push ?? 300);
       o.vy = -120;
@@ -1454,14 +1723,14 @@ export class Fight {
         this.burst(p.x, FLOOR - 3, p.color, 8, 1.2);
       }
       const tall = p.kind !== 'projectile' || p.style === 'sound';
-      const near = p.low ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 22 : p.kind === 'wall' ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 62 : tall ? Math.abs(o.x - p.x) < (p.style === 'water' ? 20 : 14) * o.size && o.y > FLOOR - (p.style === 'sound' ? 70 : p.style === 'water' ? 60 : 30) : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
+      const near = p.low ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 22 : p.kind === 'wall' ? Math.abs(o.x - p.x) < 15 * o.size && o.y > FLOOR - 30 : tall ? Math.abs(o.x - p.x) < (p.style === 'water' ? 20 : 14) * o.size && o.y > FLOOR - (p.style === 'sound' ? 70 : 30) : Math.abs(o.x - p.x) < 14 * o.size && Math.abs(o.y - 44 * o.size - p.y) < 34 * o.size;
       if (near && !p.hit && o.mode !== 'ko' && o.inv <= 0) {
         if (p.through) p.hit = true;
         else p.life = 0;
         // David's stones find the forehead of whoever is busy attacking or in the air.
         const head = p.style === 'stone' && kitOf(p.owner.f.id)?.trait === 'head' && !p.low && (o.mode === 'attack' || o.mode === 'special' || o.y < FLOOR - 12);
         if (head) this.pop(o, 'Na testa!', '#ffffff', true);
-        this.damage(p.owner, o, p.dmg * (head ? 1.3 : 1), p.push ?? 110, { heavy: p.big || p.style === 'spear' || p.style === 'water', color: p.glow, special: true, onHit: head ? 'stun' : p.onHit, pierce: p.pierce, unblockable: p.unblockable, steal: p.steal });
+        this.damage(p.owner, o, p.dmg * (head ? 1.3 : 1), p.push ?? 110, { ...blowOf(p.style), at: p.kind === 'projectile' ? FLOOR - p.y : undefined, heavy: p.big || p.style === 'spear' || p.style === 'water', color: p.glow, special: true, onHit: head ? 'stun' : p.onHit, pierce: p.pierce, unblockable: p.unblockable, steal: p.steal });
       }
       if (rand() < 0.7) this.trail(p);
     }
@@ -1479,10 +1748,10 @@ export class Fight {
         const reach = (rain ? 14 : b.big ? 26 : 18) * o.size;
         const free = !b.group || !this.groups.has(b.group);
         // Bursts from the ground miss a foe in the air.
-        if (free && Math.abs(o.x - b.x) < reach && (!ground || o.y > FLOOR - 50)) {
+        if (free && Math.abs(o.x - b.x) < reach && (!ground || o.y > FLOOR - 20)) {
           if (b.group) this.groups.add(b.group);
           if (b.heal) b.owner.hp = Math.min(b.owner.max, b.owner.hp + b.heal);
-          this.damage(b.owner, o, b.dmg, b.push ?? (rain ? 30 : 60), { heavy: !rain, color: b.glow, special: true, onHit: b.onHit, pierce: b.pierce, unblockable: b.unblockable, steal: b.steal });
+          this.damage(b.owner, o, b.dmg, b.push ?? (rain ? 30 : 60), { ...(rain ? { pow: 0, reg: 0 } : ground ? { pow: 2, launch: b.onHit !== 'trip' } : { pow: 2, reg: 2 }), heavy: !rain, color: b.glow, special: true, onHit: b.onHit, pierce: b.pierce, unblockable: b.unblockable, steal: b.steal });
         }
       }
     }
@@ -1602,8 +1871,13 @@ class Ai {
     const dist = Math.abs(foe.x - me.x);
     const toward: 'left' | 'right' = foe.x > me.x ? 'right' : 'left';
     const away: 'left' | 'right' = toward === 'right' ? 'left' : 'right';
-    const range = 34 * me.size;
-    const threat = (foe.mode === 'attack' || foe.mode === 'special') && dist < 70 * foe.size;
+    const range = lightReach(me) * 0.92;
+    const threat = (foe.mode === 'attack' || foe.mode === 'special') && dist < Math.max(70 * foe.size, lightReach(foe) + 30);
+    // Coming down from a leap over the foe: the foot goes first.
+    if (me.y < FLOOR - 8 && me.vy > 0 && dist < 48 && me.mode === 'free' && Math.random() < this.aggr) {
+      inp.light = true;
+      return inp;
+    }
     const incoming = f.shots.some((p) => p.owner === foe && Math.abs(p.x - me.x) < 90 && Math.sign(p.vx) === Math.sign(me.x - p.x));
     // Against what blocking does not stop: jump over the grab and over what runs along the floor.
     const fk = foe.mode === 'special' ? specOf(foe) : null;

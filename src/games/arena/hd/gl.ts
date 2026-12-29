@@ -36,6 +36,8 @@ export interface Shot3D {
   blur?: [number, number];
   mode?: 0 | 1 | 2;
   sun?: [number, number];
+  /** How the body gives: push at the head, push at the hips (units, towards the face) and stretch (0.1 = a tenth taller). */
+  bend?: [number, number, number];
 }
 
 const N_PART = 2600;
@@ -324,7 +326,8 @@ export class ArenaGL {
     };
     const oa = off(a);
     const ob = b ? off(b) : oa;
-    const pad = 1 + (s.mode === 1 ? 5 : 0);
+    const bend = s.bend ?? [0, 0, 0];
+    const pad = 1 + (s.mode === 1 ? 5 : 0) + (Math.abs(bend[0]) + Math.abs(bend[1])) * 1.6 + Math.abs(bend[2]) * 70;
     const bl = s.blur ?? [0, 0];
     const x0 = Math.min(oa[0], ob[0]) - pad - Math.abs(bl[0]);
     const y0 = Math.min(oa[1], ob[1]) - pad - Math.abs(bl[1]);
@@ -353,6 +356,7 @@ export class ArenaGL {
     g.uniform3fv(p.u.uFlashC, (s.flashC ?? [1, 1, 1]) as unknown as Float32List);
     g.uniform1f(p.u.uExpo, 1);
     g.uniform2fv(p.u.uBlur, bl);
+    g.uniform4f(p.u.uBend, bend[0], bend[1], bend[2], 74 * s.size);
     g.uniform3fv(p.u.uTint, (s.tint ?? [1, 1, 1]) as unknown as Float32List);
     g.uniform3fv(p.u.uRim, (s.rim ?? [0, 0, 0]) as unknown as Float32List);
     g.bindVertexArray(this.quad);

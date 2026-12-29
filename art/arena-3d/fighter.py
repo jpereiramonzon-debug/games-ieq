@@ -431,6 +431,7 @@ class Fighter:
         M=s.solve(q); low=9
         v=s.v0+s.expr.get(q['expr'],0); bi_=s.body_i; pv=s.skin(v[bi_],s.D[bi_]); low=pv[:,2].min()-.015 if not q.get('air') else s.foot0
         if q['rot']: low=pv[:,2].min()-.01
+        s.low=low
         U_=1/42.3; T=np.array([q['x']*U_,0,-low+q['y']*U_ if not q['rot'] else -low]); 
         s.MM[:,:3,3]+=T; s.T=T; s.M={b:s.MM[i] for i,b in enumerate(s.bn)}
         at=lambda b,p:s.M[b][:3,:3]@p+s.M[b][:3,3]; B=s.B

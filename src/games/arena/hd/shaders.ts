@@ -42,6 +42,7 @@ uniform vec4 uO, uO2; // where it sits, arena units
 uniform vec4 uAt;
 uniform float uMix, uAlpha, uFlash, uExpo;
 uniform vec2 uBlur;
+uniform vec4 uBend; // push at the head, at the hips, stretch, height of the body
 uniform vec3 uTint, uRim, uFlashC;
 uniform highp int uMode;
 vec4 at(sampler2D s, vec4 f, vec4 b, vec2 p) {
@@ -49,23 +50,30 @@ vec4 at(sampler2D s, vec4 f, vec4 b, vec2 p) {
   if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) return vec4(0.);
   return textureLod(s, f.xy + q * f.zw, 0.);
 }
+// Where a point of the bent body was before it bent: the feet stay, the rest gives way.
+vec2 rest(vec2 p) {
+  float h = clamp(-p.y / uBend.w, 0., 1.15);
+  p.x -= uBend.x * h * h + uBend.y * sin(min(h, 1.) * 3.1416);
+  return vec2(p.x * (1. + uBend.z * .6), p.y / (1. + uBend.z));
+}
 vec4 col(vec2 p) { vec4 a = at(uC, uF, uO, p); return uMix > 0. ? mix(a, at(uC2, uF2, uO2, p), uMix) : a; }
 void main() {
+  vec2 L0 = rest(vL);
   if (uMode == 1) { // soft planar shadow
     float a = 0.; float h = clamp(-vL.y / 80., 0., 1.); float s = .7 + h * 3.2;
-    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += col(vL + vec2(i, j) * s).a;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += col(L0 + vec2(i, j) * s).a;
     o = vec4(0., 0., 0., a / 9. * uAlpha * (1. - h * .75)); return;
   }
-  vec4 c = col(vL);
+  vec4 c = col(L0);
   if (dot(uBlur, uBlur) > .01) { // motion blur along the movement
     vec4 s = c * 1.5; float w = 1.5;
-    for (int i = 1; i < 7; i++) { float k = float(i) / 6.; float g = 1. - k * .8; s += col(vL + uBlur * k) * g; w += g; }
+    for (int i = 1; i < 7; i++) { float k = float(i) / 6.; float g = 1. - k * .8; s += col(L0 + uBlur * k) * g; w += g; }
     c = mix(c, s / w, .75);
     c += (s / w) * (1. - c.a) * .55;
   }
   if (c.a < .004) discard;
   if (uMode == 2) { float h = clamp(-vL.y / 74., 0., 1.); o = c * uAlpha * (1. - h) * (1. - h); return; }
-  vec4 n = uMix > .5 ? at(uN2, uF2, uO2, vL) : at(uN, uF, uO, vL);
+  vec4 n = uMix > .5 ? at(uN2, uF2, uO2, L0) : at(uN, uF, uO, L0);
   vec3 N = vec3((n.x * 2. - 1.) * uAt.z, n.y * 2. - 1., 0.); N.z = sqrt(max(.05, 1. - dot(N.xy, N.xy))); N = normalize(N);
   float gloss = n.z;
   vec3 base = c.rgb / max(c.a, .001); base *= base; // to linear, roughly
