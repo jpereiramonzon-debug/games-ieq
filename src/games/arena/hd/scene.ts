@@ -6,12 +6,13 @@
 import { FLOOR, type Fight, type FState, type Shot, type Spark, type Strike } from '../engine';
 import type { StageId } from '../fighters';
 import { frameOf } from '../draw';
-import { movesOf } from '../moves';
+import { movesOf, type FxStyle } from '../moves';
 import { CINE, CINE_FREEZE, CINE_WIND, kitOf, skillOf } from '../kits';
 import { ArenaGL, FX, PART, type Cam, type Light, type Shot3D } from './gl';
 import { forget, loadSheet, picture, type Frame, type Sheet3D } from './assets';
 import { PLACES } from './places';
 import { PROPS, type Prop } from './props';
+import { ULTS, type Act, type Stagehand } from './ults';
 
 type RGB = readonly [number, number, number];
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -32,6 +33,7 @@ export function rgb(h: string): RGB {
   return c;
 }
 const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+const WHITEISH: RGB = [0.9, 0.92, 1];
 const DUST: RGB = [0.34, 0.27, 0.19];
 const FIRE: RGB = [1, 0.42, 0.1];
 const WATER: RGB = [0.5, 0.85, 1];
@@ -50,7 +52,12 @@ interface Mem {
   t: number;
 }
 
-export class FightScene {
+/** Who else appears in a supreme (small sheets with only the poses it needs). */
+const GUEST: Record<string, string> = { davi: 'golias-m', daniel: 'gabriel-m' };
+/** Pictures come out in the middle of the frame: feet near the bottom, whatever the zoom. */
+const BASE = 172;
+
+export class FightScene implements Stagehand {
   readonly gl: ArenaGL;
   ready = false;
   private far: ImageBitmap | null = null;
@@ -81,11 +88,12 @@ export class FightScene {
     private stage: StageId,
   ) {
     this.gl = new ArenaGL(cv);
-    const extra = ids[0] === 'davi' ? ['golias'] : [];
+    const extra = ids.map((i) => GUEST[i]).filter(Boolean);
     void Promise.all([Promise.all([...ids, ...extra].map(loadSheet)), ...['far', 'mid', 'floor'].map((l) => picture(`places/${stage}-${l}`)), picture('props')]).then(([sheets, far, mid, floor, props]) => {
       if (this.dead) return;
       if (!sheets[0] || !sheets[1] || !far || !mid || !floor || !props) return void (this.settled = true);
       for (const s of sheets) if (s) this.sheets.set(s.id, s);
+      for (const p of [far, mid]) this.gl.soft.add(p);
       this.far = far;
       this.mid = mid;
       this.floor = floor;
@@ -110,21 +118,27 @@ export class FightScene {
 
   // ---------------------------------------------------------------- helpers
 
-  private light(x: number, y: number, r: number, k: number, c: RGB) {
+  actor(id: string) {
+    return this.sheets.get(id);
+  }
+  settle() {
+    this.gl.flush(this.props);
+  }
+  light(x: number, y: number, r: number, k: number, c: RGB) {
     if (k > 0.01) this.lights.push({ x, y, r, k, c });
   }
-  private prop(p: Prop, x: number, y: number, k = 1, rot = 0, a = 1, tint: RGB = [1, 1, 1], flip = 1) {
+  prop(p: Prop, x: number, y: number, k = 1, rot = 0, a = 1, tint: RGB = [1, 1, 1], flip = 1) {
     const [u, v, w, h, hw, hh] = PROPS[p];
     this.gl.fx(FX.prop, x, y, hw * k * flip, hh * k, mul(tint, PLACES[this.stage].key), a, rot, [u, v, w, h]);
   }
-  private spray(n: number, x: number, y: number, v: number, c: RGB, o: { kind?: number; up?: number; life?: number; size?: number; spread?: number; dir?: number; a?: number } = {}) {
+  spray(n: number, x: number, y: number, v: number, c: RGB, o: { kind?: number; up?: number; life?: number; size?: number; spread?: number; dir?: number; a?: number } = {}) {
     for (let i = 0; i < n; i++) {
       const a = o.dir === undefined ? rand() * Math.PI * 2 : o.dir + (rand() - 0.5) * (o.spread ?? 1.2);
       const s = v * (0.35 + rand() * 0.9);
       this.gl.spawn(o.kind ?? PART.spark, x + (rand() - 0.5) * 4, y + (rand() - 0.5) * 4, Math.cos(a) * s, Math.sin(a) * s - (o.up ?? 0), (o.life ?? 0.45) * (0.6 + rand() * 0.7), (o.size ?? 1.1) * (0.6 + rand() * 0.8), c, o.a ?? 1);
     }
   }
-  private dust(x: number, n: number, v: number, dir = 0, size = 5) {
+  dust(x: number, n: number, v: number, dir = 0, size = 5) {
     const c = mul(DUST, PLACES[this.stage].key);
     for (let i = 0; i < n; i++) this.gl.spawn(PART.dust, x + (rand() - 0.5) * 8, FLOOR - 1 - rand() * 3, (dir || rand() - 0.5) * v * (0.4 + rand()), -6 - rand() * 14, 0.5 + rand() * 0.5, size * (0.6 + rand() * 0.8), c, 0.3);
   }
@@ -162,19 +176,27 @@ export class FightScene {
     // What is far follows the camera, so it seems to move less.
     const pan = cam.x - w / 2;
     const x0 = w / 2 - WIDE / 2;
-    const tint: RGB = c?.id === 'jose' && run ? [0.5, 0.55, 0.95] : [1, 1, 1];
-    const o = { dim: dark, gray, tint };
-    gl.layer(this.far!, x0 + pan * 0.6, 0, x0 + pan * 0.6 + WIDE, 180.5, { ...o, heat: place.heat * 0.5, lit: 0.35 });
+    const act = c && run ? this.act(f, e) : null;
+    const u = c ? ULTS[c.id] : undefined;
+    const mood = c?.id === 'jose' ? ([0.5, 0.55, 0.95] as RGB) : u?.tint;
+    const in_ = act ? ease(e / 0.3) * (1 - act.after) : 0;
+    const tint: RGB = mood && run ? [lerp(1, mood[0], in_), lerp(1, mood[1], in_), lerp(1, mood[2], in_)] : [1, 1, 1];
+    // A little out of focus, greyer and darker than the fighters: they are what matters.
+    const near = clamp((cam.z - 1) * 1.5, 0, 1.6);
+    const o = { dim: Math.max(dark, 0.1 + 0.1 * place.key), gray: Math.max(gray, 0.2), tint };
+    gl.layer(this.far!, x0 + pan * 0.6, 0, x0 + pan * 0.6 + WIDE, 180.5, { ...o, heat: place.heat * 0.5, lit: 0.35, soft: 0.6 + near * 1.3 });
     if (c && run) this.cineBack(f, e, w);
+    if (act) u?.back?.(act);
     gl.flush(this.props);
     const mx = x0 + pan * 0.1;
-    gl.layer(this.floor!, x0, 0, x0 + WIDE, 180.5, { ...o, lit: 1.7 });
-    gl.layer(this.mid!, mx, 0, mx + WIDE, 180.5, { ...o, lit: 0.9 });
+    gl.layer(this.floor!, x0, 0, x0 + WIDE, 180.5, { ...o, dim: Math.max(dark, 0.06), lit: 1.05 });
+    gl.layer(this.mid!, mx, 0, mx + WIDE, 180.5, { ...o, lit: 0.9, soft: near * 0.7 });
     this.fires(place, mx, t);
-    for (const [x, lean, k] of place.shafts) gl.fx(FX.beam, w * x + lean * 60 + Math.sin(t * 0.2 + x * 9) * 3, 70, 26, 130, place.shaft, k * (1 - dark) * (0.85 + 0.15 * Math.sin(t * 0.7 + x * 20)), -lean, [0, 0], x * 10);
+    for (const [x, lean, k] of place.shafts) gl.fx(FX.beam, w * x + lean * 60 + Math.sin(t * 0.2 + x * 9) * 3, 70, 26, 130, place.shaft, k * 0.7 * (1 - dark) * (0.85 + 0.15 * Math.sin(t * 0.7 + x * 20)), -lean, [0, 0], x * 10);
     // ------ behind the fighters
     for (const s of f.strikes) this.strikeBack(s, t);
     if (c) this.cineFloor(f, e);
+    if (act) u?.floor?.(act);
     gl.flush(this.props);
     // ------ the fighters: shadow, mirror, body
     const order = [f.a, f.b].sort((p, q) => (p.mode === 'attack' || p.mode === 'special' ? 1 : 0) - (q.mode === 'attack' || q.mode === 'special' ? 1 : 0));
@@ -189,59 +211,121 @@ export class FightScene {
       const flat = g.y >= FLOOR - 1;
       gl.fx(FX.ring, g.x, g.y, g.r * 1.15, flat ? g.r * 0.26 : g.r * 1.15, mul(rgb(g.color), 1.4), a * a, 0, [0.22]);
     }
-    if (c) this.cineFront(f, e, w);
+    if (c && !u) this.cineFront(f, e, w);
+    if (act && u) {
+      if (act.hit) this.punch = act.end ? 2 : 0.8;
+      u.front(act);
+    }
     gl.flush(this.props);
     gl.particles();
     // ------ impact frames and grade
     this.punch = Math.max(0, this.punch - dt * 7);
     if (f.hitstop > 0.07) this.punch = Math.max(this.punch, clamp(f.hitstop * 9, 0, 1.5));
     const v = c && run ? c.x : (f.a.x + f.b.x) / 2;
-    gl.end({ punch: this.punch, ctr: [clamp(0.5 + ((v - cam.x) * cam.z) / w, 0.1, 0.9), 0.5], flash: clamp(f.screenFlash, 0, 1) * 0.55, flashC: rgb(f.screenColor).map(Math.sqrt) as unknown as RGB });
+    gl.end({ punch: this.punch, ctr: [clamp(0.5 + ((v - cam.x) * cam.z) / w, 0.1, 0.9), 0.5], flash: clamp(f.screenFlash, 0, 1) * (f.cine ? 0.3 : 0.45), flashC: rgb(f.screenColor).map(Math.sqrt) as unknown as RGB });
     return cam;
+  }
+
+  /** What a scene needs to know about this frame. Counts the blows, so it is asked once per frame. */
+  private act(f: Fight, e: number): Act {
+    const c = f.cine!;
+    const s = f[c.by];
+    const o = c.by === 'a' ? f.b : f.a;
+    const { ticks } = CINE[c.id];
+    const last = ticks[ticks.length - 1];
+    const u = kitOf(c.id)!.u;
+    const hit = ULTS[c.id] ? this.beat(e, ticks) : 0;
+    if (e < last || !this.mark) this.mark = o.x;
+    const x = c.x === this.markOf ? this.mark : (this.mark = o.x);
+    this.markOf = c.x;
+    return { S: this, g: this.gl, e, t: this.t, x, chest: o.y - 48 * o.size, s, o, face: s.x <= c.x ? 1 : -1, col: rgb(u.color), glow: rgb(u.glow), ticks, last, hit, end: hit === ticks.length, after: clamp((e - last) / 0.35, 0, 1) };
   }
 
   /** Follows both fighters, leans in when they are close, and frames the supremes. */
   private camera(f: Fight, w: number, dt: number, narrow: boolean): Cam {
     const { a, b, cine: c } = f;
     const gap = Math.abs(a.x - b.x);
-    let z = clamp((w * 0.86) / (gap + 130), 1, narrow ? 1.5 : 1.32);
+    const big = Math.max(a.size, b.size);
+    // Close: a fighter takes most of the height. It only opens as much as the two need to stay inside.
+    const close = 1.76 / (1 + (big - 1) * 0.8);
+    const vis = w * this.crop;
+    let z = clamp(vis / (gap + (narrow ? 62 : 84) * big), narrow ? 1 : 1.18, close);
     let x = (a.x + b.x) / 2;
-    let y = 112;
-    let speed = 4;
+    let base = BASE;
+    let speed = 5;
     const high = Math.min(a.y, b.y);
-    if (high < FLOOR - 30) z = Math.min(z, 1.12);
-    if (f.phase === 'intro') z = lerp(1.35, z, ease(f.phaseT / 1.6));
-    if (f.phase === 'ko' && f.phaseT < 1.4) {
+    // Jumps and throws: rises with them, opening only a little.
+    if (high < FLOOR - 14) {
+      z = Math.min(z, lerp(close, 1.42, clamp((FLOOR - 14 - high) / 34, 0, 1)));
+      base -= (FLOOR - 14 - high) * 0.42;
+    }
+    const down = a.mode === 'down' ? a : b.mode === 'down' ? b : null;
+    if (down) {
+      x = lerp(x, down.x, 0.3);
+      base += 3;
+    }
+    if (f.phase === 'intro') {
+      const e = f.entrance;
+      const p = f.phaseT;
+      if (e && p < e) {
+        // The entrance: each one alone in the frame, the camera sliding by.
+        const second = p > e / 2;
+        const s = second ? b : a;
+        const q = (second ? p - e / 2 : p) / (e / 2);
+        this.cam = { x: s.x + s.face * lerp(2, 12, q), y: s.y - 50 * s.size, z: (1.9 + 0.22 * q) / s.size };
+        this.cut = true;
+        return this.frame(f, w, true);
+      }
+      if (this.cut) {
+        this.cut = false;
+        this.cam = { x: w / 2, y: 100, z: 1.3 };
+      }
+      speed = 3;
+    }
+    if (f.phase === 'ko') {
       const l = f.roundWinner === a ? b : a;
-      z = 1.5;
-      x = l.x;
-      speed = 5;
+      if (f.phaseT < 1.5) {
+        z = Math.min(1.95, 2 / l.size);
+        x = lerp(l.x, x, 0.25);
+        speed = 6;
+      } else if (f.roundWinner) {
+        z = close;
+        x = f.roundWinner.x;
+        speed = 3;
+      }
     }
     if (f.phase === 'over' && f.winner) {
-      z = 1.55;
+      // Room for raised arms.
+      z = close * 0.86;
       x = f.winner.x;
-      y = 108;
       speed = 2.5;
     }
+    let y = base - 90 / z;
     if (c) {
       const s = f[c.by];
       const e = c.t - CINE_WIND;
       if (c.t < CINE_FREEZE + 0.1) {
-        z = 1.95;
+        z = 2.25 / s.size;
         x = s.x + s.face * 8;
-        y = s.y - 56 * s.size;
-        speed = 9;
+        y = s.y - 54 * s.size;
+        speed = 11;
       } else if (e < 0) {
-        z = 1.25;
+        z = 1.42;
+        y = base - 90 / z;
         speed = 9;
       } else if (c.res === 'hit') {
         const last = CINE[c.id].ticks[CINE[c.id].ticks.length - 1];
-        const wide = c.id === 'moises' || c.id === 'sansao' || c.id === 'jose' || c.id === 'davi';
-        z = e < last - 0.15 ? (wide ? 1.08 + e * 0.1 : 1.2 + e * 0.1) : 1.5;
-        x = e < last - 0.15 ? c.x + (s.x - c.x) * 0.22 : c.x;
+        const wide = ULTS[c.id] ? !!ULTS[c.id].wide : c.id !== 'pedro' && c.id !== 'ester';
         const o = c.by === 'a' ? b : a;
-        y = e < last - 0.15 && wide ? 92 : Math.min(112, o.y - 34);
-        if (o.y < FLOOR - 20) z = 1.25;
+        const early = e < last - 0.15;
+        z = early ? (wide ? 1.12 + e * 0.12 : 1.38 + e * 0.12) : wide ? 1.4 : 1.6;
+        x = early ? c.x + (s.x - c.x) * 0.22 : c.x;
+        if (narrow && early) {
+          // Both have to fit in the narrow picture.
+          z = clamp(vis / (Math.abs(s.x - c.x) + 62), 1, z);
+          x = (c.x + s.x) / 2;
+        }
+        y = early && wide ? 92 : Math.min(base - 90 / z, o.y - 30);
         speed = 7;
       }
     }
@@ -251,13 +335,29 @@ export class FightScene {
     m.x += (x - m.x) * k;
     m.y += (y - m.y) * k;
     m.z += (z - m.z) * k;
-    // Never past the edge of the picture.
-    const hw = w / 2 / m.z;
-    const hh = 90 / m.z;
-    const sh = f.shake * 0.42;
+    // Blows push the camera towards the one who took them.
+    this.kick += (0 - this.kick) * Math.min(1, dt * 9);
+    if (f.hitstop > 0.05) this.kick = Math.max(this.kick, clamp(f.hitstop * 0.55, 0, 0.09));
+    return this.frame(f, w, false);
+  }
+  /** Part of the canvas that is on the screen (upright phones cut the sides). */
+  crop = 1;
+  private kick = 0;
+  /** Where the foe was at the last blow, and of which supreme. */
+  private mark = 0;
+  private markOf = NaN;
+  private cut = false;
+
+  /** The camera of this frame: shaken by the blows and never past the edge of the picture. */
+  private frame(f: Fight, w: number, still: boolean): Cam {
+    const m = this.cam;
+    const z = m.z * (1 + this.kick);
+    const hw = (w * this.crop) / 2 / z;
+    const hh = 90 / z;
+    const sh = still ? 0 : f.shake * 0.36;
     const sx = Math.sin(this.t * 91) * sh;
     const sy = Math.cos(this.t * 113) * sh * 0.7;
-    return { x: clamp(m.x, hw - 4, w - hw + 4) + sx, y: clamp(m.y + sy, hh, 180 - hh), z: Math.max(m.z, 1 + sh * 0.006) };
+    return { x: clamp(m.x, hw - 24, w - hw + 24) + sx, y: clamp(m.y + sy, hh, 180 - hh), z: Math.max(z, 1 + sh * 0.006) };
   }
 
   /** Flames and what floats in the air of the place. */
@@ -317,7 +417,8 @@ export class FightScene {
     const a = list[Math.min(list.length - 1, l.i)];
     const b: Frame | undefined = l.j === undefined ? undefined : list[Math.min(list.length - 1, l.j)];
     // Blend only the last part of each frame: smooth, without turning the pose into a ghost.
-    const mix = b && b !== a ? ease(((l.mix ?? 0) - 0.45) / 0.55) : 0;
+    const calm = l.anim === 'idle' || l.anim === 'walk' || l.anim === 'win' || l.anim === 'ult';
+    const mix = b && b !== a ? ease(((l.mix ?? 0) - (calm ? 0.4 : 0.72)) / (calm ? 0.6 : 0.28)) : 0;
     return { sheet, a, b, mix, l };
   }
 
@@ -381,7 +482,7 @@ export class FightScene {
       flash: s.flash > 0 ? clamp(s.flash / 0.12, 0, 1) * 0.12 : 1 - vanish,
       flashC: vanish < 1 ? glow : [1, 0.96, 0.88],
       tint: mul(tint, lift),
-      rim: [rim[0] + extra[0] + aura[0], rim[1] + extra[1] + aura[1], rim[2] + extra[2] + aura[2]],
+      rim: [rim[0] * 1.3 + extra[0] + aura[0], rim[1] * 1.3 + extra[1] + aura[1], rim[2] * 1.3 + extra[2] + aura[2]],
       blur,
     });
   }
@@ -408,11 +509,11 @@ export class FightScene {
     }
     if (s.guard > 0) {
       const c = rgb(s.f.special.glow);
-      g.fx(FX.dome, s.x, s.y - 40 * z, 32 * z, 48 * z, c, 0.75 + 0.2 * Math.sin(t * 9));
+      g.fx(FX.dome, s.x, s.y - 40 * z, 31 * z, 48 * z, c, 0.4 + 0.12 * Math.sin(t * 9));
       this.light(s.x, cy, 90, 0.5, c);
       if (rand() < 0.3) g.spawn(PART.spark, s.x + (rand() - 0.5) * 44 * z, s.y - rand() * 20, 0, -40 - rand() * 40, 0.9, 0.9, c);
     }
-    if (s.mode === 'block') g.fx(FX.dome, s.x + s.face * 9 * z, s.y - 42 * z, 17 * z, 42 * z, [0.32, 0.62, 1], s.flash > 0 ? 1.4 : 0.26);
+    if (s.mode === 'block') g.fx(FX.dome, s.x + s.face * 15 * z, s.y - 45 * z, 10 * z, 33 * z, [0.32, 0.62, 1], s.flash > 0 ? 1.1 : 0.3);
     if (s.mode === 'stun' && !(f.cine && f.cine.res === 'hit') && s.grabT <= 0)
       for (let n = 0; n < 4; n++) {
         const k = t * 5 + (n * Math.PI) / 2;
@@ -434,6 +535,11 @@ export class FightScene {
         g.fx(FX.dome, s.x, s.y - 38 * z, 26 * z, 46 * z, [0.85, 0.55, 0.3], 0.6);
         this.prop('rock2', s.x - 15 * z, FLOOR - 3, 0.8 * z, 0.3);
         this.prop('rock3', s.x + 17 * z, FLOOR - 3, 0.8 * z, -0.4);
+      } else if (own?.style === 'shield' || own?.style === 'fire' || own?.style === 'dark') {
+        g.fx(FX.dome, s.x + s.face * 8 * z, s.y - 42 * z, 26 * z, 48 * z, c, 0.32 + 0.1 * Math.sin(t * 12));
+        if (own.style === 'fire') for (const d of [-1, 1]) g.fx(FX.fire, s.x + d * 20 * z, FLOOR - 16 * z, 9 * z, 20 * z, [1, 1, 1], 0.9, 0, [0], d + 2);
+        if (own.style === 'dark') g.fx(FX.smoke, s.x, FLOOR - 8, 40 * z, 13 * z, [0.05, 0.005, 0.015], 1, 0, [], t);
+        this.light(s.x, cy, 90, 0.6, c);
       } else {
         g.fx(FX.dial, s.x, s.y - 42 * z, 36 * z, 36 * z, c, 0.55, t * 0.6, [t * 2]);
         for (let n = 0; n < 5; n++) {
@@ -458,31 +564,69 @@ export class FightScene {
     }
     if (own?.kind === 'bulwark') {
       const k = s.t < own.at ? 0.5 + s.soak * 0.06 : Math.max(0, 1.6 - (s.t - own.at) * 6);
-      g.fx(FX.dome, s.x, s.y - 42 * z, 34 * z, 52 * z, [1, 0.55, 0.16], k);
-      this.light(s.x, cy, 100, Math.min(1, k), [1, 0.6, 0.2]);
+      const c = own.style === 'rock' ? ([1, 0.55, 0.16] as RGB) : gc;
+      g.fx(FX.dome, s.x, s.y - 42 * z, 31 * z, 50 * z, c, k * 0.4);
+      this.light(s.x, cy, 100, Math.min(1, k), c);
+      if (own.style === 'shield' && s.t < own.at) this.prop('shield', s.x + s.face * 15 * z, cy + 4, 0.95 * z, Math.sin(t * 40) * 0.02 * Math.min(1, s.soak), clamp(s.t * 8, 0, 1));
+      if (own.style === 'gold' && s.t < own.at) g.fx(FX.sun, s.x, cy, 46 * z, 60 * z, gc, 0.4);
     }
     if (own?.kind === 'sceptre' && s.t > 0.1 && s.t < 0.66) {
       const k = Math.sin(((s.t - 0.1) / 0.56) * Math.PI);
-      g.fx(FX.dome, s.x + s.face * 26 * z, s.y - 46 * z, 14 * z, 42 * z, [1, 0.76, 0.3], 1.5 * k);
-      g.fx(FX.sun, s.x + s.face * 27 * z, s.y - 53 * z, 24 * z, 24 * z, [1, 0.8, 0.4], 0.45 * k);
-      this.light(s.x + s.face * 26, cy, 110, k, [1, 0.8, 0.45]);
+      if (own.style === 'sound') g.fx(FX.sound, s.x + s.face * 30 * z, s.y - 50 * z, 46 * z, 46 * z, gc, 1.2 * k, 0, [0, s.face]);
+      else if (own.style === 'wind' || own.style === 'dark') {
+        const wc = own.style === 'dark' ? ([0.05, 0.01, 0.08] as RGB) : ([0.55, 0.45, 0.32] as RGB);
+        for (let n = 0; n < 6; n++) {
+          const q = t * 11 + n * 1.05;
+          g.fx(FX.smoke, s.x + Math.cos(q) * 30 * z, s.y - (8 + n * 14) * z, 24 * z, 9 * z, wc, 0.7 * k, 0, [], n);
+        }
+        g.fx(FX.slash, s.x, cy, 44 * z, 20 * z, gc, 1.3 * k, 0, [(s.t * 3) % 1, s.face], 2);
+      } else g.fx(FX.dome, s.x + s.face * 26 * z, s.y - 46 * z, 14 * z, 42 * z, gc, k);
+      g.fx(FX.sun, s.x + s.face * 27 * z, s.y - 53 * z, 24 * z, 24 * z, gc, 0.45 * k);
+      this.light(s.x + s.face * 26, cy, 110, k, gc);
     }
-    if (own?.kind === 'dash' && s.t < 0.5) {
-      g.fx(FX.water, s.x - s.face * 16 * z, FLOOR - 13, 40 * z, 20, [1, 1, 1], 0.95, 0, [s.face, 0.5, 1], 4);
-      if (rand() < 0.9) this.spray(3, s.x - s.face * 6, FLOOR - 4, 90, WATER, { up: 60, life: 0.5, size: 1 });
-    }
+    if (own?.kind === 'dash' && s.t < 0.5) this.rush(s, own.style, gc, t);
     if (own?.kind === 'backshot' && s.t < 0.3) g.fx(FX.ring, s.x + s.face * 14, FLOOR - 1, 18 + s.t * 90, 4 + s.t * 14, DUST, 1 - s.t / 0.3, 0, [0.4]);
-    if (!own && movesOf(s.f.id).special.kind === 'flash' && s.t > 0.16) {
+    if (!own && s.skill !== 'u' && movesOf(s.f.id).special.kind === 'flash' && s.t > 0.16) {
       const p = clamp((s.t - 0.16) / 0.44, 0, 1);
       g.fx(FX.sun, s.x, s.y - 50 * z, 60 + p * 130, 60 + p * 130, gc, 0.42 * (1 - p));
       for (let n = 0; n < 6; n++) g.fx(FX.beam, s.x, s.y - 50 * z, 9 + p * 8, 170, gc, 0.17 * (1 - p), n * 0.52 + t * 0.15, [0.5, 0], n);
       this.light(s.x, cy, 240, 0.8 * (1 - p), gc);
     }
-    if (!own && ['dash', 'dive'].includes(movesOf(s.f.id).special.kind) && s.t > 0.2) {
+    if (!own && s.skill !== 'u' && ['dash', 'dive'].includes(movesOf(s.f.id).special.kind) && s.t > 0.2) {
       const k = Math.atan2(s.vy, s.vx);
       g.fx(FX.streak, s.x - Math.cos(k) * 22, cy - Math.sin(k) * 22, 52 * z, 22 * z, gc, 0.55, k);
       this.light(s.x, cy, 100, 0.7, gc);
     }
+  }
+
+  /** What a charge drags along, by its nature. */
+  private rush(s: FState, style: FxStyle, gc: RGB, t: number) {
+    const g = this.gl;
+    const z = s.size;
+    const cy = s.y - 44 * z;
+    const back = s.face > 0 ? 0 : Math.PI;
+    const x = s.x - s.face * 16 * z;
+    if (style === 'surf') {
+      g.fx(FX.water, x, FLOOR - 13, 40 * z, 20, [1, 1, 1], 0.95, 0, [s.face, 0.5, 1], 4);
+      if (rand() < 0.9) this.spray(3, s.x - s.face * 6, FLOOR - 4, 90, WATER, { up: 60, life: 0.5, size: 1 });
+      return;
+    }
+    const dirt = style === 'poison' ? ([0.2, 0.55, 0.06] as RGB) : style === 'sand' ? ([0.62, 0.44, 0.22] as RGB) : null;
+    if (style === 'fire') {
+      for (let n = 0; n < 4; n++) g.fx(FX.fire, x - s.face * (6 + n * 15) * z, cy + (n % 2 ? 9 : -5) * z, 14 * z, (38 - n * 4) * z, [1, 1, 1], 0.95 - n * 0.2, -s.face * 1.4, [0], n * 2);
+      if (rand() < 0.9) this.spray(3, x, cy, 110, FIRE, { up: 40, life: 0.6 });
+      this.light(s.x, cy, 130, 1, FIRE);
+    } else {
+      g.fx(FX.streak, x - s.face * 20 * z, cy, 66 * z, 25 * z, dirt ?? gc, 0.75, back);
+      g.fx(FX.streak, x - s.face * 8 * z, cy - 12 * z, 48 * z, 7 * z, WHITEISH, 0.7, back);
+      this.light(s.x, cy, 100, 0.7, gc);
+      if (dirt) g.fx(FX.smoke, x - s.face * 14, FLOOR - 10, 44 * z, 14 * z, dirt, 0.6, 0, [], t);
+      else if (rand() < 0.7) this.spray(2, x, cy + (rand() - 0.5) * 40, 60, gc, { life: 0.4 });
+    }
+    // The front of the charge: a shield, a point of light or a pressed wall of air.
+    if (style === 'shield') this.prop('shield', s.x + s.face * 24 * z, cy, 0.7 * z, t * 3, 0.9);
+    g.fx(FX.ring, s.x + s.face * 22 * z, cy, 7 * z, 30 * z, gc, 0.8, 0, [0.35]);
+    if (rand() < 0.6) this.dust(x, 2, 60, -s.face, 5);
   }
 
   // ---------------------------------------------------------------- sparks of the engine, on the GPU
@@ -553,7 +697,10 @@ export class FightScene {
       else if (b.style === 'seal') {
         this.prop('seal', b.x, y * 0.9 - 12, 1.1 * big, Math.sin(t * 7) * 0.2);
         g.fx(FX.streak, b.x, y * 0.9 - 40, 34, 16, [1, 0.12, 0.08], 0.7, Math.PI / 2);
-      } else if (b.style === 'fire') g.fx(FX.beam, b.x, 80, 8 * big, 90, FIRE, 0.4 * k, 0, [0, 0], b.x);
+      } else if (b.style === 'word') {
+        this.prop('scroll', b.x, 40 + y * 0.42, 0.85, Math.sin(t * 5) * 0.1, clamp(k * 4, 0, 1));
+        g.fx(FX.sun, b.x, 40 + y * 0.42, 34, 28, [1, 0.8, 0.4], 0.7);
+      } else if (b.style === 'fire') g.fx(FX.beam, b.x, 40, 8 * big, 130, FIRE, 0.4 * k, 0, [0, 0], b.x);
       return;
     }
     const p = (b.t - b.warn) / 0.35;
@@ -570,6 +717,13 @@ export class FightScene {
         }
         break;
       }
+      case 'spears': {
+        const up = ease(p * 5) * (1 - ease((p - 0.6) / 0.4));
+        for (const n of [-1, 0, 1]) this.prop('spear', b.x + n * 8, FLOOR - 24 + 58 * (1 - up) + Math.abs(n) * 5, 0.95, -Math.PI / 2 + n * 0.16 + 0.1 * (b.owner.face || 1));
+        g.fx(FX.streak, b.x, FLOOR - 40, 46, 13, rgb(b.glow), 0.9 * fade, -Math.PI / 2);
+        if (first) this.dust(b.x, 7, 90, 0, 7);
+        break;
+      }
       case 'sheaf': {
         const up = ease(p * 4);
         this.prop('sheaf', b.x, FLOOR - 17 + 30 * (1 - up), 1, Math.sin(b.x) * 0.15 + ease((p - 0.4) / 0.6) * 0.9 * (b.owner.face || 1), clamp((1 - p) * 3, 0, 1));
@@ -582,7 +736,7 @@ export class FightScene {
         const sky = b.style === 'fire';
         g.fx(FX.fire, b.x, FLOOR - 30 * big, 24 * big, 36 * big, [1, 1, 1], fade, 0, [0], b.x);
         if (sky) {
-          g.fx(FX.beam, b.x, 78, 26 * big, 92, FIRE, 1.5 * fade, 0, [1.4, 0.2], b.x);
+          g.fx(FX.beam, b.x, 38, 26 * big, 132, FIRE, 1.5 * fade, 0, [1.4, 0.2], b.x);
           g.fx(FX.fire, b.x, 84, 15 * big, 84, [1, 1, 1], fade, Math.PI, [0], b.x + 3);
         }
         g.fx(FX.glow, b.x, FLOOR - 18, 60 * big, 50 * big, FIRE, 0.7 * fade);
@@ -623,7 +777,7 @@ export class FightScene {
         break;
       }
       default: {
-        g.fx(FX.beam, b.x, 80, (b.big ? 40 : 27) * (1 - p * 0.35), 92, rgb(b.glow), 1.5 * fade, 0, [1.6, 0.12], b.x);
+        g.fx(FX.beam, b.x, 40, (b.big ? 40 : 27) * (1 - p * 0.35), 132, rgb(b.glow), 1.5 * fade, 0, [1.6, 0.12], b.x);
         g.fx(FX.sun, b.x, FLOOR - 4, 46 * big, 18 * big, rgb(b.glow), 0.7 * fade);
         if (first) this.spray(18, b.x, FLOOR - 6, 150, rgb(b.glow), { up: 90, life: 0.7 });
       }
@@ -640,8 +794,25 @@ export class FightScene {
     const grow = ease(p.t / 0.12);
     if (p.kind === 'wall') {
       const a = grow * clamp(p.life * 2.5, 0, 1);
+      if (p.style === 'gold') {
+        this.prop('column', p.x, FLOOR - 43 + 90 * (1 - grow), 0.9, 0, a, [1.4, 1.1, 0.65]);
+        g.fx(FX.beam, p.x, 32, 24, 132, c, 0.6 * a, 0, [0.5, 0.02], 3);
+        g.fx(FX.glow, p.x, FLOOR - 30, 56, 60, c, 0.4 * a);
+        return;
+      }
+      if (p.style === 'water') {
+        g.fx(FX.water, p.x, FLOOR - 38 * grow, 24, 44 * grow, [1, 1, 1], a, 0, [0, 0.9, 1], 5);
+        g.fx(FX.ring, p.x, FLOOR + 1, 34, 8, WATER, 0.7 * a, 0, [0.3]);
+        if (rand() < 0.8) this.spray(3, p.x, FLOOR - 74 * rand(), 60, WATER, { up: 50, life: 0.5 });
+        return;
+      }
+      if (p.style === 'sand') {
+        for (let n = 0; n < 7; n++) g.fx(FX.smoke, p.x + Math.sin(t * 7 + n) * 6, FLOOR - 6 - n * 12, 22 - n * 0.9, 13, [0.62, 0.44, 0.22], 0.85 * a, 0, [], n * 2.3);
+        if (rand() < 0.8) this.gl.spawn(PART.dust, p.x + (rand() - 0.5) * 20, FLOOR - 4, (rand() - 0.5) * 40, -120 - rand() * 60, 0.9, 5, [0.62, 0.44, 0.22], 0.5);
+        return;
+      }
       g.fx(FX.fire, p.x, FLOOR - 40, 19, 46, [1, 1, 1], a, 0, [0], 7);
-      g.fx(FX.beam, p.x, 72, 20, 92, FIRE, 0.55 * a, 0, [0.5, 0.05], 3);
+      g.fx(FX.beam, p.x, 32, 20, 132, FIRE, 0.55 * a, 0, [0.5, 0.05], 3);
       g.fx(FX.glow, p.x, FLOOR - 26, 62, 60, FIRE, 0.42 * a);
       g.fx(FX.crack, p.x, FLOOR + 3, 28, 8, [1, 0.4, 0.1], a, 0, [0], 6);
       if (rand() < 0.7) g.spawn(PART.spark, p.x + (rand() - 0.5) * 20, FLOOR - rand() * 30, (rand() - 0.5) * 30, -90 - rand() * 80, 0.8, 1.1, FIRE);
@@ -666,6 +837,22 @@ export class FightScene {
         if (rand() < 0.8) this.spray(2, p.x, FLOOR - 8, 60, FIRE, { up: 70, life: 0.7 });
         return;
       }
+      if (p.style === 'sand' || p.style === 'dark') {
+        const dk = p.style === 'dark';
+        const sc: RGB = dk ? [0.03, 0.005, 0.06] : [0.62, 0.44, 0.22];
+        for (let n = 0; n < 5; n++) g.fx(FX.smoke, p.x - d * n * 12, FLOOR - (17 - n * 2) * big, (24 - n * 2) * big, (24 - n * 4) * big, sc, grow * (1 - n * 0.14), 0, [], n * 2 + t * 0.6);
+        if (dk) {
+          g.fx(FX.glow, p.x, FLOOR - 14, 48, 32, rgb(p.color), 0.9);
+          this.prop('darkhand', p.x + d * 6, FLOOR - 17 + Math.sin(t * 13) * 2, 0.75 * grow + 0.05, d * 0.75, 1, [1, 1, 1], d);
+        } else if (rand() < 0.8) this.dust(p.x, 2, 70, d, 6);
+        return;
+      }
+      if (p.style === 'sound') {
+        g.fx(FX.sound, p.x - d * 14, FLOOR - 22, 46 * big, 40 * big, c, 1.3 * grow, 0, [0, d]);
+        for (let n = 0; n < 3; n++) g.fx(FX.ring, p.x - d * n * 13, FLOOR - 20, 7, (26 - n * 5) * big, c, 1 - n * 0.28, 0, [0.35]);
+        if (rand() < 0.6) this.dust(p.x, 1, 60, d, 5);
+        return;
+      }
       const h = (p.big ? 46 : 34) * grow;
       g.fx(FX.beam, p.x, FLOOR - h, 17 * big, h * 1.15, c, 1.2, 0, [1, 0.05], 2);
       g.fx(FX.streak, p.x - d * 20, FLOOR - h * 0.45, 40, h * 0.7, rgb(p.color), 0.8, d > 0 ? 0 : Math.PI);
@@ -688,6 +875,35 @@ export class FightScene {
         g.fx(FX.streak, p.x - d * r * 1.5, p.y, r * 1.5, r * 0.5, WATER, 0.3, d > 0 ? 0 : Math.PI);
         return;
       }
+      case 'feather':
+        g.fx(FX.streak, p.x - Math.cos(k) * 22, p.y - Math.sin(k) * 22, 32 * big, 7 * big, c, 1, k);
+        this.prop('feather', p.x, p.y, 0.72 * big, k + Math.sin(t * 14 + p.vy) * 0.08, 1, [1.4, 1.35, 1.2]);
+        return;
+      case 'jar':
+        g.fx(FX.glow, p.x, p.y, 30, 30, FIRE, 0.8);
+        g.fx(FX.fire, p.x, p.y - 12, 8, 14, [1, 1, 1], 0.9, 0, [0], 3);
+        this.prop('jar', p.x, p.y, 0.85 * big, t * 7 * d);
+        if (rand() < 0.7) this.spray(1, p.x, p.y, 30, FIRE, { life: 0.5 });
+        return;
+      case 'word':
+        g.fx(FX.sun, p.x, p.y, 34 * big, 30 * big, c, 0.8);
+        g.fx(FX.streak, p.x - Math.cos(k) * 24, p.y - Math.sin(k) * 24, 34, 15, rgb(p.color), 0.8, k);
+        this.prop('scroll', p.x, p.y, 0.72 * big, Math.sin(t * 9) * 0.16);
+        return;
+      case 'veil':
+        for (let n = 0; n < 7; n++) g.fx(FX.streak, p.x - d * n * 7, p.y + Math.sin(t * 13 - n * 0.75) * 7, 9, 5, rgb(p.color), 1.1 - n * 0.13, k + Math.cos(t * 13 - n * 0.75) * 0.7);
+        g.fx(FX.star, p.x, p.y + Math.sin(t * 13) * 7, 15, 15, c, 1.3, t * 4);
+        return;
+      case 'wind':
+        for (let n = 0; n < 3; n++) g.fx(FX.slash, p.x - d * n * 9, p.y, 17 - n * 2, 22 - n * 3, c, 1 - n * 0.3, k, [0.55, 1], n);
+        g.fx(FX.streak, p.x - Math.cos(k) * 18, p.y - Math.sin(k) * 18, 28, 13, rgb(p.color), 0.6, k);
+        return;
+      case 'fire':
+        for (let n = 0; n < 3; n++) g.fx(FX.fire, p.x - Math.cos(k) * n * 9, p.y - Math.sin(k) * n * 9 - 3, 11 - n * 2, 17 - n * 3, [1, 1, 1], 1, k - Math.PI / 2, [0], n * 3);
+        this.prop('stone', p.x, p.y, 0.7 * big, t * 15, 1, [1.8, 0.7, 0.3]);
+        g.fx(FX.glow, p.x, p.y, 34, 34, FIRE, 0.9);
+        if (rand() < 0.8) this.spray(1, p.x, p.y, 40, FIRE, { life: 0.5 });
+        return;
       case 'sound':
         g.fx(FX.sound, p.x - d * 8, p.y + 6, 40 * big, 40 * big, c, 1, 0, [0, d]);
         g.fx(FX.ring, p.x, p.y + 6, 9 * big, 24 * big, c, 0.9, 0, [0.3]);
@@ -698,7 +914,7 @@ export class FightScene {
         return;
       case 'whisper':
       case 'dark':
-        g.fx(FX.glow, p.x, p.y, 28 * big, 28 * big, [1, 0.1, 0.14], 0.5);
+        g.fx(FX.glow, p.x, p.y, 28 * big, 28 * big, p.style === 'whisper' ? [1, 0.1, 0.14] : rgb(p.color), 0.7);
         g.fx(FX.smoke, p.x - Math.cos(k) * 7, p.y, 19 * big, 14 * big, [0.02, 0, 0.03], 1, 0, [], t);
         g.fx(FX.star, p.x, p.y, 9 * big, 7 * big, [1, 0.16, 0.1], 1.2);
         if (rand() < 0.6) g.spawn(PART.dust, p.x, p.y, -p.vx * 0.1, -10, 0.7, 6, [0.03, 0.01, 0.05], 0.7);
@@ -746,8 +962,8 @@ export class FightScene {
       // Everyone calls the supreme in the light of their own colour.
       const k = ease(c.t / 0.4);
       const y = s.y - 52 * s.size;
-      for (let n = 0; n < 7; n++) g.fx(FX.beam, s.x, y, 10, 150, col, 0.34 * k, n * 0.449 + this.t * 0.35, [0.25, 0], n);
-      g.fx(FX.sun, s.x, y, 92 * k, 92 * k, col, 0.5 * k);
+      for (let n = 0; n < 7; n++) g.fx(FX.beam, s.x, y, 9, 260, col, 0.2 * k, n * 0.449 + this.t * 0.35, [0.25, 0], n);
+      g.fx(FX.sun, s.x, y, 84 * k, 84 * k, col, 0.26 * k);
       g.fx(FX.crack, s.x, FLOOR + 3, 60 * k, 12, glow, k, 0, [0], 9);
       const a = rand() * 6.28;
       g.spawn(PART.spark, s.x + Math.cos(a) * 70, y + Math.sin(a) * 70, -Math.cos(a) * 170, -Math.sin(a) * 170, 0.42, 1.5, glow);
@@ -758,7 +974,7 @@ export class FightScene {
     const o = c.by === 'a' ? f.b : f.a;
     if (c.id === 'davi') {
       // The shadow of the giant rises behind the foe, and falls with one stone.
-      const sheet = this.sheets.get('golias');
+      const sheet = this.sheets.get('golias-m');
       const fall = ease((e - 1.35) / 0.4);
       const a = ease(e / 0.4) * (1 - ease((e - 1.6) / 0.15));
       g.fx(FX.smoke, c.x, 100, 110, 100, [0.03, 0.012, 0.01], 0.8 * a, 0, [], 4);
@@ -963,7 +1179,7 @@ export class FightScene {
           } else g.fx(FX.star, tx, y, 26 * (1.6 - q), 26 * (1.6 - q), [1, 0.94, 0.7], (1.3 - q) * 4);
         }
         const b = ease((e - 1.35) / 0.15) * (1 - after);
-        g.fx(FX.beam, c.x, 80, 34, 96, [1, 0.7, 0.28], 0.7 * b, 0, [1.8, 0.1], 3);
+        g.fx(FX.beam, c.x, 40, 34, 136, [1, 0.7, 0.28], 0.7 * b, 0, [1.8, 0.1], 3);
         if (hit) this.spray(end ? 70 : 7, c.x, chest, end ? 280 : 140, end ? [1, 0.8, 0.36] : [0.7, 0.78, 1], { life: 0.7, size: 1.4 });
         if (after > 0) g.fx(FX.ring, c.x, FLOOR, 30 + after * 150, 8 + after * 30, [1, 0.8, 0.4], 1.6 * (1 - after), 0, [0.25]);
         break;

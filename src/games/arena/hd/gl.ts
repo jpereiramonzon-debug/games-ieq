@@ -183,6 +183,9 @@ export class ArenaGL {
     g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
   }
 
+  /** Pictures that may be drawn out of focus. */
+  readonly soft = new Set<ImageBitmap>();
+
   /** Texture of a picture, uploaded the first time it is drawn. */
   private texture(img: ImageBitmap): WebGLTexture {
     let t = this.tex.get(img);
@@ -192,12 +195,13 @@ export class ArenaGL {
       g.bindTexture(g.TEXTURE_2D, t);
       g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, img);
       for (const [k, v] of [
-        [g.TEXTURE_MIN_FILTER, g.LINEAR],
+        [g.TEXTURE_MIN_FILTER, this.soft.has(img) ? g.LINEAR_MIPMAP_LINEAR : g.LINEAR],
         [g.TEXTURE_MAG_FILTER, g.LINEAR],
         [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE],
         [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE],
       ])
         g.texParameteri(g.TEXTURE_2D, k, v);
+      if (this.soft.has(img)) g.generateMipmap(g.TEXTURE_2D);
       this.tex.set(img, t);
     }
     return t;
@@ -286,7 +290,7 @@ export class ArenaGL {
     }
   }
 
-  layer(img: ImageBitmap, x0: number, y0: number, x1: number, y1: number, o: { dim?: number; gray?: number; heat?: number; tint?: RGB; lit?: number } = {}) {
+  layer(img: ImageBitmap, x0: number, y0: number, x1: number, y1: number, o: { dim?: number; gray?: number; heat?: number; tint?: RGB; lit?: number; soft?: number } = {}) {
     const g = this.g;
     const p = this.stage;
     this.use(p, true);
@@ -297,6 +301,7 @@ export class ArenaGL {
     g.uniform1f(p.u.uGray, o.gray ?? 0);
     g.uniform1f(p.u.uHeat, o.heat ?? 0);
     g.uniform1f(p.u.uLit, o.lit ?? 1.6);
+    g.uniform1f(p.u.uSoft, this.soft.has(img) ? (o.soft ?? 0) : 0);
     g.uniform1f(p.u.uT, this.t);
     g.uniform3fv(p.u.uTint, (o.tint ?? [1, 1, 1]) as unknown as Float32List);
     g.bindVertexArray(this.quad);
@@ -308,8 +313,11 @@ export class ArenaGL {
     const p = this.sprite;
     const { sheet, a } = s;
     const b = s.mix ? s.b : undefined;
-    const k = s.size / sheet.ppu;
-    const off = (f: Frame) => [f[5] * k, f[6] * k, f[3] * k, f[4] * k] as const;
+    // Some frames are kept finer than others (see pack.py).
+    const off = (f: Frame) => {
+      const k = s.size / (f[7] ?? sheet.ppu);
+      return [f[5] * k, f[6] * k, f[3] * k, f[4] * k] as const;
+    };
     const uv = (f: Frame) => {
       const [W, H] = sheet.size[f[0]];
       return [f[1] / W, f[2] / H, f[3] / W, f[4] / H] as const;

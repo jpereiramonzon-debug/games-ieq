@@ -3,7 +3,7 @@
  * particles animated on top), the fighters with their sprites, wings and auras, and every effect.
  */
 import { drawStageHD } from './stages';
-import { FLOOR, type Fight, type FState } from './engine';
+import { FLOOR, type Fight, type FState, DOWN_LIE, DOWN_UP } from './engine';
 import type { Fighter, StageId } from './fighters';
 import { ensureAnim, type PixelSheetMeta } from './px/sheet';
 import { ANIM_DEFS, EXTRA_DEFS, PHASES, animDef, type AnimName, type AnyAnim, type ExtraName } from './px/anims';
@@ -132,7 +132,20 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
     case 'hurt':
       // Knocked off their feet: the first frames of the fall, by how it flies.
       if (air && FLOOR - s.y > 10) return { anim: 'death', i: s.vy < 0 ? 1 : 2, j: s.vy < 0 ? 2 : 3, mix: 0 };
-      return along('hurt', s.t / 0.3);
+      return along(s.react ? 'hurt2' : 'hurt', s.t / 0.3);
+    case 'down': {
+      // Falls, lies for a moment and gets up the way they fell.
+      const n = ANIM_DEFS.death.frames;
+      if (air) return { anim: 'death', i: s.vy < 0 ? 1 : 2, j: s.vy < 0 ? 2 : 3, mix: Math.min(1, Math.abs(s.vy) / 200) };
+      if (s.t < DOWN_LIE) {
+        const p = Math.min(n - 1.001, 3 + Math.max(0, s.t - 0.42) * 16);
+        return { anim: 'death', i: Math.floor(p), j: Math.min(n - 1, Math.floor(p) + 1), mix: p % 1 };
+      }
+      const q = (s.t - DOWN_LIE) / (DOWN_UP - DOWN_LIE);
+      if (q > 0.6) return along('land', (q - 0.6) / 0.4);
+      const p = (n - 1) * (1 - q / 0.6) + 1.2 * (q / 0.6);
+      return { anim: 'death', i: Math.floor(p), j: Math.min(n - 1, Math.floor(p) + 1), mix: p % 1 };
+    }
     case 'stun': {
       const p = s.anim * 4;
       return { anim: 'hurt', i: Math.floor(p) % 2, j: (Math.floor(p) + 1) % 2, mix: p % 1 };

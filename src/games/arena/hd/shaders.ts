@@ -93,11 +93,11 @@ in vec2 aP; uniform vec4 uBox; out vec2 vU; out vec2 vW;
 void main() { vU = aP; vW = mix(uBox.xy, uBox.zw, aP); gl_Position = toClip(vW); }`;
 export const STAGE_FS = `${HEAD}${LIGHT}${NOISE}
 in vec2 vU; in vec2 vW; out vec4 o;
-uniform sampler2D uC; uniform float uDim, uT, uHeat, uGray; uniform vec3 uTint; uniform float uLit;
+uniform sampler2D uC; uniform float uDim, uT, uHeat, uGray; uniform vec3 uTint; uniform float uLit, uSoft;
 void main() {
   vec2 u = vU;
   if (uHeat > 0.) u += (vec2(noise(vW * .12 + vec2(0, uT * 1.6)), noise(vW * .12 + 9.)) - .5) * .0035 * uHeat;
-  vec4 c = texture(uC, u); vec3 b = c.rgb / max(c.a, .001); b *= b;
+  vec4 c = uSoft > 0. ? textureLod(uC, u, uSoft) : texture(uC, u); vec3 b = c.rgb / max(c.a, .001); b *= b;
   vec3 l = uTint * (1. - uDim);
   for (int i = 0; i < ${LIGHTS}; i++) { if (uL[i].w <= 0.) continue; vec2 d = uL[i].xy - vW; float f = max(0., 1. - length(d * vec2(1., 1.15)) / (uL[i].z * 1.25)); l += uLc[i] * f * f * uL[i].w * uLit; }
   b = mix(b, vec3(dot(b, vec3(.3, .55, .15))), uGray);
@@ -129,7 +129,7 @@ void main() {
     o = vec4((c * body * n + vec3(1.) * edge * 1.6) * t * A, body * t * A * .12); }
   else if (vKind == 3) { // column of light with dust in it
     float x = abs(u.x); float core = exp(-x * x * 22.); float soft = exp(-x * x * 4.5) - .011; float n = fbm(vec2(u.x * 3. + vSeed, u.y * vS.y * .03 - uT * 1.2));
-    float foot = smoothstep(1., .6, u.y); soft *= smoothstep(1., .9, u.y); core *= smoothstep(1., .9, u.y); o = vec4((c * soft * (.45 + n) + vec3(1.) * core * vPar.x) * A * (.75 + .25 * foot), core * A * vPar.y); }
+    float foot = smoothstep(1., .6, u.y); float top = smoothstep(-1., -.55, u.y); soft *= top; core *= top; soft *= smoothstep(1., .9, u.y); core *= smoothstep(1., .9, u.y); o = vec4((c * soft * (.45 + n) + vec3(1.) * core * vPar.x) * A * (.75 + .25 * foot), core * A * vPar.y); }
   else if (vKind == 4) { // fire
     float y = (1. - u.y) * .5; vec2 q = vec2(u.x * vS.x * .09, y * vS.y * .07); float n = fbm(q + vec2(vSeed, -uT * 2.6)); float n2 = fbm(q * 2.1 + vec2(vSeed + 4., -uT * 4.2));
     float shape = 1. - abs(u.x) * (1. + y * 1.1); float d = shape * 1.25 + (n - .5) * 1.5 - y * (1.15 + n2 * .6); d *= smoothstep(-.02, .06, y) ;
@@ -144,9 +144,9 @@ void main() {
     vec3 w = mix(vec3(.010, .075, .17), vec3(.06, .34, .52), y * .7 + n * .5); w += vec3(.25, .65, .75) * pow(n, 3.) * 1.1 + streak * .22; w = mix(w * (c * .6 + .7), vec3(.80, .93, 1.), clamp(foam, 0., 1.) * .75);
     float a = body * A * .93; o = vec4(w * a, a); }
   else if (vKind == 6) { // smoke, dust
-    float n = fbm(u * 1.7 + vec2(vSeed, vSeed * 1.7 - uT * .35)); float d = smoothstep(1., .1, r + (n - .5) * 1.1); float a = d * A; vec3 k = c * (.7 + .55 * n - u.y * .22); o = vec4(k * a, a); }
+    float n = fbm(u * 1.7 + vec2(vSeed, vSeed * 1.7 - uT * .35)); float d = smoothstep(1., .1, r + (n - .5) * 1.1); float a = min(1., d * A); vec3 k = c * (.7 + .55 * n - u.y * .22); o = vec4(k * a, a); }
   else if (vKind == 7) { // column of darkness
-    float x = abs(u.x + (fbm(vec2(u.y * 4., uT * 2. + vSeed)) - .5) * .5); float n = fbm(vec2(u.x * 4., u.y * vS.y * .05 + uT * 3.)); float a = smoothstep(1., .2, x + n * .35) * A; float e = smoothstep(.95, .5, x) * smoothstep(.2, .6, x); o = vec4(vec3(.02, .0, .035) * a + c * e * n * A * 1.6, a * .92); }
+    float x = abs(u.x + (fbm(vec2(u.y * 4., uT * 2. + vSeed)) - .5) * .5); float n = fbm(vec2(u.x * 4., u.y * vS.y * .05 + uT * 3.)); float a = smoothstep(1., .2, x + n * .35) * A; float e = smoothstep(.95, .5, x) * smoothstep(.2, .6, x); float t = smoothstep(-1., -.5, u.y + (n - .5) * .5); o = vec4(vec3(.02, .0, .035) * a + c * e * n * A * 1.6, a * .92) * t; }
   else if (vKind == 8) { // photographed prop
     vec4 t = texture(uC, vPar.xy + (u * .5 + .5) * vPar.zw); vec3 b = t.rgb / max(t.a, .001); o = vec4(b * b * c, 1.) * t.a * A; }
   else if (vKind == 9) { // fishing net, bulging
@@ -166,7 +166,7 @@ void main() {
   else if (vKind == 14) { // streak: bright head at +x
     float k = (u.x + 1.) * .5; float g = exp(-u.y * u.y * 9. / (.05 + k)) * k * k * smoothstep(1., .93, k); o = vec4((c + vec3(1.) * pow(k, 8.)) * g * A, 0.); }
   else if (vKind == 15) { // sun: disc and corona
-    float a = atan(u.y, u.x); float cor = pow(max(0., 1. - r), 2.) * (.8 + .5 * noise(vec2(a * 5., uT))); float disc = smoothstep(.36, .33, r) * vPar.x; o = vec4((c * (cor * 1.2 + disc * 1.5) + vec3(1.) * pow(max(0., 1. - r), 7.) * .8) * A, disc * A * .6); }
+    float a = atan(u.y, u.x); float cor = pow(max(0., 1. - r), 2.) * (.8 + .5 * noise(vec2(a * 5., uT))); float disc = smoothstep(.36, .33, r) * vPar.x; o = vec4((c * (cor * 1.2 + disc * 1.5) + c * pow(max(0., 1. - r), 7.) * .8) * A, min(1., disc * A * .6)); }
   else if (vKind == 16) { // moon
     float d = length(u) / .62; float disc = smoothstep(1., .97, d); float n = fbm(u * 5. + 3.); vec3 m = vec3(.80, .85, .95) * (.55 + .5 * n) * (1. - .55 * smoothstep(.2, 1., length(u - vec2(-.2, -.2)) / .62)); o = vec4(m * disc * A * 1.3 + c * pow(max(0., 1. - r), 2.) * .5 * A, disc * A); }
   else { // trumpet blast, breath of the lion: arcs of pressure

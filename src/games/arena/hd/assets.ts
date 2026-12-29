@@ -6,8 +6,8 @@
  */
 import type { AnyAnim } from '../px/anims';
 
-/** page, x, y, w, h in the page, then where its top-left corner goes from the foot point (sheet pixels). */
-export type Frame = [number, number, number, number, number, number, number];
+/** page, x, y, w, h in the page, then where its top-left corner goes from the foot point (sheet pixels), and its own pixels per unit when not those of the sheet. */
+export type Frame = [number, number, number, number, number, number, number, number?];
 export interface Sheet3D {
   id: string;
   /** Sheet pixels per arena unit. */
@@ -20,15 +20,25 @@ export interface Sheet3D {
 
 export const ROOT = '/media/arena/hd';
 /** Change it when the art changes: the service worker keeps this folder between releases. */
-export const ART = '?v=1';
+export const ART = '?v=2';
 const sheets = new Map<string, Promise<Sheet3D | null>>();
 const ready = new Map<string, Sheet3D>();
 
+/**
+ * Phones with little memory get the fighters a little smaller: same frames, half the memory.
+ * (Safari does not say how much there is; there, the older and smaller screens.)
+ */
+const LIGHT = (() => {
+  if (typeof matchMedia === 'undefined' || !matchMedia('(pointer: coarse)').matches) return false;
+  const gb = (navigator as { deviceMemory?: number }).deviceMemory;
+  return gb === undefined ? Math.max(screen.width, screen.height) * devicePixelRatio < 2300 : gb <= 4;
+})();
+
 /** Decoded off the main thread; `raw` keeps the numbers of a normal map as they are. */
-async function bitmap(url: string, raw: boolean): Promise<ImageBitmap> {
+async function bitmap(url: string, raw: boolean, width = 0): Promise<ImageBitmap> {
   const res = await fetch(url + ART);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return createImageBitmap(await res.blob(), { premultiplyAlpha: raw ? 'none' : 'premultiply', colorSpaceConversion: 'none' });
+  return createImageBitmap(await res.blob(), { premultiplyAlpha: raw ? 'none' : 'premultiply', colorSpaceConversion: 'none', ...(width && { resizeWidth: width, resizeQuality: 'medium' as const }) });
 }
 
 export function loadSheet(id: string): Promise<Sheet3D | null> {
@@ -39,7 +49,9 @@ export function loadSheet(id: string): Promise<Sheet3D | null> {
       if (!res.ok) throw new Error(`${id}: ${res.status}`);
       const meta = (await res.json()) as Pick<Sheet3D, 'ppu' | 'size' | 'anims'>;
       const pages = meta.size.map((_, i) => i);
-      const [color, normal] = await Promise.all([Promise.all(pages.map((i) => bitmap(`${ROOT}/${id}/c${i}.webp`, false))), Promise.all(pages.map((i) => bitmap(`${ROOT}/${id}/n${i}.webp`, true)))]);
+      // Frames are read by fractions of the page (see gl.ts), so a smaller page needs nothing else.
+      const fit = (i: number, k: number) => (LIGHT ? Math.round(meta.size[i][0] * k * 0.72) : 0);
+      const [color, normal] = await Promise.all([Promise.all(pages.map((i) => bitmap(`${ROOT}/${id}/c${i}.webp`, false, fit(i, 1)))), Promise.all(pages.map((i) => bitmap(`${ROOT}/${id}/n${i}.webp`, true, fit(i, 0.5))))]);
       const s: Sheet3D = { id, ...meta, color, normal };
       ready.set(id, s);
       return s;
