@@ -3,25 +3,25 @@
  * picks a hero of the good; the tournament puts only villains in front of them, ending with the
  * final boss. Screens: title, fighter select, tournament tower, fight, champion.
  */
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, BookOpen, Lock, Shield, Swords, Users, WifiOff, X, Zap } from 'lucide-react';
+import { ArrowLeft, BookOpen, Lock, Swords, Users, WifiOff, X } from 'lucide-react';
 import { engine } from '../../audio/engine';
 import { get, set, submitScore, useStore } from '../../store';
 import { cx, Segmented, useMedia } from '../../ui/kit';
-import { PixelTitle } from '../../ui/PixelTitle';
 import { enterFullscreen } from '../../ui/fullscreen';
 import { useBgm } from '../bgm';
 import { useStage } from '../pixel/stage';
 import { WinScene } from '../pixel/WinScene';
 import { ALL, BOSS, buildTournament, EVIL, GOOD, LADDER, STAGE_NAMES, assertMatch, type Fighter, type StageId } from './fighters';
-import { Fight, noInput, ROUNDS_TO_WIN, SPECIAL_COST, type FightEvent, type FState, type Input } from './engine';
+import { Fight, noInput, type FightEvent, type FState, type Input } from './engine';
 import { drawDarken, drawEffects, drawFighter, drawPops, drawStage, pixelSheet } from './draw';
 import { loadSfx, play } from './sfx';
 import { hasGL, keepOnly, loadSheet, picture } from './hd/assets';
 import { FightScene } from './hd/scene';
 import { movesOf } from './moves';
 import { kitOf, specOf } from './kits';
+import { ComboCounter, drawWords, FightHud, Pad, readHud, type HudState } from './Hud';
 import { UI_CELL, useArt } from './hd/ui';
 import { sheetFor, warmSheet } from './px/sheet';
 import { ANIM_DEFS, type AnimName } from './px/anims';
@@ -214,12 +214,14 @@ function Title({ onPlay, onOnline, onStory, onBack }: { onPlay: () => void; onOn
           <ArrowLeft size={18} />
         </TopButton>
       </div>
-      <div className="flex items-end justify-center gap-2 sm:gap-6">
-        <Sprite f={GOOD[0]} anim="brave" className="arena-hero-l h-24 w-auto short:h-16 sm:h-36" />
-        <div className="w-[min(70vw,520px)]">
-          <PixelTitle lines={[{ text: 'Arena do Bem' }, { text: 'contra o Mal', k: 1 }]} maxH={Math.min(120, window.innerHeight * 0.26)} sparkles />
+      <div className="flex items-end justify-center gap-2 sm:gap-6 portrait:flex-wrap portrait:gap-x-10">
+        <Sprite f={GOOD[0]} anim="brave" className="arena-hero-l h-48 w-auto sm:h-64 short:h-48" />
+        <div className="w-[min(70vw,520px)] self-center portrait:order-first portrait:w-full">
+          <h1 className="arena-logo">
+            Arena do Bem <span>contra o Mal</span>
+          </h1>
         </div>
-        <Sprite f={BOSS} anim="brave" left className="arena-hero-r h-24 w-auto short:h-16 sm:h-36" />
+        <Sprite f={BOSS} anim="brave" left className="arena-hero-r h-48 w-auto sm:h-64 short:h-48" />
       </div>
       <p className="max-w-lg text-center text-sm leading-snug text-[#f4e4c0]/85 short:text-xs">
         Escolha um herói da Bíblia e enfrente os inimigos do bem até o rei das trevas. Aqui o bem só luta contra o mal.
@@ -290,7 +292,7 @@ function Select({ hero, setHero, diff, onStart, onBack }: { hero: Fighter; setHe
       <div className="flex min-h-0 flex-1 items-stretch justify-center gap-2 portrait:flex-none portrait:flex-col portrait:items-center">
         <div className="arena-champ flex w-32 shrink-0 flex-col items-center justify-end sm:w-44">
           <span className="arena-player text-xl leading-none text-[#ff6a5a]">P1</span>
-          <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-36 w-auto short:h-32 sm:h-44" />
+          <Sprite key={hero.id} f={hero} anim="special" className="arena-pop h-44 w-auto max-w-none short:h-56 sm:h-64" />
           <span className="w-full text-center text-sm leading-tight">{hero.name}</span>
           <span className="w-full truncate text-center text-[10px] leading-tight text-[#f4e4c0]/65">{hero.title}</span>
           <SideTag side="bem" />
@@ -414,13 +416,13 @@ function Ladder({ hero, foes, idx, onFight, onBack }: { hero: Fighter; foes: Fig
         <p className="text-sm text-[#ffe08a]">{foe.boss ? 'Chefe final' : `Luta ${idx + 1} de ${foes.length}`} · {STAGE_NAMES[foe.stage ?? 'sombras']}</p>
         <div className="flex items-end justify-center gap-3 sm:gap-8">
           <div className="flex flex-col items-center">
-            <Sprite f={hero} anim="brave" className="arena-hero-l h-28 w-auto short:h-20" />
+            <Sprite f={hero} anim="brave" className="arena-hero-l h-40 w-auto short:h-52 sm:h-64" />
             <span className="text-lg leading-none">{hero.name}</span>
             <SideTag side="bem" />
           </div>
           <span className="arena-vs pb-8 text-4xl">VS</span>
           <div className="flex flex-col items-center">
-            <Sprite f={foe} anim="brave" left className="arena-hero-r h-28 w-auto short:h-20" />
+            <Sprite f={foe} anim="brave" left className="arena-hero-r h-40 w-auto short:h-52 sm:h-64" />
             <span className="text-lg leading-none">{foe.name}</span>
             <SideTag side="mal" />
           </div>
@@ -461,15 +463,6 @@ const KEYS: Record<string, keyof Input> = {
   shift: 'dodge',
 };
 const HELD: (keyof Input)[] = ['left', 'right', 'block'];
-
-interface Hud {
-  a: { hp: number; max: number; en: number; rounds: number };
-  b: { hp: number; max: number; en: number; rounds: number };
-  clock: number;
-  banner: { text: string; sub?: string } | null;
-  phase: string;
-  result: 'win' | 'lose' | null;
-}
 
 /** Online fight: the room, which side this phone plays and whether it runs the fight (host). */
 export interface NetFight {
@@ -533,6 +526,8 @@ export function FightView({
   const fight = useRef<Fight | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(hasGL);
+  /** The 3D camera frames the fight by itself, so upright phones may show a taller picture. */
+  const [tall, setTall] = useState(hasGL);
   const waited = useRef(0);
   const isHost = net?.room.role === 'host';
   const isGuest = net?.room.role === 'guest';
@@ -544,7 +539,11 @@ export function FightView({
   const status = useRoomStatus(net?.room ?? null);
   const held = useRef<Record<string, boolean>>({});
   const edge = useRef<Partial<Input>>({});
-  const [hud, setHud] = useState<Hud | null>(null);
+  /** Directions imposed for a moment by the buttons of the powers (see cast). */
+  const force = useRef<{ dir: 'left' | 'right' | 'block' | null; until: number }>({ dir: null, until: 0 });
+  const words = useRef<HTMLCanvasElement>(null);
+  const [combo] = useState(() => new ComboCounter());
+  const [hud, setHud] = useState<HudState | null>(null);
   const [over, setOver] = useState<'win' | 'lose' | null>(null);
   const [paused, setPaused] = useState(false);
   const touch = useMedia('(pointer: coarse)');
@@ -561,6 +560,9 @@ export function FightView({
     const style = striker ? movesOf(striker.f.id).hit : 'punch';
     const mine = s ? specOf(s) : null;
     const supreme = s?.skill === 'u' ? kitOf(s.f.id)?.u : null;
+    // Blows name who took them; powers name who cast them.
+    if (f && s && (e === 'hit' || e === 'heavy')) combo.hit(s === f.a ? 'b' : 'a');
+    else if (f && s && e === 'sphit') combo.hit(s === f.a ? 'a' : 'b');
     if (e === 'hit') {
       if (!play(style === 'blade' ? 'blade' : style === 'staff' ? 'thud' : 'punch', 0.9, at)) engine.drum('kick', 0, 0.9);
       if (style === 'claw') play('swing', 0.4, at);
@@ -602,6 +604,13 @@ export function FightView({
       if (!play('dodge', 0.7, at)) engine.sfx('jump');
     } else if (e === 'jump') play('dodge', 0.25, at);
     else if (e === 'land') play('land', 0.5, at);
+    else if (e === 'perfect') {
+      play('shield', 1, at);
+      play('clash', 0.6, at);
+    } else if (e === 'down') {
+      play('land', 1, at);
+      play('thud', 0.8, at);
+    } else if (e === 'finish') play('heavy', 0.8, at);
     else if (e === 'time') engine.playNote(57, 'bell', 0, 0.3);
   };
   const playback = useRef<Playback | null>(null);
@@ -631,7 +640,8 @@ export function FightView({
     if (import.meta.env.DEV) (window as unknown as { __fight: Fight }).__fight = f;
     if (f.w !== w) f.resize(w);
     const inp = noInput();
-    for (const k of HELD) inp[k] = !!held.current[k];
+    const forced = performance.now() < force.current.until;
+    for (const k of HELD) inp[k] = forced ? k === force.current.dir : !!held.current[k];
     Object.assign(inp, edge.current);
     edge.current = {};
     // The 3D art is shown as soon as it is on the graphics card; a fight alone waits for it a little.
@@ -639,7 +649,10 @@ export function FightView({
     const hd = !!sc && sc.warm();
     if (loading) {
       waited.current += dt;
-      if (!sc || hd || sc.settled || waited.current > (net ? 3 : 12)) setLoading(false);
+      if (!sc || hd || sc.settled || waited.current > (net ? 3 : 12)) {
+        setLoading(false);
+        setTall(hd);
+      }
     }
     if (!net) {
       if (!paused && !loading) f.update(dt, inp);
@@ -667,9 +680,11 @@ export function FightView({
     if (hd) {
       const cam = sc.draw(f, w, t, paused || loading ? 0 : dt, dt * 1000, w < 300);
       ctx.clearRect(0, 0, w, 180);
-      drawPops(ctx, f, font, (x, y) => [Math.max(24, Math.min(w - 24, (x - cam.x) * cam.z + w / 2)), Math.max(34, (y - cam.y) * cam.z + 90)]);
+      if (words.current) drawWords(words.current, f, (x, y) => [Math.max(w * (0.5 - sc.crop / 2) + 24, Math.min(w * (0.5 + sc.crop / 2) - 24, (x - cam.x) * cam.z + w / 2)), Math.max(34, (y - cam.y) * cam.z + 90)], sc.crop);
+      combo.draw();
       return;
     }
+    combo.draw();
     ctx.save();
     if (f.shake > 0) ctx.translate((Math.random() - 0.5) * f.shake, (Math.random() - 0.5) * f.shake);
     drawStage(ctx, w, stage, t, Math.max(-1, Math.min(1, ((f.a.x + f.b.x) / 2 / w - 0.5) * 2)));
@@ -691,14 +706,9 @@ export function FightView({
     const id = window.setInterval(() => {
       const f = fight.current;
       if (!f) return;
-      setHud({
-        a: { hp: f.a.hp, max: f.a.max, en: f.a.en, rounds: f.a.rounds },
-        b: { hp: f.b.hp, max: f.b.max, en: f.b.en, rounds: f.b.rounds },
-        clock: Math.max(0, Math.ceil(f.clock)),
-        banner: f.banner && f.banner.t < 2.4 ? { text: f.banner.text, sub: f.banner.sub } : null,
-        phase: f.phase,
-        result: f.result,
-      });
+      setHud(readHud(f));
+      const box = host.current;
+      if (scene.current && box) scene.current.crop = Math.min(1, box.parentElement!.parentElement!.clientWidth / Math.max(1, box.clientWidth));
       if (f.phase === 'over' && f.phaseT > 2.2 && !over) {
         // Online, the result is from this phone's side.
         const won = net ? f.winner === (me === 'a' ? f.a : f.b) : f.result === 'win';
@@ -729,53 +739,47 @@ export function FightView({
       window.removeEventListener('keyup', up);
     };
   }, []);
+  // Whatever was held when the controls left the screen is let go.
+  const away = !!hud?.entrance || !!(hud?.cine && (hud.cine.hit || hud.cine.by === me));
+  useEffect(() => {
+    if (away && touch) held.current = {};
+  }, [away, touch]);
   const press = (k: keyof Input, on: boolean) => {
     if (HELD.includes(k)) held.current[k] = on;
     else if (on) edge.current[k] = true;
   };
-  const mine = hud ? hud[me] : null;
-  const ready = (mine?.en ?? 0) >= SPECIAL_COST;
-  const full = (mine?.en ?? 0) >= 100;
+  /** A power by its own button: the same as holding its direction and pressing the special. */
+  const cast = (slot: 'n' | 'f' | 'd') => {
+    const s = fight.current?.[me];
+    force.current = { dir: slot === 'f' ? ((s?.face ?? 1) > 0 ? 'right' : 'left') : slot === 'd' ? 'block' : null, until: performance.now() + 110 };
+    edge.current.special = true;
+  };
   const foeName = me === 'a' ? foe.name : hero.name;
   const myName = me === 'a' ? hero.name : foe.name;
 
   return (
     <>
-      <div className="arena-view">
+      <div className={cx('arena-view', tall && 'arena-view-tall')}>
+        <div className="arena-view-in">
         <div ref={host} className="absolute inset-0" aria-hidden />
         <canvas ref={cv} className="pixelated absolute inset-0 h-full w-full" aria-hidden />
+        <canvas ref={words} className="absolute inset-0 h-full w-full" aria-hidden />
+        </div>
         {loading && (
           <div className="absolute inset-0 grid place-items-center bg-[#0a0612]" role="status">
             <p className="animate-pulse text-lg text-[#ffe08a]">Preparando a arena...</p>
           </div>
         )}
       </div>
-      {hud && (
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 px-[max(3.25rem,calc(env(safe-area-inset-left)+2.75rem))] pt-1.5">
-          <Bar f={hero} s={hud.a} you={net && me === 'a'} />
-          <div className="arena-clock grid h-9 w-11 shrink-0 place-items-center text-xl tabular-nums" aria-label={`Tempo: ${hud.clock}`}>
-            {hud.clock}
-          </div>
-          <Bar f={foe} s={hud.b} right you={net && me === 'b'} />
-        </div>
-      )}
-      <div className="absolute left-[max(0.5rem,env(safe-area-inset-left))] top-1.5 z-10">
-        <TopButton onClick={() => setPaused(true)} label={net ? 'Menu' : 'Pausar'}>
-          <span className="text-base leading-none">{net ? '☰' : 'II'}</span>
-        </TopButton>
-      </div>
-      {hud?.banner && !over && (
-        <div key={hud.banner.text} className="arena-banner pointer-events-none absolute inset-x-0 top-[34%] flex flex-col items-center">
-          <PixelTitle lines={[{ text: hud.banner.text, k: 2 }]} maxH={Math.min(90, window.innerHeight * 0.2)} animate={false} />
-          {hud.banner.sub && <p className="mt-1 text-sm text-[#ffe9c0] drop-shadow-[0_2px_0_#000]">{hud.banner.sub}</p>}
-        </div>
-      )}
+      {hud && <FightHud a={hero} b={foe} hud={hud} you={net ? me : null} combo={combo} over={!!over} menu={net ? 'Menu' : 'Pausar'} onPause={() => setPaused(true)} />}
+      {/* Entrance and supremes: the whole screen is a button (skips, or strengthens the last blow). */}
+      {!over && (hud?.entrance || (hud?.cine?.hit && hud.cine.by === me)) && <div className="absolute inset-0 z-[5]" onPointerDown={() => press('light', true)} aria-hidden />}
       {!over && (
         <>
           <div className="arena-under">
             <Moves f={me === 'a' ? hero : foe} />
           </div>
-          <Pad touch={touch} press={press} ready={ready} full={full} />
+          {hud && !hud.entrance && !(hud.cine && (hud.cine.hit || hud.cine.by === me)) && <Pad f={me === 'a' ? hero : foe} en={hud[me].en} touch={touch} press={press} cast={cast} />}
         </>
       )}
       {paused && !over && (
@@ -857,152 +861,15 @@ export function FightView({
   );
 }
 
-function Bar({ f, s, right = false, you = false }: { f: Fighter; s: Hud['a']; right?: boolean; you?: boolean }) {
-  const hp = Math.max(0, s.hp / s.max);
-  const en = s.en / 100;
-  return (
-    <div className={cx('flex min-w-0 flex-1 flex-col gap-0.5', right && 'items-end')}>
-      <span className={cx('flex items-center gap-1 text-xs leading-none drop-shadow-[0_1px_0_#000]', right && 'flex-row-reverse')}>
-        <span className="truncate">{f.name}</span>
-        <SideTag side={f.side} />
-        {you && <span className="rounded-sm bg-[#ffe08a] px-1 text-[10px] leading-tight text-[#2a1a10]">Você</span>}
-        <span className="flex gap-0.5" aria-label={`Rounds vencidos: ${s.rounds}`}>
-          {Array.from({ length: ROUNDS_TO_WIN }, (_, k) => (
-            <span key={k} className={cx('arena-pip', k < s.rounds && 'arena-pip-on')} />
-          ))}
-        </span>
-      </span>
-      <div className={cx('arena-hp', right && 'arena-hp-r')} role="meter" aria-label={`Vida de ${f.name}`} aria-valuenow={Math.round(hp * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <span className="arena-hp-trail" style={{ width: `${hp * 100}%` }} />
-        <span className={cx('arena-hp-fill', hp < 0.3 && 'arena-hp-low')} style={{ width: `${hp * 100}%` }} />
-      </div>
-      <div className={cx('arena-en', right && 'arena-hp-r', en >= 1 && 'arena-en-full')} aria-label={`Energia de ${f.name}`}>
-        <span style={{ width: `${en * 100}%` }} />
-        <i style={{ left: right ? `${100 - SPECIAL_COST}%` : `${SPECIAL_COST}%` }} />
-      </div>
-    </div>
-  );
-}
-
-/** On-screen buttons on phones and tablets; a short key guide on computers. */
-function Pad({ touch, press, ready, full }: { touch: boolean; press: (k: keyof Input, on: boolean) => void; ready: boolean; full: boolean }) {
-  if (!touch)
-    return (
-      <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-[10px] text-white/55">
-        ← → mover · ↑ pular · ↓ defender · J leve · K forte · L especial · Shift esquiva · Esc pausa
-      </p>
-    );
-  const btn = (k: keyof Input, label: ReactNode, cls: string, aria: string) => (
-    <button
-      aria-label={aria}
-      className={cx('arena-btn grid touch-none place-items-center', cls)}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-        press(k, true);
-      }}
-      onPointerUp={() => press(k, false)}
-      onPointerCancel={() => press(k, false)}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <>
-      <Joystick press={press} />
-      <div className="arena-pad absolute bottom-3 right-[max(0.75rem,env(safe-area-inset-right))] grid grid-cols-3 grid-rows-2 gap-1.5">
-        {btn('dodge', 'Esquiva', 'col-start-1 row-start-1 h-11 w-16 text-[10px]', 'Esquivar')}
-        {btn('special', <Zap size={20} />, cx('col-start-2 row-start-1 h-12 w-14', ready ? 'arena-btn-ready' : 'opacity-50', full && 'arena-btn-full'), 'Golpe especial')}
-        {btn('heavy', 'Forte', 'col-start-3 row-start-1 h-12 w-14 text-xs arena-btn-heavy', 'Golpe forte')}
-        {btn('block', <Shield size={18} />, 'col-start-1 row-start-2 h-12 w-16', 'Defender')}
-        {btn('light', 'Leve', 'col-start-2 col-span-2 row-start-2 h-12 text-sm arena-btn-light', 'Golpe leve')}
-      </div>
-    </>
-  );
-}
-
-/**
- * Virtual joystick for phones: drag the knob sideways to walk, up to jump and down to block.
- * The knob follows the finger (up to the rim) and springs back when released.
- */
-function Joystick({ press }: { press: (k: keyof Input, on: boolean) => void }) {
-  const base = useRef<HTMLDivElement>(null);
-  const knob = useRef<HTMLSpanElement>(null);
-  const st = useRef({ id: -1, left: false, right: false, up: false, down: false });
-  const set = (k: 'left' | 'right' | 'up' | 'down', on: boolean) => {
-    const s = st.current;
-    if (s[k] === on) return;
-    s[k] = on;
-    if (k === 'up') {
-      // Jumping is a single press: pushing up again jumps again.
-      if (on) press('jump', true);
-    } else press(k === 'down' ? 'block' : k, on);
-    base.current?.classList.toggle(`arena-joy-${k}`, on);
-  };
-  const move = (e: ReactPointerEvent) => {
-    const b = base.current;
-    if (!b || e.pointerId !== st.current.id) return;
-    const r = b.getBoundingClientRect();
-    const rad = r.width / 2;
-    let dx = (e.clientX - (r.left + rad)) / rad;
-    let dy = (e.clientY - (r.top + rad)) / rad;
-    const len = Math.hypot(dx, dy);
-    if (len > 1) {
-      dx /= len;
-      dy /= len;
-    }
-    if (knob.current) knob.current.style.transform = `translate(${dx * rad * 0.55}px, ${dy * rad * 0.55}px)`;
-    // Dead zone in the middle; diagonals walk and jump (or block) at once.
-    set('right', dx > 0.35);
-    set('left', dx < -0.35);
-    set('up', dy < -0.55);
-    set('down', dy > 0.6 && Math.abs(dx) < 0.6);
-  };
-  const end = (e: ReactPointerEvent) => {
-    if (e.pointerId !== st.current.id) return;
-    st.current.id = -1;
-    if (knob.current) knob.current.style.transform = '';
-    (['left', 'right', 'up', 'down'] as const).forEach((k) => set(k, false));
-    base.current?.classList.remove('arena-joy-on');
-  };
-  return (
-    <div
-      ref={base}
-      role="group"
-      aria-label="Direcional: arraste para andar, para cima para pular e para baixo para defender"
-      className="arena-joy absolute bottom-3 left-[max(0.75rem,env(safe-area-inset-left))] touch-none"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        if (st.current.id !== -1) return;
-        st.current.id = e.pointerId;
-        (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-        base.current?.classList.add('arena-joy-on');
-        move(e);
-      }}
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      <span className="arena-joy-arrow arena-joy-a-up" aria-hidden>▲</span>
-      <span className="arena-joy-arrow arena-joy-a-down" aria-hidden>▼</span>
-      <span className="arena-joy-arrow arena-joy-a-left" aria-hidden>◀</span>
-      <span className="arena-joy-arrow arena-joy-a-right" aria-hidden>▶</span>
-      <span ref={knob} className="arena-joy-knob" aria-hidden />
-    </div>
-  );
-}
-
 function Controls() {
   return (
     <ul className="grid gap-0.5 text-left text-xs leading-snug">
-      <li>Golpe leve, leve, forte: combo (o 3º golpe vale mais).</li>
-      <li>Defesa: segure para bloquear quase todo o dano.</li>
+      <li>Leve, leve, forte e leve, leve, leve são sequências com finais diferentes.</li>
+      <li>Defesa: segure para bloquear. Se defender no instante do golpe, é defesa perfeita e abre o rival.</li>
       <li>Esquiva: um passo para trás sem levar golpe.</li>
-      <li>Especial ⚡: gasta um terço da energia. Com a barra cheia vira o golpe supremo.</li>
-      <li>▶ é na direção do rival e ▼ é defesa (ou para trás): junto com ⚡ saem as outras técnicas.</li>
-      <li>Leve, leve, forte e leve, leve, leve terminam de jeitos diferentes.</li>
+      <li>Os três botões de poder são as técnicas: cada uma gasta um terço da energia.</li>
+      <li>Com a energia cheia, a técnica principal vira o golpe supremo. Toque rápido durante a cena para bater mais forte.</li>
+      <li>No teclado: L, ▶ + L e ▼ + L soltam as três técnicas.</li>
       <li>A energia enche quando você bate, apanha ou defende.</li>
     </ul>
   );
@@ -1020,7 +887,7 @@ function Champion({ hero, onAgain, onBack }: { hero: Fighter; onAgain: () => voi
     <div className="absolute inset-0 overflow-hidden">
       <WinScene />
       <div className="relative flex h-full flex-col items-center justify-center gap-2 overflow-y-auto p-4 text-center">
-        <PixelTitle as="h2" lines={[{ text: 'O bem venceu!', k: 2 }]} maxH={Math.min(100, window.innerHeight * 0.2)} sparkles />
+        <h2 className="arena-logo">O bem venceu!</h2>
         <Sprite f={hero} anim="victory" className="h-28 w-auto short:h-20" />
         <div className="rpg-frame rpg-text flex w-full max-w-md flex-col items-center gap-2 p-3">
           <p className="text-base leading-snug">

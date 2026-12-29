@@ -1,0 +1,816 @@
+/* The fight's interface: thin gold on dark, set at the edges of the screen (Hud.tsx). */
+@import '@fontsource/barlow-condensed/latin-600.css';
+@import '@fontsource/barlow-condensed/latin-700.css';
+@import '@fontsource/barlow-condensed/latin-700-italic.css';
+@import '@fontsource/cinzel/latin-700.css';
+
+/* The Arena speaks in one voice, menus included. */
+.arena.font-pixel {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+/* Panels and buttons of the Arena: dark metal with a thin gold edge. */
+.arena :is(.rpg-frame, .rpg-text, .rpg-plaque, .rpg-wood) {
+  font-family: 'Barlow Condensed', sans-serif;
+}
+.arena .rpg-wood {
+  background: linear-gradient(#4a382a, #221811 55%, #150e0a);
+  border: 1px solid #d8ac52;
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 #ffffff2e,
+    0 3px 10px #0009;
+  color: #fff0cc;
+  text-shadow: 0 1px 2px #000;
+}
+.arena .rpg-plaque {
+  letter-spacing: 0.1em;
+}
+.arena .arena-cta {
+  background: linear-gradient(#ffe9a8, #dca63c 50%, #a86f1c);
+  border-color: #fff0c0;
+  color: #241405;
+  text-shadow: 0 1px 0 #ffffff60;
+}
+.arena .rpg-frame {
+  background: linear-gradient(#1d1613f5, #0d0908f5);
+  border: 1px solid #d8ac52;
+  border-radius: 4px;
+  box-shadow: 0 12px 40px #000c;
+}
+.arena .rpg-frame.rpg-text,
+.arena .rpg-frame :is(.arena-moves, .arena-moves span:not(.arena-move)) {
+  color: #f6e8cc;
+  text-shadow: 0 1px 2px #000;
+}
+.arena .rpg-frame .arena-moves li {
+  color: #f6e8cc !important;
+}
+.arena .rpg-frame .arena-moves span:not(.arena-move):not(.block) {
+  color: #ffd987;
+}
+.arena .rpg-frame .text-\[\#3a6a2a\] {
+  color: #ffe08a;
+}
+.arena .rpg-frame .text-\[\#a8321f\] {
+  color: #ff8a72;
+}
+.arena .arena-panel {
+  background: linear-gradient(#1d1613e6, #0d0908e6);
+  border: 1px solid #d8ac5280;
+  box-shadow: 0 8px 26px #0009;
+}
+.arena .arena-rung {
+  border-color: #ffffff1f;
+  background: #ffffff0d;
+}
+.arena .arena-rung-now {
+  border-color: #e9c46a;
+  background: linear-gradient(90deg, #7a5418a0, #3a260a60);
+}
+.arena .arena-bg {
+  background:
+    radial-gradient(ellipse at 22% 105%, #d8902a4d, transparent 55%),
+    radial-gradient(ellipse at 82% 0%, #6a1a2a66, transparent 55%),
+    linear-gradient(#17100e, #080506 75%);
+}
+.arena .arena-grid {
+  background: #0c0807;
+  border: 1px solid #d8ac5290;
+  box-shadow: 0 8px 26px #000a;
+}
+.arena .arena-tile {
+  background: radial-gradient(circle at 50% 35%, #57433a, #17100f 75%);
+  border: 1px solid #000;
+}
+.arena .arena-select-title,
+.arena .arena-vs {
+  font-family: Cinzel, serif;
+  letter-spacing: 0.03em;
+}
+.arena-logo {
+  font-family: Cinzel, serif;
+  font-size: clamp(1.7rem, 9.4vmin, 4.4rem);
+  font-weight: 700;
+  line-height: 1.04;
+  text-align: center;
+  background: linear-gradient(#fffbe8, #f3cf6b 55%, #a8741e);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 5px #000);
+}
+.arena-logo span {
+  display: block;
+  font-size: 0.72em;
+}
+.ah {
+  --gold: #e9c46a;
+  --l: max(0.6rem, env(safe-area-inset-left));
+  --r: max(0.6rem, env(safe-area-inset-right));
+  --top: max(0.4rem, env(safe-area-inset-top));
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: 'Barlow Condensed', sans-serif;
+  color: #fff;
+}
+.ah-top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--top) var(--r) 1.6rem var(--l);
+  background: linear-gradient(#0a0608b8, #0a060800);
+  transition: transform 0.28s ease, opacity 0.28s ease;
+}
+.ah-wide .ah-top {
+  transform: translateY(-110%);
+  opacity: 0;
+}
+.ah-side {
+  --hue: #f0c14b;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 25rem;
+  align-items: flex-start;
+}
+.ah-side-r {
+  flex-direction: row-reverse;
+}
+.ah-mal {
+  --hue: #d8453c;
+}
+.ah-face {
+  flex: none;
+  width: 3.1rem;
+  height: 2.9rem;
+  padding: 1.5px;
+  background: linear-gradient(160deg, var(--hue), #4a3214 70%);
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+}
+.ah-side-r .ah-face {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 22% 100%);
+}
+.ah-face-in {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #57433a, #17100f);
+  clip-path: inherit;
+}
+.ah-side-r .arena-face {
+  transform: scaleX(-1);
+}
+.ah-bars {
+  flex: 1;
+  min-width: 0;
+  margin-left: -0.35rem;
+}
+.ah-side-r .ah-bars {
+  margin: 0 -0.35rem 0 0;
+}
+.ah-name {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 1.05rem;
+  padding: 0 0.7rem;
+  font-size: 0.95rem;
+  line-height: 1;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px #000;
+}
+.ah-side-r .ah-name {
+  flex-direction: row-reverse;
+}
+.ah-name b {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ah-you {
+  padding: 0.1rem 0.3rem;
+  border-radius: 2px;
+  background: var(--gold);
+  font-size: 0.65rem;
+  color: #1a1008;
+  text-shadow: none;
+}
+.ah-pips {
+  display: flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.ah-side-r .ah-pips {
+  margin: 0 auto 0 0;
+}
+.ah-pips i {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: #0008;
+  box-shadow: inset 0 0 0 1px var(--gold);
+  transform: rotate(45deg);
+}
+.ah-pips i.on {
+  background: #ffe9a8;
+  box-shadow: 0 0 7px var(--gold);
+}
+/* Life: a slanted blade that empties towards the edge. */
+.ah-hp {
+  position: relative;
+  height: 0.85rem;
+  overflow: hidden;
+  background: #0b0709d9;
+  box-shadow: inset 0 0 0 1px #ffffff30;
+  transform: skewX(-22deg);
+}
+.ah-side-r .ah-hp,
+.ah-side-r .ah-en {
+  transform: skewX(22deg);
+}
+.ah-hp > span {
+  position: absolute;
+  inset: 1px auto 1px 0;
+}
+.ah-side-r .ah-hp > span {
+  right: 0;
+  left: auto;
+}
+.ah-hp-trail {
+  background: #fff3d0;
+  transition: width 0.55s ease 0.3s;
+}
+.ah-hp-fill {
+  background: linear-gradient(#ffffff70, #ffffff00 45%, #00000040), linear-gradient(90deg, #a8741e, #f3cf6b);
+  transition: width 0.1s linear;
+}
+.ah-side-r .ah-hp-fill {
+  background: linear-gradient(#ffffff70, #ffffff00 45%, #00000040), linear-gradient(270deg, #a8741e, #f3cf6b);
+}
+.ah-side.ah-mal .ah-hp-fill {
+  background: linear-gradient(#ffffff60, #ffffff00 45%, #00000040), linear-gradient(270deg, #7a1420, #e85a4a);
+}
+.ah-hp-low .ah-hp-fill {
+  animation: ah-low 0.55s ease-in-out infinite alternate;
+}
+@keyframes ah-low {
+  to {
+    filter: brightness(1.7) saturate(1.4);
+  }
+}
+/* Energy: three charges; the third one is the supreme. */
+.ah-en {
+  display: flex;
+  gap: 3px;
+  width: 62%;
+  height: 0.36rem;
+  margin: 3px 0 0 0.15rem;
+  transform: skewX(-22deg);
+}
+.ah-side-r .ah-en {
+  flex-direction: row-reverse;
+  margin: 3px 0.15rem 0 auto;
+}
+.ah-en i {
+  position: relative;
+  flex: 1;
+  background: #0b0709d9;
+  box-shadow: inset 0 0 0 1px #ffffff28;
+}
+.ah-en span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(#c8f0ff, #3a9ae8);
+  transition: width 0.12s linear;
+}
+.ah-side-r .ah-en span {
+  right: 0;
+  left: auto;
+}
+.ah-en-full span {
+  background: linear-gradient(#fffbe0, #ffc83a);
+  box-shadow: 0 0 9px #ffc83a;
+}
+/* The clock is a medallion: touching it opens the pause. */
+.ah-clock {
+  flex: none;
+  width: 3.5rem;
+  height: 3.3rem;
+  margin: -0.15rem -0.25rem 0;
+  padding: 1.5px;
+  background: linear-gradient(#fff0c0, #a87a2a 60%, #5a3a10);
+  clip-path: polygon(18% 0, 82% 0, 100% 45%, 50% 100%, 0 45%);
+  pointer-events: auto;
+  z-index: 1;
+}
+.ah-clock-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  height: 100%;
+  padding-top: 0.2rem;
+  background: linear-gradient(#2c2018, #0e0908);
+  clip-path: inherit;
+  color: #ffe9b0;
+}
+.ah-clock b {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1;
+}
+.ah-clock svg {
+  opacity: 0.7;
+}
+.ah-late {
+  color: #ff7a5a;
+}
+/* Combo counter, below the bar of whoever is striking. */
+.ah-combo {
+  position: absolute;
+  top: calc(var(--top) + 3.6rem);
+  left: calc(var(--l) + 0.2rem);
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow: 0 2px 8px #000;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.ah-combo.on {
+  opacity: 1;
+  animation: ah-punch 0.2s ease-out;
+}
+.ah-combo b {
+  font-size: 2.7rem;
+  color: #ffe08a;
+}
+.ah-combo span {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+}
+.ah-combo-r {
+  right: calc(var(--r) + 0.2rem);
+  left: auto;
+}
+@keyframes ah-punch {
+  from {
+    transform: scale(1.5);
+  }
+}
+/* Letterbox of the entrance and of the supremes. */
+.ah-film {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 11%;
+  background: #000;
+  transform: scaleY(0);
+  transition: transform 0.28s ease;
+}
+.ah-film-t {
+  top: 0;
+  transform-origin: 50% 0;
+}
+.ah-film-b {
+  bottom: 0;
+  transform-origin: 50% 100%;
+}
+.ah-wide .ah-film {
+  transform: none;
+}
+/* Name plates. */
+.ah-plate {
+  position: absolute;
+  bottom: 16%;
+  left: var(--l);
+  max-width: 62%;
+  padding: 0.35rem 2.6rem 0.45rem 0.9rem;
+  border-left: 3px solid var(--hue, var(--gold));
+  background: linear-gradient(90deg, #0a0608d9 55%, #0a060800);
+  animation: ah-plate 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.ah-plate-r {
+  right: var(--r);
+  left: auto;
+  padding: 0.35rem 0.9rem 0.45rem 2.6rem;
+  border-right: 3px solid var(--hue, var(--gold));
+  border-left: 0;
+  background: linear-gradient(270deg, #0a0608d9 55%, #0a060800);
+  text-align: right;
+  animation-name: ah-plate-r;
+}
+.ah-plate b {
+  display: block;
+  font-family: Cinzel, serif;
+  font-size: clamp(1.35rem, 5.4vmin, 2.6rem);
+  line-height: 1.1;
+  color: #ffedc0;
+}
+.ah-plate span {
+  font-size: clamp(0.85rem, 2.6vmin, 1.2rem);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffffffc0;
+}
+@keyframes ah-plate {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
+  }
+}
+@keyframes ah-plate-r {
+  from {
+    opacity: 0;
+    transform: translateX(3rem);
+  }
+}
+.ah-tap {
+  position: absolute;
+  bottom: 13.5%;
+  left: 50%;
+  width: min(15rem, 60%);
+  font-size: 1.15rem;
+  font-style: italic;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 6px #000;
+  transform: translateX(-50%);
+}
+.ah-tap span {
+  display: block;
+  animation: ah-low 0.16s linear infinite alternate, ah-tap 0.16s linear infinite alternate;
+}
+@keyframes ah-tap {
+  to {
+    transform: scale(1.06);
+  }
+}
+.ah-tap i {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.2rem;
+  background: #0b0709d9;
+  box-shadow: 0 0 0 1px #ffffff50;
+  transform: skewX(-22deg);
+}
+.ah-tap u {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ff8a3a, #ffe98a);
+  transition: width 0.08s linear;
+}
+.ah-banner {
+  position: absolute;
+  top: 34%;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.6rem 1rem 0.7rem;
+  text-align: center;
+  background: linear-gradient(90deg, #0a060800, #0a0608c8 30% 70%, #0a060800);
+  animation: ah-banner 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.ah-banner-low {
+  top: 60%;
+}
+.ah-banner-low b {
+  font-size: clamp(1.7rem, 8.5vmin, 3.6rem);
+}
+.ah-banner::before,
+.ah-banner::after {
+  content: '';
+  position: absolute;
+  right: 18%;
+  left: 18%;
+  height: 1px;
+  background: linear-gradient(90deg, #e9c46a00, #e9c46a, #e9c46a00);
+}
+.ah-banner::before {
+  top: 0;
+}
+.ah-banner::after {
+  bottom: 0;
+}
+.ah-banner b {
+  font-family: Cinzel, serif;
+  font-size: clamp(2rem, 11vmin, 4.6rem);
+  line-height: 1.05;
+  background: linear-gradient(#fffbe8, #f3cf6b 55%, #a8741e);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 5px #000);
+}
+.ah-banner span {
+  font-size: 1.05rem;
+  letter-spacing: 0.05em;
+  color: #ffedc8;
+}
+@keyframes ah-banner {
+  from {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+/* Round buttons under the right thumb. */
+.ah-pad {
+  position: absolute;
+  right: max(0.6rem, env(safe-area-inset-right));
+  bottom: max(0.6rem, env(safe-area-inset-bottom));
+  z-index: 6;
+  width: 14rem;
+  height: 10.4rem;
+  pointer-events: none;
+}
+.ah-btn {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  color: #fff4d8;
+  background: radial-gradient(circle at 50% 25%, #4a3a30b8, #120c0ab8 70%);
+  box-shadow:
+    inset 0 0 0 1.5px #e9c46a9c,
+    inset 0 0 0 4px #0000003d,
+    0 3px 10px #0009;
+  touch-action: none;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A little more reach than what is seen. */
+.ah-btn::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem;
+  border-radius: inherit;
+}
+.ah-btn svg {
+  width: 46%;
+  height: 46%;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.ah-btn:active {
+  background: radial-gradient(circle, #ffe9a8d0, #b8842ec0);
+  color: #1a1008;
+  transform: scale(0.93);
+}
+.ah-light {
+  right: 0;
+  bottom: 0;
+  width: 4.7rem;
+  height: 4.7rem;
+}
+.ah-heavy {
+  right: 5.2rem;
+  bottom: 0;
+  width: 4rem;
+  height: 4rem;
+  color: #ffc0a0;
+  box-shadow:
+    inset 0 0 0 1.5px #ff8a5ab0,
+    inset 0 0 0 4px #0000003d,
+    0 3px 10px #0009;
+}
+.ah-block {
+  right: 9.75rem;
+  bottom: 0;
+  width: 3.7rem;
+  height: 3.7rem;
+  color: #bfe2ff;
+}
+.ah-dodge {
+  right: 10.1rem;
+  bottom: 4.25rem;
+  width: 3rem;
+  height: 3rem;
+}
+.ah-skill {
+  width: 3.3rem;
+  height: 3.3rem;
+  color: #ffffff70;
+  background:
+    radial-gradient(circle, #1a1210e0 57%, #0000 59%),
+    conic-gradient(var(--c) var(--k), #ffffff22 0),
+    #120c0ab8;
+  box-shadow: 0 3px 10px #0009;
+}
+.ah-skill.on {
+  color: #fff;
+  background:
+    radial-gradient(circle, #1a1210b0 57%, #0000 59%),
+    radial-gradient(circle, var(--c) 20%, #0000 75%),
+    conic-gradient(var(--c) var(--k), #ffffff22 0),
+    #120c0a;
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--c) 55%, transparent),
+    0 3px 10px #0009;
+}
+.ah-skill.full {
+  color: #fff6d0;
+  animation: ah-full 0.7s ease-in-out infinite alternate;
+}
+@keyframes ah-full {
+  to {
+    box-shadow:
+      0 0 24px var(--c),
+      0 0 6px #fff;
+    filter: brightness(1.3);
+  }
+}
+.ah-skill-n {
+  right: 0.5rem;
+  bottom: 5.2rem;
+  width: 3.9rem;
+  height: 3.9rem;
+}
+.ah-skill-f {
+  right: 5rem;
+  bottom: 4.9rem;
+}
+.ah-skill-d {
+  right: 7.2rem;
+  bottom: 7.3rem;
+  width: 3rem;
+  height: 3rem;
+}
+/* Computers: the powers, how charged they are and their keys. */
+.ah-keys {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem 1.1rem;
+  width: max-content;
+  max-width: 96%;
+  font-family: 'Barlow Condensed', sans-serif;
+  color: #ffffffb0;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.ah-keys p {
+  width: 100%;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.ah-key {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.05;
+  opacity: 0.7;
+}
+.ah-key.on {
+  opacity: 1;
+}
+.ah-key i {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, #1a1210 56%, #0000 58%),
+    conic-gradient(var(--c) var(--k), #ffffff22 0);
+}
+.ah-key.full i {
+  animation: ah-full 0.7s ease-in-out infinite alternate;
+}
+.ah-key b {
+  display: block;
+  font-size: 0.95rem;
+  color: #fff;
+}
+@media (max-height: 340px) {
+  .ah-pad {
+    transform: scale(0.88);
+    transform-origin: 100% 100%;
+  }
+}
+.arena-view-in {
+  position: absolute;
+  inset: 0;
+}
+/* The joystick, in the same metal as the rest. */
+.arena .arena-joy {
+  z-index: 6;
+  background:
+    radial-gradient(circle, #0000 60%, #e9c46a30 61% 62%, #0000 63%),
+    radial-gradient(circle at 50% 30%, #3a2e2870, #0e0a08a0 75%);
+  border: 1.5px solid #e9c46a80;
+  box-shadow: 0 3px 12px #0008;
+}
+.arena .arena-joy-knob {
+  background: radial-gradient(circle at 38% 28%, #8a7458, #3a2a1c 55%, #1a110b);
+  border: 1.5px solid #e9c46a;
+  box-shadow: 0 4px 12px #000c, inset 0 1px 0 #ffffff50;
+}
+.arena .arena-joy-on .arena-joy-knob {
+  background: radial-gradient(circle at 38% 28%, #fff0c0, #d8a03a 55%, #7a4a14);
+}
+.arena-under .arena-moves {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+/* Phones held upright: the fight is a wide picture; bars above it, controls below. */
+@media (orientation: portrait) {
+  .ah {
+    inset: 0 0 auto;
+    height: calc(env(safe-area-inset-top) + 3.75rem + min(69.3vw, 62dvh));
+  }
+  .ah-film {
+    height: 6%;
+  }
+  .ah-film-t {
+    top: calc(env(safe-area-inset-top) + 3.75rem);
+  }
+  .ah-wide .ah-top {
+    transform: none;
+    opacity: 1;
+  }
+  .ah-combo {
+    top: calc(var(--top) + 4.1rem);
+  }
+  .ah-banner {
+    top: 42%;
+  }
+  .ah-banner-low {
+    top: 68%;
+  }
+  .ah-name {
+    gap: 0.25rem;
+    padding: 0 0.45rem;
+    font-size: 0.84rem;
+    letter-spacing: 0.03em;
+  }
+  .ah-pips {
+    gap: 0.18rem;
+  }
+  .ah-pips i {
+    width: 0.42rem;
+    height: 0.42rem;
+  }
+  .ah-plate {
+    max-width: 82%;
+  }
+  .ah-pad,
+  .arena .arena-joy {
+    bottom: calc(env(safe-area-inset-bottom) + 1.75rem);
+  }
+  .ah-clock {
+    width: 3.2rem;
+  }
+}
+@media (max-width: 370px) {
+  .ah-pad {
+    transform: scale(0.88);
+    transform-origin: 100% 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ah-tap span,
+  .ah-skill.full,
+  .ah-key.full i,
+  .ah-hp-low .ah-hp-fill {
+    animation: none;
+  }
+}
+/* With the 3D camera the upright picture is taller: the canvas keeps its proportion and loses its sides. */
+@media (orientation: portrait) and (min-height: 700px) {
+  .arena .arena-view-tall {
+    aspect-ratio: 1.15;
+  }
+  .arena-view-tall .arena-view-in {
+    inset: 0 -12.8%;
+  }
+  .arena-view-tall ~ .ah {
+    height: calc(env(safe-area-inset-top) + 3.75rem + min(87vw, 62dvh));
+  }
+  .arena .arena-view-tall ~ .arena-under {
+    top: calc(env(safe-area-inset-top) + 4.25rem + min(87vw, 62dvh));
+  }
+}
