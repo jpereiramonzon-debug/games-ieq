@@ -4,31 +4,31 @@ import fighter as F
 from fighter import *
 import OpenEXR
 from PIL import Image
-P=5; W,H_=170,146; OX,OY=85,138          # box in game units (feet at OX, OY)
+P=int(os.environ.get('PX','5')); FR=os.environ.get('FR','frames'); W,H_=170,146; OX,OY=85,138          # box in game units (feet at OX, OY)
 def cfg(id,fig,k=1.):
     return W*P,H_*P
 def main():
-    A=sys.argv[1:]; data=json.load(open('poses.json')); spp=int(A[2]) if len(A)>2 else 12; tmp=f'/tmp/claude-0/s/918413479174/scratchpad/r{os.getpid()}'
+    A=sys.argv[1:]; SK=bool(os.environ.get('SKIP')); data=json.load(open('poses.json')); spp=int(A[2]) if len(A)>2 else 12; tmp=f'/tmp/claude-0/s/918413479174/scratchpad/r{os.getpid()}'
     for id in A[0].split(','):
         reset(); f=Fighter(id,data[id]['fig']); an=data[id]['anims']; f.foot0=0; q0=an['idle'][0]; f.frame(q0,settle=1,render=False); f.foot0=0
         want={}
         if A[1]!='all':
             for x in A[1].split('/'): n_,_,i=x.partition(':'); want[n_]=[int(j) for j in i.split(',')] if i else None
-        out=f'frames/{id}'; os.makedirs(out,exist_ok=True); F.PPU=P
+        out=f'{FR}/{id}'; os.makedirs(out,exist_ok=True); F.PPU=P
         sc=stage(W*P,H_*P,OX*P,OY*P,spp); t0=time.time(); c=0
         for name,ps in an.items():
             if name not in('run','walk','jump','fall','dodge','death','land'): ps=[f.plant(q) for q in ps]
             if want and name not in want: continue
             sel=want.get(name) or range(len(ps)); 
-            if all(os.path.exists(f'{out}/{name}_{i}_n.png') for i in sel) and not want: continue
+            if all(os.path.exists(f'{out}/{name}_{i}_n.png') for i in sel) and (SK or not want): continue
             for s_ in f.sheets: s_['new']=True
-            loop=name in('idle','walk','run','win'); fps=dict(idle=10,walk=14,run=18,jump=14,fall=12,land=20,attack=24,heavy=18,power=14,block=10,dodge=16,hurt=18,death=12,win=8,attack2=24,fin1=18,fin2=18,skillf=14,skilld=14,ult=10).get(name,14); st=max(2,round(30/fps*1.6)); 
+            loop=name in('idle','walk','run','win'); fps=dict(idle=10,walk=14,run=18,jump=14,fall=12,land=20,attack=24,heavy=18,power=14,block=10,dodge=16,hurt=18,hurt2=18,death=12,win=8,attack2=24,fin1=18,fin2=18,skillf=14,skilld=14,ult=10).get(name,14); st=max(2,round(30/fps*1.6)); 
             if not loop and name not in('fall','block'): f.frame(q0,settle=45,render=False)
             else: f.frame(ps[0],settle=45,render=False)
             if loop: 
                 for q in ps: f.frame(q,settle=st,render=False)
             for i,q in enumerate(ps):
-                q=dict(q); q['air']=name in('jump','fall'); r=i in sel and not (os.path.exists(f'{out}/{name}_{i}_n.png') and not want); f.frame(q,settle=st,render=r)
+                q=dict(q); q['air']=name in('jump','fall'); r=i in sel and not (os.path.exists(f'{out}/{name}_{i}_n.png') and (SK or not want)); f.frame(q,settle=st,render=r)
                 if not r: continue
                 B_=np.array(f.bb); m_=3; x0,x1,z0,z1=B_[:,0].min()/UNIT-m_,B_[:,1].max()/UNIT+m_,B_[:,2].min()/UNIT-m_,B_[:,3].max()/UNIT+m_; R_=sc.render; R_.use_border=R_.use_crop_to_border=True; cl=lambda v:float(min(1,max(0,v))); R_.border_min_x=cl((x0+OX)/W); R_.border_max_x=cl((x1+OX)/W); R_.border_min_y=cl((z0+H_-OY)/H_); R_.border_max_y=cl((z1+H_-OY)/H_); bx=int(R_.border_min_x*W*P); by=H_*P-int(R_.border_max_y*H_*P)
                 sc.render.image_settings.media_type='IMAGE'; sc.render.image_settings.file_format='PNG'; sc.render.image_settings.color_mode='RGBA'; bpy.ops.render.render(); im=bpy.data.images['Render Result']; im.save_render(tmp+'.png')

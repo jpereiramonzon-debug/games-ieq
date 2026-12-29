@@ -62,8 +62,60 @@ def scroll():
     for j in range(6): 
         a=-12.5
         while a<11: l=r.uniform(1,3.4); mesh('w',*tube([(a*u,-.95*u+.8*u*sin(a*.25),(6-j*2.3)*u),((a+l)*u,-.95*u+.8*u*sin((a+l)*.25),(6-j*2.3)*u)],.28*u,5),ink); a+=l+.9
-def boat(): pass
-ALL=dict(stone=(12,12),rock1=(26,24),rock2=(22,20),rock3=(20,18),spike=(34,48),spear=(56,10),sheaf=(24,38),seal=(26,26),column=(26,100),lintel=(74,20),fish=(32,14),fish2=(32,14),serpent=(72,30),darkhand=(28,46),claw=(28,46),ice=(16,16),scroll=(44,32))
+def trumpet():
+    g=m_metal('#e8b440',.18); V,Fc=lathe([(.9*u,-26*u),(.8*u,-22*u),(1.0*u,6*u),(1.7*u,15*u),(3.4*u,21*u),(7.4*u,25.5*u),(8.4*u,26*u),(7.6*u,25*u),(3.0*u,20*u)],48); V=np.stack([V[:,2],V[:,0],V[:,1]],1); mesh('t',V,Fc,g,sub=1)
+    for x,r in((-26,1.9),(-14,1.5),(-2,1.7),(8,2.0)): V,Fc=lathe([(.7*u,-.7*u),(r*u,-.5*u),(r*u,.5*u),(.7*u,.7*u)],32); mesh('r',np.stack([V[:,2]+x*u,V[:,0],V[:,1]],1),Fc,m_metal('#b87a20',.3),sub=1)
+    mesh('c',*tube([(-14*u,0,-1*u),(-8*u,-.3*u,-5*u),(0,-.3*u,-6*u),(8*u,0,-2*u)],.35*u,8),m_plain('#a01a2a',.6))
+def jar():
+    m=stonem('#8a4a26','#c07a48',14); V,Fc=lathe([(0,-13*u),(4*u,-13*u),(5*u,-12*u),(8*u,-5*u),(8.6*u,1*u),(6.6*u,7*u),(3.4*u,10*u),(3.2*u,11.6*u),(4.6*u,13*u),(4*u,13.2*u),(2.6*u,11.6*u)],48); mesh('j',V,Fc,m,sub=1)
+    for sg in(-1,1): mesh('h',*tube([(sg*3.2*u,0,11*u),(sg*7.5*u,0,11.5*u),(sg*9.4*u,0,7*u),(sg*7.4*u,0,3.4*u)],.95*u,10),m,sub=1)
+    mesh('b',*tube([(8.75*u*cos(t),8.75*u*sin(t),1*u) for t in np.linspace(0,2*pi,48)],.35*u,8),m_plain('#3a1a0c',.8))
+    r=RNG(2)
+    for i in range(9): a=r.uniform(-1.1,1.1); z=r.uniform(-9,5); w=np.interp(z,[-12,-5,1,7],[5,8,8.6,6.6]); mesh('g',*ball((w*sin(a)*u,-w*cos(a)*u,z*u),r.uniform(.35,.8)*u,10,8),m_glow('#ffb040',5))
+def sword():
+    s=m_metal('#dfe4ee',.14,False); V=np.array([[0,0,30],[-2.4,0,22],[-2.6,0,-12],[2.6,0,-12],[2.4,0,22],[0,-.9,22],[0,-.9,-12],[0,.9,22],[0,.9,-12]],float)*u; mesh('b',V,[(0,1,5),(0,5,4),(1,2,6,5),(5,6,3,4),(0,7,1),(0,4,7),(1,7,8,2),(7,4,3,8)],s,smooth_=False)
+    g=m_metal('#e0a830',.25); mesh('g',*tube([(-8*u,0,-11*u),(-4*u,0,-13*u),(4*u,0,-13*u),(8*u,0,-11*u)],1.3*u,12),g,sub=1); mesh('h',*tube([(0,0,-13*u),(0,0,-23*u)],1.25*u,14),m_leather('#4a1a14')); mesh('p',*ball((0,0,-24.6*u),2.2*u),g); mesh('r',*ball((0,-1.6*u,-13*u),1.1*u),m_glow('#ff3a2a',1.5))
+def shield():
+    b=m_metal('#c88a34',.28); V,Fc=lathe([(0,4*u),(6*u,3.6*u),(13*u,1.8*u),(17*u,0),(18*u,.4*u),(18.4*u,-.4*u),(17*u,-1.2*u),(0,2.6*u)],72); V=np.stack([V[:,0],-V[:,2],V[:,1]],1); mesh('s',V,Fc,b,sub=1); g=m_metal('#f0c860',.2)
+    for r_ in(6.4,12.4): mesh('r',*tube([(r_*u*cos(t),(-3.7 if r_<7 else -2.2)*u,r_*u*sin(t)) for t in np.linspace(0,2*pi,60)],.45*u,8),g)
+    for i in range(12): a=i*pi/6; mesh('d',*ball((9.4*u*cos(a),-3.0*u,9.4*u*sin(a)),.85*u),g)
+    mesh('o',*ball((0,-4*u,0),3*u,24,16,(1,.6,1)),g)
+def wheel(x=0,z=0,r=16,m=None):
+    w=m or m_wood('#7a4a22'); i_=m_metal('#c8963a',.35); mesh('w',*tube([(x*u+r*u*cos(t),0,z*u+r*u*sin(t)) for t in np.linspace(0,2*pi,60)],1.5*u,12),w); mesh('i',*tube([(x*u+(r+1.4)*u*cos(t),0,z*u+(r+1.4)*u*sin(t)) for t in np.linspace(0,2*pi,60)],.6*u,10),i_)
+    for k in range(8): a=k*pi/4; mesh('s',*tube([(x*u,0,z*u),(x*u+r*u*cos(a),0,z*u+r*u*sin(a))],.85*u,10),w)
+    mesh('h',*ball((x*u,-1.4*u,z*u),2.8*u,20,14,(1,.9,1)),i_)
+def feather():
+    m=m_plain('#f8f4ea',.5); n_=40
+    for sg in(-1,1):
+        for i in range(n_):
+            k=i/(n_-1); x=(-14+27*k)*u; l=(1.2+5.2*sin(pi*min(1,k*1.05)**.8))*u*(1 if k<.97 else .4); b=np.array([x,-.1*u,2.2*u*sin(k*2.4)]); mesh('b',*tube([b,b+np.array([l*.55,0,sg*l*.62]),b+np.array([l*1.25,0,sg*l*.86])],[.5*u,.42*u,.06*u],6),m)
+    mesh('q',*tube([((-20+34*k)*u,-.3*u,2.2*u*sin(max(0,(k*34-6)/27)*2.4)) for k in np.linspace(0,1,24)],np.linspace(.6,.12,24)*u,8),m_metal('#f0d898',.3))
+def crown():
+    g=m_metal('#f0b838',.16); a=np.linspace(0,2*pi,97)[:-1]; h=lambda t:7+9*np.abs(np.cos(t*4))**2.2; V=[]; 
+    for r_,z in((14.4,lambda t:0*t-7),(15,lambda t:0*t-3),(15.8,lambda t:h(t)-6)): V+= [[r_*u*cos(t),r_*u*sin(t),float(z(t))*u] for t in a]
+    N_=len(a); mesh('c',np.array(V),[(j*N_+i,j*N_+(i+1)%N_,(j+1)*N_+(i+1)%N_,(j+1)*N_+i) for j in range(2) for i in range(N_)],g,solid=.02)
+    for z,r_ in((-7,14.6),(-2.6,15.1)): mesh('r',*tube([(r_*u*cos(t),r_*u*sin(t),z*u) for t in np.linspace(0,2*pi,80)],.8*u,10),g)
+    for i in range(8): t=i*pi/4; mesh('p',*ball((15.9*u*cos(t),15.9*u*sin(t),10.8*u),1.5*u),m_plain('#f4f0ea',.15,1)); mesh('j',*ball((15.4*u*cos(t+pi/8),15.4*u*sin(t+pi/8),-4.8*u),1.5*u,16,12),m_glow(['#e01a2a','#2a5ae0'][i%2],1.2))
+def chariot():
+    g=m_metal('#e8a030',.22); f_=m_glow('#ff8a2a',3); wheel(-9,-9,13,m_metal('#b86a1a',.3))
+    V=np.array([[a*u,b*u,c*u] for b in(-1,7) for a,c in((-24,-6),(4,-6),(10,2),(12,20),(8,22),(2,8),(-10,4),(-22,3))]); n_=8; mesh('b',V,[tuple(range(n_))]+[tuple(range(2*n_-1,n_-1,-1))]+[(i,i+n_,(i+1)%n_+n_,(i+1)%n_) for i in range(n_)],g,smooth_=False)
+    mesh('r',*tube([(-22*u,-1.2*u,3*u),(-10*u,-1.2*u,4*u),(2*u,-1.2*u,8*u),(8*u,-1.2*u,22*u),(12*u,-1.2*u,20*u)],.9*u,10),f_); mesh('p',*tube([(6*u,3*u,-5*u),(24*u,3*u,-4*u),(36*u,3*u,4*u)],1.1*u,12),g); mesh('y',*tube([(34*u,-4*u,3*u),(37*u,3*u,5*u),(34*u,10*u,3*u)],.9*u,10),g)
+    for x,z in((-14,0),(-4,1)): mesh('d',*ball((x*u,-1.4*u,z*u),1.4*u),f_)
+def wall():
+    r=RNG(4)
+    for j in range(7):
+        o=(j%2)*6-3
+        for i in range(-2,3):
+            x=i*12+o; w=11.7
+            if abs(x)>29: continue
+            if j==6 and i%2: continue
+            y,z=6*u,3.6*u; V=np.array([[a*w/2*u,b*y,d*z] for a in(-1,1) for b in(-1,1) for d in(-1,1)])*(1+r.normal(0,.025,(8,3)))+np.array([x*u,r.uniform(-.8,.8)*u,(-26+j*7.7)*u]); q=mesh('l',V,[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)],stonem(['#7a6448','#8a7050','#6e5a42'][r.integers(3)],['#c0a478','#d0b488','#b49a70'][r.integers(3)],6),smooth_=False); b=q.modifiers.new('b','BEVEL'); b.width=.9*u; b.segments=3
+def lamp():
+    g=m_metal('#f0b838',.16); mesh('s',*tube([(0,0,-20*u),(0,0,14*u)],1.3*u,16),g); V,Fc=lathe([(0,-25*u),(9*u,-25*u),(9*u,-23.6*u),(3*u,-21*u),(1.4*u,-17*u)],40); mesh('b',V,Fc,g,sub=1)
+    for k in range(1,4):
+        R_=k*7; mesh('a',*tube([(R_*u*cos(t),0,(14+R_*1.0*sin(t))*u-0*u) for t in np.linspace(pi,2*pi,30)],1.0*u,12),g)
+    for k in range(-3,4): x=k*7*u; V,Fc=lathe([(0,13*u),(1.2*u,13*u),(2.4*u,16.4*u),(1.6*u,16.6*u),(0,15*u)],24); mesh('c',V+[x,0,0],Fc,g,sub=1); V,Fc=lathe([(.1*u,16*u),(1.3*u,18*u),(.9*u,20.4*u),(.05*u,24*u)],16); mesh('f',V+[x,0,0],Fc,m_glow('#ffc860',9),sub=1); mesh('d',*ball((x,-.6*u,10*u if k else 5*u),1.6*u),g) if k==0 else None
+ALL=dict(stone=(12,12),rock1=(26,24),rock2=(22,20),rock3=(20,18),spike=(34,48),spear=(56,10),sheaf=(24,38),seal=(26,26),column=(26,100),lintel=(74,20),fish=(32,14),fish2=(32,14),serpent=(72,30),darkhand=(28,46),claw=(28,46),ice=(16,16),scroll=(44,32),trumpet=(66,24),jar=(24,32),sword=(22,62),shield=(42,42),wheel=(42,42),feather=(42,18),crown=(38,28),chariot=(74,52),wall=(74,60),lamp=(52,56))
 if __name__=='__main__':
     os.makedirs('props',exist_ok=True)
     for k in (sys.argv[1].split(',') if len(sys.argv)>1 else ALL):
@@ -72,7 +124,7 @@ if __name__=='__main__':
             if o.type=='LIGHT': o.location.z-=.95; o.rotation_euler=(-Vector(o.location)).to_track_quat('-Z','Y').to_euler()
         sc.render.image_settings.file_format='PNG'; sc.render.image_settings.color_mode='RGBA'; sc.render.filepath=f'/home/user/estudio3d/props/{k}.png'; bpy.ops.render.render(write_still=True)
     if len(sys.argv)<2 or 1:
-        items=sorted(ALL,key=lambda k:-ALL[k][1]); W=960; x=y=rh=0; R={}; C=Image.new('RGBA',(W,1400))
+        items=sorted(ALL,key=lambda k:-ALL[k][1]); W=1320; x=y=rh=0; R={}; C=Image.new('RGBA',(W,1400))
         for k in items:
             if not os.path.exists(f'props/{k}.png'): continue
             a=Image.open(f'props/{k}.png').convert('RGBA'); 
