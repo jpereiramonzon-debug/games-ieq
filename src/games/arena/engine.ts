@@ -1556,7 +1556,6 @@ export class Fight {
         case 'sceptre':
           s.hp = Math.min(s.max, s.hp + (m.heal ?? 0));
           this.rings.push({ x: s.x + s.face * 16, y: hy, r: 8, grow: 190, life: 0.4, max: 0.4, color: sp.glow });
-          if (Math.abs(o.x - s.x) < (m.radius ?? 48) * s.size) this.damage(s, o, dmg, m.push ?? 240, { heavy: true, special: true, color: sp.glow });
           break;
         case 'bulwark': {
           this.shake = 7;
@@ -1607,7 +1606,13 @@ export class Fight {
   /** Parts of the kits' techniques that last: the grab, the step behind the foe, the open palm. */
   private tickOwn(s: FState, o: FState, dmg: number) {
     const m = specOf(s);
-    if (m.kind === 'sceptre' && s.t < 0.62) this.reflect(s, 46 * s.size);
+    if (m.kind === 'sceptre' && s.t < 0.62) {
+      this.reflect(s, 46 * s.size);
+      // The open palm holds while it is up: once, whoever is near or striking from the tip of a long weapon.
+      if (s.fired && !s.atk && Math.abs(o.x - s.x) < Math.max((m.radius ?? 48) * s.size, o.mode === 'attack' ? lightReach(o) + 14 : 0)) {
+        if (this.damage(s, o, dmg, m.push ?? 240, { heavy: true, special: true, color: (kitOf(s.f.id)?.d ?? s.f.special).glow })) s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false, air: false, at: 0, slide: 0 };
+      }
+    }
     if (m.kind === 'blink' && s.t >= 0.28 && !s.atk && s.fired) {
       s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false, air: false, at: 0, slide: 0 };
       s.face = o.x >= s.x ? 1 : -1;

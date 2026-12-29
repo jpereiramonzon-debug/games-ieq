@@ -281,7 +281,12 @@ export class FightScene implements Stagehand {
     }
     const down = a.mode === 'down' ? a : b.mode === 'down' ? b : null;
     if (down) {
-      x = lerp(x, down.x, 0.3);
+      // A lying body takes its whole height sideways, away from the foe.
+      const away = down.x - (down === a ? b : a).x;
+      const edge = down.x + Math.sign(away || 1) * 62 * down.size;
+      const other = (down === a ? b : a).x - Math.sign(away || 1) * 26;
+      x = (edge + other) / 2;
+      z = Math.min(z, clamp(vis / (Math.abs(edge - other) + 10), narrow ? 1 : 1.12, close));
       base += 3;
     }
     if (f.phase === 'intro') {
