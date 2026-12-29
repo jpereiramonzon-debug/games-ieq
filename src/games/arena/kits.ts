@@ -1,11 +1,13 @@
 /**
- * Kits of the heroes who have a way of fighting of their own: two techniques besides the special
+ * How each fighter fights: two techniques besides the special
  * (towards the foe + Especial, away or Defesa + Especial), two combo finishers (the third blow of a
  * string, light or heavy), a trait that rewards their style, and a supreme with its own scene.
- * Everyone else keeps the special of moves.ts. The engine reads the numbers, the drawing the styles.
+ * The first six heroes are here, everyone else in kits-all.ts. The engine reads the numbers, the drawing the styles.
  */
 import type { Sfx } from './sfx';
 import { movesOf, type HeavyMod, type SpecialSpec } from './moves';
+import { fin, skill } from './kit-parts';
+import { MORE_CINE, MORE_KITS } from './kits-all';
 
 /** n: neutral special; f: towards; d: defensive; u: supreme. */
 export type Slot = 'n' | 'f' | 'd' | 'u';
@@ -47,12 +49,10 @@ export interface Kit {
   /** Third blow of a string: light and heavy. */
   fin1: Finisher;
   fin2: Finisher;
-  /** head: stones hurt more a foe who is attacking or in the air; fury: stronger with little life; tide: the staff reaches further and pushes; flow: quick light blows; back: hits from behind; foresee: blocking fills the bar. */
-  trait: 'head' | 'fury' | 'tide' | 'flow' | 'back' | 'foresee';
+  /** head: stones hurt more a foe who is attacking or in the air; fury: stronger with little life; tide: the staff reaches further and pushes; flow: quick light blows; back: hits from behind; foresee: blocking fills the bar.
+   * mercy: finishers give a little life back; ember / venom: finishers burn or poison; iron: feels blows less; breaker: finishers break the guard; thirst: finishers steal life; swift: quicker on the feet. */
+  trait: 'head' | 'fury' | 'tide' | 'flow' | 'back' | 'foresee' | 'mercy' | 'ember' | 'venom' | 'iron' | 'breaker' | 'thirst' | 'swift';
 }
-
-const skill = (s: Partial<Skill> & Pick<Skill, 'name' | 'hint' | 'kind' | 'style' | 'color' | 'glow' | 'cast' | 'impact'>): Skill => ({ cost: 30, time: 0.6, at: 0.22, ...s });
-const fin = (f: Partial<Finisher>): Finisher => ({ reach: 38, dmg: 13, push: 120, startup: 0.17, active: 0.1, recover: 0.26, mod: null, hits: 1, ...f });
 
 export const KITS: Record<string, Kit> = {
   davi: {
@@ -111,6 +111,8 @@ export const KITS: Record<string, Kit> = {
   },
 };
 
+Object.assign(KITS, MORE_KITS);
+
 export const kitOf = (id: string): Kit | null => KITS[id] ?? null;
 
 /** The details of the move a fighter is doing (or did last). */
@@ -137,3 +139,47 @@ export const CINE: Record<string, { ticks: number[]; dur: number }> = {
   ester: { ticks: [0.35, 0.5, 0.65, 0.8, 0.95, 1.5], dur: 1.9 },
   jose: { ticks: [0.3, 0.42, 0.54, 0.66, 0.78, 0.9, 1.55], dur: 1.95 },
 };
+Object.assign(CINE, MORE_CINE);
+
+/**
+ * Fine balance, measured by playing thousands of fights between equal machines: above 1 hits a
+ * little harder and feels blows a little less. Bosses stay above everyone on purpose.
+ */
+const TUNE: Record<string, number> = {
+  atiradora: 1.085,
+  capitao: 1.185,
+  daniel: 0.859,
+  davi: 1.026,
+  elias: 1.191,
+  ester: 1.163,
+  farao: 1.069,
+  filisteu: 0.982,
+  gideao: 1.015,
+  gigante: 0.637,
+  golias: 0.775,
+  guerreira: 0.888,
+  guerreiro: 0.919,
+  herodes: 1.128,
+  jesus: 1.042,
+  jezabel: 1.275,
+  jose: 1.051,
+  josue: 1.094,
+  lanceiro: 1.055,
+  lutadora: 1.111,
+  malakor: 0.7,
+  moises: 1.035,
+  pedro: 0.979,
+  pescador: 1.025,
+  princesa: 1.091,
+  principe: 1.047,
+  rainha: 1.131,
+  rei: 0.968,
+  sacerdote: 0.954,
+  salomao: 1.052,
+  sansao: 0.85,
+  serpentina: 1.062,
+  tentador: 1.051,
+  trombeteiro: 1.271,
+  vorag: 0.946,
+};
+export const tuneOf = (id: string) => TUNE[id] ?? 1;

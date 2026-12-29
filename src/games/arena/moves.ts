@@ -45,7 +45,16 @@ export type FxStyle =
   | 'surf'
   | 'veil'
   | 'sheaf'
-  | 'dream';
+  | 'dream'
+  // Everyone's kits (kits-all.ts).
+  | 'feather'
+  | 'jar'
+  | 'word'
+  | 'sand'
+  | 'gold'
+  | 'wind'
+  | 'blade'
+  | 'spears';
 
 export interface SpecialSpec {
   /**

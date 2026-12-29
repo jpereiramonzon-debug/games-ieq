@@ -5,6 +5,7 @@
  */
 import type { HeavyStyle, LightStyle } from '../moves';
 import { REST, type FigSpec, type Pose } from './figure';
+import { techniques } from './techniques';
 
 export type AnimName = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land' | 'attack' | 'heavy' | 'power' | 'block' | 'dodge' | 'hurt' | 'death' | 'win';
 export type PowerStyle = 'throw' | 'sling' | 'slam' | 'raise' | 'stomp' | 'dash' | 'pray' | 'flash';
@@ -34,10 +35,11 @@ export const ANIM_ORDER = Object.keys(ANIM_DEFS) as AnimName[];
 
 /**
  * Animations that only the 3D sheets have (see hd.ts): the second light blow of everyone and, for
- * the heroes with a kit of their own (kits.ts), two combo finishers, two techniques and the supreme.
+ * their kits (kits.ts), two combo finishers, two techniques and the supreme; `hurt2` is a blow to the
+ * body, folded over it.
  * `like` is the row of the pixel sheets that stands in while the 3D ones load.
  */
-export type ExtraName = 'attack2' | 'fin1' | 'fin2' | 'skillf' | 'skilld' | 'ult';
+export type ExtraName = 'attack2' | 'fin1' | 'fin2' | 'skillf' | 'skilld' | 'ult' | 'hurt2';
 export type AnyAnim = AnimName | ExtraName;
 export const EXTRA_DEFS: Record<ExtraName, AnimDef & { like: AnimName }> = {
   attack2: { frames: 7, fps: 24, loop: false, like: 'attack' },
@@ -46,6 +48,7 @@ export const EXTRA_DEFS: Record<ExtraName, AnimDef & { like: AnimName }> = {
   skillf: { frames: 8, fps: 14, loop: false, like: 'power' },
   skilld: { frames: 8, fps: 14, loop: false, like: 'power' },
   ult: { frames: 10, fps: 10, loop: false, like: 'power' },
+  hurt2: { frames: 4, fps: 14, loop: false, like: 'hurt' },
 };
 export const animDef = (a: AnyAnim): AnimDef => (a in ANIM_DEFS ? ANIM_DEFS[a as AnimName] : EXTRA_DEFS[a as ExtraName]);
 
@@ -337,7 +340,11 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
             k({ x: 1, aB: 0.9, eB: 1.6 }),
           ],
   );
-  Object.assign(anims, KIT_ANIMS[id]?.(k, H) ?? {});
+  const b0 = k({ lean: 0.6, tilt: 0.35, x: -3, aF: 0.9, eF: 0.8, aB: 0.8, eB: 0.8, kF: 0.8, kB: 0.6, expr: 'hurt', hF: 'open', hB: 'open', wind: -1 });
+  const b1 = k({ lean: 0.72, tilt: 0.45, x: -5, aF: 0.6, eF: 1.7, aB: 0.5, eB: 1.7, kF: 1.0, kB: 0.8, expr: 'hurt', hF: 'open', hB: 'open', wind: -0.6 });
+  const b2 = k({ lean: 0.35, tilt: 0.1, x: -2, kF: 0.7, kB: 0.4, expr: 'hurt' });
+  anims.hurt2 = [b0, b1, mix(b1, b2, 0.5), b2];
+  Object.assign(anims, KIT_ANIMS[id]?.(k, H) ?? techniques(id, { k, robe: s.skirt === 'robe', H, blow, chain }) ?? {});
   return anims;
 }
 

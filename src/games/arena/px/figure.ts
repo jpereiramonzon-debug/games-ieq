@@ -68,6 +68,8 @@ export interface Pose {
   wpn: number;
   hF: 'fist' | 'open' | 'grip';
   hB: 'fist' | 'open' | 'grip';
+  /** 3D only: turn of the trunk (0 = facing the foe, a full circle and more in spins); worked out from the arms when missing. */
+  yaw?: number;
   /** Cape and hair lag (-1 back … 1 forward) and wing flap. */
   wind: number;
   expr: 'neutral' | 'focus' | 'shout' | 'hurt' | 'closed' | 'happy';
