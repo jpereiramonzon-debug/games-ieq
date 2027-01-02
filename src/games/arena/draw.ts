@@ -107,7 +107,11 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
         return { anim, i: list[i], j: all[Math.min(all.length - 1, (all as number[]).indexOf(list[i]) + 1)], mix: q - i };
       };
       const e = s.t - a.startup;
-      if (e < 0) return pick(ph.startup, s.t / Math.max(0.01, a.startup));
+      if (e < 0) {
+        const p = s.t / Math.max(0.01, a.startup);
+        // Who steps away to make room keeps the arm drawn until the feet are down, and only then thrusts.
+        return pick(ph.startup, a.from ? (p < 0.82 ? p * 0.36 : 0.3 + ((p - 0.82) / 0.18) * 0.7) : p);
+      }
       if (e < a.active) return pick(ph.active, e / Math.max(0.01, a.active));
       return pick(ph.recover, (e - a.active) / Math.max(0.01, a.recover));
     }

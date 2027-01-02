@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image
 P=json.load(open('poses.json')); S={'attack':3,'attack2':3,'heavy':4,'fin1':4,'fin2':4,'air':2}
 def load(i,a,k):
-    for d,s in((f'frames7/{i}',7),(f'frames/{i}',5)):
+    for d,s in((f'n7/{i}',7),(f'n5/{i}',5)):
         if os.path.exists(f'{d}/{a}_{k}_n.png'): 
             c=np.asarray(Image.open(f'{d}/{a}_{k}_c.png').convert('RGBA'))[...,3]>110; o=json.load(open(f'{d}/{a}_{k}.json')); return c,o,s
 out={}

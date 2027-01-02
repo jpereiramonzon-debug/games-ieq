@@ -1,4 +1,5 @@
 from studio import *
+from posing import act
 from scipy.spatial import cKDTree
 HAIRN=int(os.environ.get('HAIRN','15000'))
 def hx(c): return c
@@ -169,7 +170,7 @@ class Fighter:
             R=np.array(R); sh=Sheet(rows,cols,True,R,pin=2); F=[(i*cols+j,i*cols+(j+1)%cols,(i+1)*cols+(j+1)%cols,(i+1)*cols+j) for i in range(rows-1) for j in range(cols)]
             tr=np.repeat(1-smooth(np.arange(rows)[::-1],.6,2.1),cols) if fig.get('trim') else np.zeros(rows*cols)
             col=fig.get('skirtColor'); mt=m_cloth(col or fig['top'],L['cloth'],fig.get('trim'),stripes=L.get('stripes')) if (col or L.get('stripes')) else s.mtop
-            o=mesh('skirt',sh.x,F,mt,sub=1,solid=.005,attrs={'trim':tr}); top=R[:2].reshape(-1,3); s.sheets.append(dict(o=o,sh=sh,rest=R.reshape(-1,3).copy(),pin=top,D=s.near(top),kind='skirt'))
+            o=mesh('skirt',sh.x,F,mt,sub=1,solid=.005,attrs={'trim':tr}); top=R[:2].reshape(-1,3); s.sheets.append(dict(o=o,sh=sh,rest=R.reshape(-1,3).copy(),pin=top,D=s.near(top),kind='skirt',F=F))
         if fig.get('cape'):
             cols,rows=26,30; y=B['spine_03'][1][1]; sx=abs(B['upperarm_r'][0][0])*.92; zt=B['clavicle_r'][0][2]+.005; R=[]
             floor=B['foot_r'][1][2]; hem=floor+.10
@@ -412,6 +413,7 @@ class Fighter:
             a=q['wind']*.45+.10; Mx=s.M['spine_03']; R=rotv(Y,sg*a*-1)@rotv(Z,sg*(.45 if sg<0 else .15)); q_=(V@R.T+c)@Mx[:3,:3].T+Mx[:3,3]; setv(o,q_); s.bb.append((q_[:,0].min(),q_[:,0].max(),q_[:,2].min(),q_[:,2].max()))
     def solve(s,q):
         wp=bool(s.fig.get('weapon')) and s.fig['weapon']['kind']!='none'; M=pose(s.B,q,wp and q.get('hold',True)); s.MM=np.stack([M[b] for b in s.bn]); return M
+    def act(s,name,ps): return act(name,ps,name in('idle','walk','run','win','dizzy'))
     def plant(s,q):
         """Both feet on the floor in standing poses: straighten the knee of the raised foot."""
         def hgt(z):
@@ -430,7 +432,44 @@ class Fighter:
         """Plant the feet in the frames of a move where they carry the weight."""
         fly=('run','walk','fall','dodge','death','air','airhit','sweep','fallf')
         return q if name in fly or (name=='jump' and i) or (name=='getup' and i<2) else s.plant(q)
-    def frame(s,q,dt=1/30,settle=1,render=True):
+    def cover(s,c,v):
+        """The last word on cloth over body: no knee, toe or skirt may show through what is worn over it."""
+        sh=c['sh']; fr=sh.w>0; X=sh.x.copy()
+        if not hasattr(s,'legf'):
+            lg=s.B['pelvis'][0][2]; s.legf=[f for f in s.bodyfaces() if all(s.v0[s.body_i[i]][2]<lg+.02 and abs(s.v0[s.body_i[i]][0])<.32 for i in f)]
+            s.footf=[min(s.v0[s.body_i[i]][2] for i in f)<s.B['foot_l'][0][2]+.02 for f in s.legf]      # sandals stand out from the skin
+        if c['kind']=='skirt': P=s.skin(v[s.body_i],s.D[s.body_i]); T=[BVHTree.FromPolygons([Vector(p) for p in P],s.legf)]; gap=.014
+        else: T=[BVHTree.FromPolygons([Vector(p) for p in k['seen']],k['F']) for k in s.sheets if k['kind']=='skirt']; gap=.016
+        for it in range(4):
+            x=X.copy()
+            for t in T:
+                for i in np.where(fr)[0]:
+                    h=t.find_nearest(Vector(X[i]),.09)
+                    if h[0] is None: continue
+                    nr=np.array(h[1]); k=float((X[i]-np.array(h[0]))@nr); g_=.036 if c['kind']=='skirt' and s.footf[h[2]] else gap
+                    if k<g_: x[i]+=nr*(g_-k)
+            m=np.linalg.norm(x-X,axis=1).reshape(sh.r,sh.c); X=x
+            if it<3 and m.max()>.002:                              # spread the push over the folds around it
+                g=x.reshape(sh.r,sh.c,3); up=np.concatenate([g[:1],g[:-1]]); dn=np.concatenate([g[1:],g[-1:]]); lf=np.roll(g,1,1); rt=np.roll(g,-1,1)
+                if not sh.closed: lf[:,0]=g[:,0]; rt[:,-1]=g[:,-1]
+                near=np.clip(sum(np.roll(m,k,1) for k in(-2,-1,0,1,2))*40,0,1)[...,None]*.5; g=g+((up+dn+lf+rt)/4-g)*near; X=np.where(fr[:,None],g.reshape(-1,3),X)
+        X[:,2]=np.maximum(X[:,2],.004); c['seen']=X
+    def pierced(s):
+        """How many faces of the legs cross the skirt in the pose just set: 0 when the cloth covers them."""
+        n_=0
+        for c in s.sheets:
+            if c['kind']!='skirt': continue
+            s.cover(c,s.v_); P=s.skin(s.v_[s.body_i],s.D[s.body_i]); n_+=len({a for a,_ in BVHTree.FromPolygons([Vector(p) for p in P],s.legf).overlap(BVHTree.FromPolygons([Vector(p) for p in c['seen']],c['F']))})
+        return n_
+    def capsules(s,at):
+        """The body as the cloth feels it."""
+        B=s.B; caps=[]; bw=1+.10*min(1.6,s.L.get('beef',0))
+        for sd in '_r','_l':
+            h,kn,an,bl=(at(b+sd,B[b+sd][0]) for b in('thigh','calf','foot','ball')); caps+=[(h,kn,.094*bw,.070*bw),(kn,an,.070*bw,.050),(an,bl,.050,.045),(bl,at('ball'+sd,B['ball'+sd][0]+n(B['foot'+sd][1]-B['foot'+sd][0]*[1,1,0]-B['foot'+sd][1]*[0,0,1])*.085),.045,.036)]
+        p=at('pelvis',B['pelvis'][0]); caps+=[(at('thigh_r',B['thigh_r'][0]),at('thigh_l',B['thigh_l'][0]),.092*bw,.092*bw),(p,at('spine_02',B['spine_02'][0]),.115*bw,.115*bw),(at('spine_02',B['spine_02'][0]),at('spine_03',B['spine_03'][1]),.12*bw,.125*bw)]
+        for sd in '_r','_l': caps.append((at('upperarm'+sd,B['upperarm'+sd][0]),at('lowerarm'+sd,B['lowerarm'+sd][0]),.055*bw,.05*bw))
+        return caps
+    def frame(s,q,dt=1/30,settle=1,render=True,check=False):
         """Set every piece for a pose; the cloth advances `settle` steps."""
         M=s.solve(q); low=9
         v=s.v0+s.expr.get(q['expr'],0); bi_=s.body_i; pv=s.skin(v[bi_],s.D[bi_]); low=pv[:,2].min()-.015 if not q.get('air') else s.foot0
@@ -439,24 +478,46 @@ class Fighter:
         U_=1/42.3; T=np.array([q['x']*U_,0,-low+q['y']*U_ if not q['rot'] else -low]); 
         s.MM[:,:3,3]+=T; s.T=T; s.M={b:s.MM[i] for i,b in enumerate(s.bn)}
         at=lambda b,p:s.M[b][:3,:3]@p+s.M[b][:3,3]; B=s.B
-        caps=[]; bw=1+.10*min(1.6,s.L.get('beef',0))
-        for sd in '_r','_l':
-            h,kn,an=at('thigh'+sd,B['thigh'+sd][0]),at('calf'+sd,B['calf'+sd][0]),at('foot'+sd,B['foot'+sd][0]); caps+=[(h,kn,.094*bw,.066*bw),(kn,an,.066*bw,.048),(an,at('ball'+sd,B['ball'+sd][0]),.045,.045)]
-        p=at('pelvis',B['pelvis'][0]); caps+=[(at('thigh_r',B['thigh_r'][0]),at('thigh_l',B['thigh_l'][0]),.092*bw,.092*bw),(p,at('spine_02',B['spine_02'][0]),.115*bw,.115*bw),(at('spine_02',B['spine_02'][0]),at('spine_03',B['spine_03'][1]),.12*bw,.125*bw)]
-        for sd in '_r','_l': caps.append((at('upperarm'+sd,B['upperarm'+sd][0]),at('lowerarm'+sd,B['lowerarm'+sd][0]),.055*bw,.05*bw))
+        caps=s.capsules(at)
+        fresh=any(c.get('new',True) for c in s.sheets); was=getattr(s,'caps0',None)
+        if fresh or was is None:
+            # Clothes are put on with the legs together, then the legs walk to the pose inside them.
+            M0=pose(s.B,{**q,'lF':.03,'kF':0,'lB':-.03,'kB':0,'rot':0}); d=s.M['pelvis']@np.linalg.inv(M0['pelvis']); was=s.capsules(lambda b,p:(lambda m:m[:3,:3]@p+m[:3,3])(d@M0[b])); settle+=24
+        lerp=lambda f:[(a0+(a1-a0)*f,b0+(b1-b0)*f,ra,rb) for (a0,b0,_,_),(a1,b1,ra,rb) in zip(was,caps)]
+        far=max(float(np.linalg.norm(p1-p0)) for a,b in zip(was[:8],caps[:8]) for p0,p1 in((a[0],b[0]),(a[1],b[1]))); n_=settle*3//2 if fresh else max(settle*3,int(far/.022)+1); ramp=36 if fresh else n_      # always the same fine step: a coarse one stretches the cloth to the floor, and changing it makes the cloth jump
         for c in s.sheets:
-            pins=s.skin(c['pin'],c['D']); sh=c['sh']; new=c.get('new',True)
-            if new: sh.x=s.skin(c['rest'],np.tile(np.eye(len(s.bn),dtype=np.float32)[s.bi['pelvis' if c['kind']=='skirt' else 'spine_03']],(len(c['rest']),1))); sh.p=sh.x.copy(); c['new']=False; c['last']=pins
-            for j in range(settle):
-                f=(j+1)/settle; w=q['wind']; cp=caps[:8] if c['kind']=='skirt' else caps
-                sh.step(c['last']+(pins-c['last'])*f,cp,dt=dt,wind=(w*9,0,abs(w)*2),iters=10)
+            pins=s.skin(c['pin'],c['D']); sh=c['sh']; new=c.get('new',True); skirt=c['kind']=='skirt'
+            if new: sh.x=s.skin(c['rest'],np.tile(np.eye(len(s.bn),dtype=np.float32)[s.bi['pelvis' if skirt else 'spine_03']],(len(c['rest']),1))); sh.p=sh.x.copy(); c['new']=False; c['last']=pins
+            for j in range(n_):
+                f=min(1,(j+1)/ramp); f0=min(1,j/ramp)
+                if f>f0: mv=(pins-c['last']).mean(0)*(f-f0)*.8; fr=sh.w>0; sh.x[fr]+=mv; sh.p[fr]+=mv      # worn cloth goes along with the body: only part of it lags
+                w=q['wind']; cp=lerp(f); cp=cp[:10] if skirt else cp
+                sh.step(c['last']+(pins-c['last'])*f,cp,dt=dt/3,wind=(w*9,0,abs(w)*2),iters=8,damp=.975,grip=.15)
             c['last']=pins
+        s.caps0=caps; s.v_=v
+        # A foot that starts inside a robe and kicks out would burst through it: then the robe is put on again with the legs together
+        # and the leg swings up from the hip, so the foot leaves under the hem and the shin lifts the cloth.
+        skirt=next((c for c in s.sheets if c['kind']=='skirt'),None)
+        if skirt and (check or render) and (bad:=s.pierced())>3:
+            sh=skirt['sh']; keep=(sh.x.copy(),sh.p.copy(),sh.side); pins=s.skin(skirt['pin'],skirt['D']); w=q['wind']; best=bad
+            for knee in (1,0):                                         # the knee bends along with the swing, or only once the leg is up
+                sh.x=(np.c_[skirt['rest'],np.ones(len(skirt['rest']))]@s.M['pelvis'].T)[:,:3]; sh.p=sh.x.copy(); sh.side=None
+                for j in range(72):
+                    f=min(1,(j+1)/54); k=f if knee else max(0,f*2-1); g=f if knee else min(1,f*1.6); M0=pose(s.B,{**q,'lF':.03+(q['lF']-.03)*g,'lB':-.03+(q['lB']+.03)*g,'kF':q['kF']*k,'kB':q['kB']*k}); d=s.M['pelvis']@np.linalg.inv(M0['pelvis'])
+                    sh.step(pins,(caps if f==1 else s.capsules(lambda b,p:(lambda m:m[:3,:3]@p+m[:3,3])(d@M0[b])))[:10],dt=dt/3,wind=(w*9,0,abs(w)*2),iters=8,damp=.975,grip=.15)
+                n_=s.pierced()
+                if n_<best: best=n_; keep=(sh.x.copy(),sh.p.copy(),sh.side)
+                if best<=3: break
+            sh.x,sh.p,sh.side=keep
+            if os.environ.get('CHECK'): print('R',bad,'->',best,flush=True)
+        if render:
+            for c in s.sheets: s.cover(c,v)
         if not render: return
         s.bb=[]; bb=lambda a:s.bb.append((a[...,0].min(),a[...,0].max(),a[...,2].min(),a[...,2].max()))
         for o,rv,D,ex in s.pieces:
             if ex is not None: rv=v[ex]
             q_=s.skin(rv,D); setv(o,q_); bb(q_)
-        for c in s.sheets: setv(c['o'],c['sh'].x); bb(c['sh'].x)
+        for c in s.sheets: setv(c['o'],c['seen']); bb(c['seen'])
         Mh=s.M['head']; e=s.expr.get(q['expr'],0)
         for o,P in s.hair:
             Q=P
@@ -470,7 +531,7 @@ class Fighter:
                 if an>.02: G=root+d@rotv(ax,an).T; W=W+(G-W)*k*.85
                 W=W+np.array([1.,0,.18])*(q['wind']*.34*a**1.25*2.2)[...,None]
                 # Keep it outside the shoulders and back.
-                for A,Bb,ra,rb in caps[7:]+[]:
+                for A,Bb,ra,rb in caps[9:]+[]:
                     dd=Bb-A; t=np.clip(((W-A)@dd)/(dd@dd),0,1); qk=A+t[...,None]*dd; o_=W-qk; l=np.linalg.norm(o_,axis=2)+1e-9; r_=ra+(rb-ra)*t+.03; m=l<r_; W[m]=qk[m]+o_[m]*(r_[m]/l[m])[:,None]
             bb(W); o.data.position_data.foreach_set('vector',W.astype(np.float32).ravel()); o.data.update_tag()
         if s.fig.get('wings'): s.flap(q)
@@ -481,7 +542,7 @@ class Fighter:
 PPU=5; UNIT=1/42.3
 def stage(w,h,ox,oy,spp):
     """Orthographic camera framed like the game's sprite boxes (feet at ox, oy)."""
-    sc=bpy.context.scene; sc.render.engine='CYCLES'; c=sc.cycles; c.samples=spp; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.max_bounces=5; c.diffuse_bounces=2; c.glossy_bounces=3; c.transmission_bounces=2; c.use_adaptive_sampling=True; c.adaptive_threshold=.04; c.caustics_reflective=False; c.caustics_refractive=False
+    sc=bpy.context.scene; sc.render.engine='CYCLES'; c=sc.cycles; c.samples=spp; c.use_denoising=True; c.denoiser='OPENIMAGEDENOISE'; c.denoising_prefilter='FAST'; c.denoising_quality='BALANCED'; c.max_bounces=5; c.diffuse_bounces=2; c.glossy_bounces=3; c.transmission_bounces=2; c.use_adaptive_sampling=True; c.adaptive_threshold=.04; c.caustics_reflective=False; c.caustics_refractive=False
     sc.render.film_transparent=True; sc.render.resolution_x=w; sc.render.resolution_y=h; sc.render.resolution_percentage=100; sc.render.use_persistent_data=True; sc.view_settings.view_transform='AgX'; sc.view_settings.look='AgX - Medium High Contrast'; sc.view_settings.exposure=.05; sc.cycles_curves.shape='RIBBONS'; sc.render.threads_mode='FIXED'; sc.render.threads=int(os.environ.get('THR','4'))
     cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; m=UNIT/PPU; cam.ortho_scale=max(w,h)*m; o=bpy.data.objects.new('c',cam); sc.collection.objects.link(o); sc.camera=o; o.location=((w/2-ox)*m,-6,(oy-h/2)*m+.0); o.rotation_euler=(pi/2,0,0)
     def area(loc,size,power,col):

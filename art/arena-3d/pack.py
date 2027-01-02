@@ -2,24 +2,21 @@
 import sys,os,json
 import numpy as np
 from PIL import Image
-SRC=5; PPU=4.4; PG=2048;   # frames/: 5 px a unit, packed at 4.4; frames7/ (when it exists): 7 px, packed at BIG (moves) or STILL (poses that stay on the screen)
+SRC=5; PPU=4.4; PG=2048;   # n5/: 5 px a unit, packed at PPU (BIG for the showy moves); n7/: 7 px, packed at STILL (poses that stay on the screen)
 BIG=5.; STILL=6.; STILLS=('idle','block','win'); OUT='/home/user/games-ieq/public/media/arena/hd'
 HEAD={}
-REDO=('jump','fall','land','air','hurtl','stagger','airhit','dizzy','sweep','fallf','getup')
-def find(id,a,i):
-    if a in REDO: return f'framesr/{id}',5,PPU
-    d=f'frames7/{id}'
-    return (d,7,STILL if a in STILLS else BIG) if os.path.exists(f'{d}/{a}_{i}_n.png') and os.path.exists(f'{d}/{a}_{i}.json') else (f'frames/{id}',5,PPU)
+BIGS=('hurt2','fin1','fin2','skillf','skilld','ult')
+def find(id,a,i): return (f'n7/{id}',7,STILL) if a in STILLS else (f'n5/{id}',5,BIG if a in BIGS else PPU)
 # Small sheets for who only appears in someone else's supreme.
 MINI={'golias-m':('golias',['idle','death']),'gabriel-m':('gabriel',['win'])}
 def pack(id):
     mini=MINI.get(id); out=id
     if mini: id=mini[0]
-    d=f'frames/{id}'; an=json.load(open('poses.json'))[id]['anims']; o=f'{OUT}/{out}'; os.makedirs(o,exist_ok=True)
+    an=json.load(open('poses.json'))[id]['anims']; o=f'{OUT}/{out}'; os.makedirs(o,exist_ok=True)
     order=['idle','walk','attack','attack2','block','hurt','hurt2','hurtl','stagger','jump','fall','land','air','airhit','sweep','fallf','getup','dizzy','dodge','run','heavy','power','fin1','fin2','skillf','skilld','win','death','ult']; items=[]
     for a in (mini[1] if mini else order):
         for i in range(len(an.get(a,[]))):
-            d,sr,pp=(f'frames/{id}',5,PPU) if mini else find(id,a,i); K=pp/sr
+            d,sr,pp=find(id,a,i); pp=PPU if mini else pp; K=pp/sr
             if not os.path.exists(f'{d}/{a}_{i}_c.png'): print('missing',id,a,i); break
             c=Image.open(f'{d}/{a}_{i}_c.png').convert('RGBA'); m=Image.open(f'{d}/{a}_{i}_n.png').convert('RGB'); ox,oy=json.load(open(f'{d}/{a}_{i}.json'))
             b=c.getchannel('A').point(lambda v:255 if v>6 else 0).getbbox(); c=c.crop(b); m=m.crop(b); ox+=b[0]; oy+=b[1]; w,h=round(c.width*K),round(c.height*K)
@@ -44,11 +41,14 @@ def pack(id):
     extra={} if mini else dict(bones={a:v for a,v in json.load(open(f'bones/{id}.json')).items() if a in A},**{k:bool(v) if k=='shield' else v for k,v in json.load(open('poses.json'))[id]['fig'].items() if k in('shield','skirt') and v})
     json.dump(dict(ppu=PPU,size=pages,anims={a:[v[i] for i in sorted(v)] for a,v in A.items()},**extra),open(f'{o}/atlas.json','w'),separators=(',',':'))
     if mini: print(out,len(pages)); return
-    d=f'frames/{id}'; k=2.7/SRC; W=round(92*2.7); S=Image.new('RGBA',(W*8,W*2))
+    def at(a,i):                                                  # a frame at SRC px a unit, for the menus
+        d,sr,_=find(id,a,i); c=Image.open(f'{d}/{a}_{i}_c.png').convert('RGBA'); ox,oy=json.load(open(f'{d}/{a}_{i}.json')); q=SRC/sr
+        return (c if q==1 else c.resize((round(c.width*q),round(c.height*q)),Image.LANCZOS)),ox*q,oy*q
+    k=2.7/SRC; W=round(92*2.7); S=Image.new('RGBA',(W*8,W*2))
     for r,(a,m) in enumerate((('idle',8),('win',4),('power',1))):
         for i in range(m):
-            c=Image.open(f'{d}/{a}_{i if a!="power" else 5}_c.png').convert('RGBA'); ox,oy=json.load(open(f'{d}/{a}_{i if a!="power" else 5}.json')); c=c.resize((max(1,round(c.width*k)),max(1,round(c.height*k))),Image.LANCZOS); cell=Image.new('RGBA',(W,W)); cell.paste(c,(round(W/2+ox*k),round(W-2*2.7+oy*k))); S.paste(cell,((i if r<2 else 4)*W,min(r,1)*W))
+            c,ox,oy=at(a,i if a!="power" else 5); c=c.resize((max(1,round(c.width*k)),max(1,round(c.height*k))),Image.LANCZOS); cell=Image.new('RGBA',(W,W)); cell.paste(c,(round(W/2+ox*k),round(W-2*2.7+oy*k))); S.paste(cell,((i if r<2 else 4)*W,min(r,1)*W))
     S.save(f'{o}/ui.webp',quality=84,method=5)
     # Face: the top of the first idle frame, on the arena's dark ground.
-    c=Image.open(f'{d}/idle_0_c.png').convert('RGBA'); ox,oy=json.load(open(f'{d}/idle_0.json')); A_=np.asarray(c)[...,3]>40; hd=HEAD.get(id); ys=np.where(A_[:,max(0,int(-ox-45)):int(-ox+75)].sum(1)>14)[0][0]; xs=np.where(A_[ys+18:ys+75].sum(0)>10)[0]; m=np.median(np.where(A_[ys+8:ys+58,max(0,int(-ox-45)):int(-ox+75)])[1])+max(0,int(-ox-45)); q=112; x=int(m-q/2)+(hd or 0); y=ys-12; F=Image.new('RGBA',(q,q)); F.alpha_composite(c.crop((x,y,x+q,y+q))); F.resize((128,128),Image.LANCZOS).save(f'{o}/face.webp',quality=84,method=5); print(id,len(pages),'pages',sum(os.path.getsize(f'{o}/{f}') for f in os.listdir(o))//1024,'KB')
+    c,ox,oy=at('idle',0); A_=np.asarray(c)[...,3]>40; hd=HEAD.get(id); ys=np.where(A_[:,max(0,int(-ox-45)):int(-ox+75)].sum(1)>14)[0][0]; xs=np.where(A_[ys+18:ys+75].sum(0)>10)[0]; m=np.median(np.where(A_[ys+8:ys+58,max(0,int(-ox-45)):int(-ox+75)])[1])+max(0,int(-ox-45)); q=112; x=int(m-q/2)+(hd or 0); y=ys-12; F=Image.new('RGBA',(q,q)); F.alpha_composite(c.crop((x,y,x+q,y+q))); F.resize((128,128),Image.LANCZOS).save(f'{o}/face.webp',quality=84,method=5); print(id,len(pages),'pages',sum(os.path.getsize(f'{o}/{f}') for f in os.listdir(o))//1024,'KB')
 for i in sys.argv[1:]: pack(i)

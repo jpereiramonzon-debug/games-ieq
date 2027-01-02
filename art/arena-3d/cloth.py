@@ -16,8 +16,9 @@ class Sheet:
         # Colour the edges so that no point is moved twice in one pass.
         for a,b,k in E:
             L=np.linalg.norm(s.x[a]-s.x[b],axis=1); deg=np.zeros(rows*cols); np.add.at(deg,a,1); np.add.at(deg,b,1); s.E.append((a,b,k,L,deg))
+        s.side=None;
         s.pinned=id[:pin].ravel(); s.w=np.ones(rows*cols); s.w[s.pinned]=0; s.id=id
-    def step(s,pins,caps,dt=1/60,g=-9.8,wind=(0,0,0),iters=14,damp=.985,floor=0.004,thick=.012):
+    def step(s,pins,caps,dt=1/60,g=-9.8,wind=(0,0,0),iters=14,damp=.985,floor=0.004,thick=.012,grip=1.):
         x0=s.x.copy(); v=(s.x-s.p)*damp; s.p=x0
         s.x=s.x+v+np.array([wind[0],wind[1],g+wind[2]])*dt*dt*s.w[:,None]
         s.x[s.pinned]=pins
@@ -27,13 +28,17 @@ class Sheet:
                 c=(d*((l-L)/l/ws*k)[:,None])
                 acc=np.zeros_like(s.x); np.add.at(acc,a,c*s.w[a][:,None]); np.add.at(acc,b,-c*s.w[b][:,None])
                 s.x+=acc/np.maximum(deg*.55,1)[:,None]
-            if it%2==1 or it==iters-1: s.collide(caps,floor,thick)
+            if it%2==1 or it==iters-1: s.collide(caps,floor,thick,grip,it==iters-1)
         s.x[s.pinned]=pins
-    def collide(s,caps,floor,thick):
+    def collide(s,caps,floor,thick,grip=1.,last=False):
         fr=s.w>0
-        for A,Bv,ra,rb in caps:
+        if s.side is None or len(s.side)!=len(caps): s.side=np.zeros((len(caps),len(s.x),3))
+        for j,(A,Bv,ra,rb) in enumerate(caps):
             d=Bv-A; t=np.clip(((s.x-A)@d)/(d@d+1e-9),0,1); q=A+t[:,None]*d; r=ra+(rb-ra)*t+thick
-            o=s.x-q; l=np.linalg.norm(o,axis=1)+1e-9; m=(l<r)&fr
-            s.x[m]=q[m]+o[m]*(r[m]/l[m])[:,None]
-            s.p[m]=s.p[m]*.6+s.x[m]*.4      # friction
+            o=s.x-q; l=np.linalg.norm(o,axis=1)+1e-9; n=o/l[:,None]
+            # A point remembers on which side of the limb it was: pulled past the middle, it goes back where it came from.
+            sd=s.side[j]; far=l>r*3; thru=((n*sd).sum(1)<0)&~far; n=np.where(thru[:,None],sd,n); m=((l<r)|thru)&fr
+            if last: s.side[j]=np.where(far[:,None],0,n)
+            s.x[m]=q[m]+n[m]*r[m][:,None]
+            s.p[m]+=(s.x[m]-s.p[m])*.4*grip     # friction
         m=(s.x[:,2]<floor)&fr; s.x[m,2]=floor; s.p[m]=s.p[m]*.3+s.x[m]*.7

@@ -87,6 +87,10 @@ interface Atk {
   at: number;
   /** Step taken while winding up, so the blow lands at its own distance (speed). */
   slide: number;
+  /** Speed at which the foe is pressed off when there is a wall behind. */
+  press?: number;
+  /** When, inside the wind-up, the step away starts. */
+  from?: number;
 }
 
 export interface FState {
@@ -655,10 +659,17 @@ export class Fight {
     // Too far to matter: only the weight goes forward.
     // Inside a string the feet follow the foe the last blow pushed.
     const step = stepIn(a.reach, a.combo > 0);
-    const move = gap > far + step ? 5 : clamp(gap - clamp(gap, Math.max(a.reach * 0.72, a.reach - 7), far), -26, step);
+    const move = gap > far + step ? 5 : clamp(gap - clamp(gap, Math.max(a.reach * 0.72, a.reach - 6), far), -60, step);
     // Legs, not a slide: a longer step takes the blow a moment more.
-    a.startup = Math.max(a.startup, Math.abs(move) / 320);
-    a.slide = (s.face * move) / Math.max(0.05, a.startup);
+    a.startup = Math.max(a.startup, Math.abs(move) / (move < 0 ? 260 : 320));
+    // Stepping away is part of the swing, not a free dodge: first the weapon is drawn, and a quick fist gets in before the feet move.
+    a.from = move < -12 ? a.startup * 0.4 : 0;
+    a.slide = (s.face * move) / Math.max(0.05, a.startup - a.from);
+    // Room made by stepping away is paid with the time the feet take to come back.
+    a.recover += Math.max(0, -move - 12) / 260;
+    // Back to the wall there is no room to step away: the foe is pressed off instead.
+    const room = s.face > 0 ? s.x - 18 : this.w - 18 - s.x;
+    a.press = (Math.max(0, -move - room) * s.face) / Math.max(0.05, a.startup - a.from);
   }
 
   private step(s: FState, inp: Input, dt: number) {
@@ -792,9 +803,15 @@ export class Fight {
           a.swung = true;
           this.emit(a.kind === 'heavy' ? 'hswing' : 'swing', s);
         }
+        if (a.press && s.t >= (a.from ?? 0) && s.t < a.startup && o.y >= FLOOR - 0.5 && o.mode !== 'down' && o.mode !== 'ko') o.x = clamp(o.x + a.press * dt, 18, this.w - 18);
         // Lunging blows cover ground while winding up.
-        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = (o.x - s.x) * s.face > Math.max(a.reach * 0.66, a.reach - 8) || (o.x - s.x) * s.face < 0 ? s.face * 250 : 0;
-        else if (ground && !a.close && s.t < a.startup) s.vx = a.slide;
+        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) {
+          // Too close for the length of the weapon: the feet make room first, then it thrusts.
+          const gap = (o.x - s.x) * s.face;
+          const near = Math.max(a.reach * 0.66, a.reach - 8);
+          s.vx = gap > near || gap < 0 ? s.face * 250 : s.t >= (a.from ?? 0) && s.t < a.startup && a.slide * s.face < 0 && gap < near - 2 ? a.slide : 0;
+        }
+        else if (ground && !a.close && s.t < a.startup) s.vx = s.t >= (a.from ?? 0) ? a.slide : 0;
         // The closing blow runs after a foe the string pushed away.
         if (a.close && !a.hit && s.t < a.startup) {
           const gap = Math.abs(o.x - s.x) - a.reach * 0.75;
@@ -1573,7 +1590,7 @@ export class Fight {
           this.rings.push({ x: s.x, y: s.y - 34 * s.size, r: 10, grow: 300, life: 0.35, max: 0.35, color: sp.glow });
           this.rings.push({ x: s.x, y: FLOOR, r: 10, grow: 260, life: 0.4, max: 0.4, color: sp.color });
           // Whoever struck from the tip of a long weapon is reached too.
-          if (Math.abs(o.x - s.x) < Math.max((m.radius ?? 60) * s.size, s.soak > 0 ? lightReach(o) + 14 : 0)) this.damage(s, o, dmg + s.soak * 0.9, m.push ?? 200, { heavy: true, special: true, color: sp.glow });
+          if (Math.abs(o.x - s.x) < Math.max((m.radius ?? 60) * s.size, s.soak > 0 ? lightReach(o) + 20 : 0)) this.damage(s, o, dmg + s.soak * 0.9, m.push ?? 200, { heavy: true, special: true, color: sp.glow });
           break;
         }
         case 'counter':
@@ -1620,7 +1637,7 @@ export class Fight {
     if (m.kind === 'sceptre' && s.t < 0.62) {
       this.reflect(s, 46 * s.size);
       // The open palm holds while it is up: once, whoever is near or striking from the tip of a long weapon.
-      if (s.fired && !s.atk && Math.abs(o.x - s.x) < Math.max((m.radius ?? 48) * s.size, o.mode === 'attack' ? lightReach(o) + 14 : 0)) {
+      if (s.fired && !s.atk && Math.abs(o.x - s.x) < Math.max((m.radius ?? 48) * s.size, o.mode === 'attack' ? lightReach(o) + 20 : 0)) {
         if (this.damage(s, o, dmg, m.push ?? 240, { heavy: true, special: true, color: (kitOf(s.f.id)?.d ?? s.f.special).glow })) s.atk = { kind: 'heavy', startup: 0, active: 0, recover: 0, reach: 0, dmg: 0, push: 0, hit: true, combo: 0, mod: null, left: 0, next: 0, swung: true, alt: false, fin: 0, extra: null, close: false, air: false, at: 0, slide: 0 };
       }
     }

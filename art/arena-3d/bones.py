@@ -10,7 +10,7 @@ def main():
         L=0; lo=0
         for o,v in f.wpn or []: lo=min(lo,float(v[:,2].min())); L=max(L,float(v[:,2].max()))
         for name,ps in an.items():
-            ps=[f.stand(name,i,q) for i,q in enumerate(ps)]
+            ps=[f.stand(name,i,q) for i,q in enumerate(f.act(name,ps))]
             out[name]=[]
             for i,q in enumerate(ps):
                 q=dict(q); q['air']=name in('fall','air','airhit') or(name=='jump' and i>0); f.frame(q,render=False); M=f.M
