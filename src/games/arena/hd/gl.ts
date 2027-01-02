@@ -1,6 +1,7 @@
 /** WebGL2 side of the arena: one canvas with scenery, fighters, effects, particles and the final grade. What to draw is decided in scene.ts. */
-import { BLUR_FS, BRIGHT_FS, FINAL_FS, FX_FS, FX_VS, LIGHTS, PART_FS, PART_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, STAGE_FS, STAGE_VS } from './shaders';
+import { BLUR_FS, BONES, BRIGHT_FS, FINAL_FS, FX_FS, FX_VS, LIGHTS, PART_FS, PART_VS, QUAD_VS, SPRITE_FS, SPRITE_VS, STAGE_FS, STAGE_VS } from './shaders';
 import type { Frame, Sheet3D } from './assets';
+import { segments, swings, type Skel } from './morph';
 
 type RGB = readonly [number, number, number];
 export interface Light {
@@ -36,6 +37,10 @@ export interface Shot3D {
   blur?: [number, number];
   mode?: 0 | 1 | 2;
   sun?: [number, number];
+  /** The pose to show: both pictures are bent into it along their bones. */
+  pose?: Skel;
+  /** Cloth and hair left behind by the movement: x (towards the face), y, size of the ripple and its phase. */
+  sway?: readonly [number, number, number, number];
   /** How the body gives: push at the head, push at the hips (units, towards the face) and stretch (0.1 = a tenth taller). */
   bend?: [number, number, number];
 }
@@ -43,6 +48,8 @@ export interface Shot3D {
 const N_PART = 2600;
 const FX_MAX = 220;
 const FX_N = 16;
+/** Squares on each side of the net that bends a picture. */
+const NET = 40;
 
 type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 interface Target {
@@ -62,6 +69,9 @@ export class ArenaGL {
   private blur!: Prog;
   private final!: Prog;
   private quad!: WebGLVertexArrayObject;
+  private net!: WebGLVertexArrayObject;
+  private boneV = new Float32Array(BONES * 12);
+  private heldV = new Float32Array(12);
   private fxVao!: WebGLVertexArrayObject;
   private fxBuf!: WebGLBuffer;
   private fxData = new Float32Array(FX_MAX * FX_N);
@@ -169,6 +179,25 @@ export class ArenaGL {
       return v;
     };
     this.quad = vao(null, 0);
+    const dots = new Float32Array((NET + 1) ** 2 * 2);
+    for (let i = 0; i < dots.length / 2; i++) {
+      dots[i * 2] = (i % (NET + 1)) / NET;
+      dots[i * 2 + 1] = Math.floor(i / (NET + 1)) / NET;
+    }
+    const tri = new Uint16Array(NET * NET * 6);
+    for (let i = 0; i < NET * NET; i++) {
+      const k = Math.floor(i / NET) * (NET + 1) + (i % NET);
+      tri.set([k, k + 1, k + NET + 1, k + 1, k + NET + 2, k + NET + 1], i * 6);
+    }
+    this.net = g.createVertexArray()!;
+    g.bindVertexArray(this.net);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
+    g.bufferData(g.ARRAY_BUFFER, dots, g.STATIC_DRAW);
+    g.enableVertexAttribArray(0);
+    g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0);
+    g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, g.createBuffer());
+    g.bufferData(g.ELEMENT_ARRAY_BUFFER, tri, g.STATIC_DRAW);
+    g.bindVertexArray(null);
     this.fxBuf = g.createBuffer()!;
     g.bindBuffer(g.ARRAY_BUFFER, this.fxBuf);
     g.bufferData(g.ARRAY_BUFFER, this.fxData.byteLength, g.DYNAMIC_DRAW);
@@ -327,12 +356,33 @@ export class ArenaGL {
     const oa = off(a);
     const ob = b ? off(b) : oa;
     const bend = s.bend ?? [0, 0, 0];
-    const pad = 1 + (s.mode === 1 ? 5 : 0) + (Math.abs(bend[0]) + Math.abs(bend[1])) * 1.6 + Math.abs(bend[2]) * 70;
+    const ba = s.pose && sheet.bones?.get(a);
+    const bb = ba && b ? sheet.bones!.get(b) : ba;
+    const morph = s.pose && ba && bb;
+    const sway = s.sway ?? [0, 0, 0, 0];
+    const pad = 1 + (morph ? 5 + Math.abs(sway[0]) + Math.abs(sway[1]) : 0) + (s.mode === 1 ? 5 : 0) + (Math.abs(bend[0]) + Math.abs(bend[1])) * 1.6 + Math.abs(bend[2]) * 70;
     const bl = s.blur ?? [0, 0];
-    const x0 = Math.min(oa[0], ob[0]) - pad - Math.abs(bl[0]);
-    const y0 = Math.min(oa[1], ob[1]) - pad - Math.abs(bl[1]);
-    const x1 = Math.max(oa[0] + oa[2], ob[0] + ob[2]) + pad + Math.abs(bl[0]);
-    const y1 = Math.max(oa[1] + oa[3], ob[1] + ob[3]) + pad + Math.abs(bl[1]);
+    let x0 = Math.min(oa[0], ob[0]);
+    let y0 = Math.min(oa[1], ob[1]);
+    let x1 = Math.max(oa[0] + oa[2], ob[0] + ob[2]);
+    let y1 = Math.max(oa[1] + oa[3], ob[1] + ob[3]);
+    if (morph) {
+      // A limb may swing out of both pictures on its way from one to the other.
+      const q = s.pose!;
+      for (let i = 0; i < q.length; i += 2) {
+        x0 = Math.min(x0, q[i] * s.size);
+        x1 = Math.max(x1, q[i] * s.size);
+        y0 = Math.min(y0, q[i + 1] * s.size);
+        y1 = Math.max(y1, q[i + 1] * s.size);
+      }
+      segments(q, s.size, this.boneV, 0);
+      segments(ba, s.size, this.boneV, BONES * 4);
+      segments(bb, s.size, this.boneV, BONES * 8);
+    }
+    x0 -= pad + Math.abs(bl[0]);
+    x1 += pad + Math.abs(bl[0]);
+    y0 -= pad + Math.abs(bl[1]);
+    y1 += pad + Math.abs(bl[1]);
     this.use(p, true);
     this.bind(0, this.texture(sheet.color[a[0]]));
     this.bind(1, this.texture(sheet.normal[a[0]]));
@@ -359,6 +409,22 @@ export class ArenaGL {
     g.uniform4f(p.u.uBend, bend[0], bend[1], bend[2], 74 * s.size);
     g.uniform3fv(p.u.uTint, (s.tint ?? [1, 1, 1]) as unknown as Float32List);
     g.uniform3fv(p.u.uRim, (s.rim ?? [0, 0, 0]) as unknown as Float32List);
+    const arm = morph ? swings(ba, bb, s.pose!) : 0;
+    g.uniform1f(p.u.uMorph, morph ? 1 : 0);
+    g.uniform1f(p.u.uArm, arm);
+    if (arm > 0) {
+      for (let i = 0; i < 3; i++) this.heldV.set(this.boneV.subarray(BONES * 4 * (i + 1) - 4, BONES * 4 * (i + 1)), i * 4);
+      g.uniform4fv(p.u.uHeld, this.heldV);
+    }
+    if (morph) {
+      g.uniform4fv(p.u.uBone, this.boneV);
+      g.uniform1fv(p.u.uReach, sheet.reach);
+      g.uniform1fv(p.u.uSoft, sheet.soft);
+      g.uniform4f(p.u.uSway, sway[0], sway[1], sway[2], sway[3]);
+      g.bindVertexArray(this.net);
+      g.drawElements(g.TRIANGLES, NET * NET * 6, g.UNSIGNED_SHORT, 0);
+      return;
+    }
     g.bindVertexArray(this.quad);
     g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
   }

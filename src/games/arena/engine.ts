@@ -28,9 +28,9 @@ export const DOWN_UP = 1.18;
 const SKILL_G = 760;
 /** Knees bent before a leap leaves the floor, and after it comes down. */
 export const SQUAT = 0.065;
-export const LANDING = 0.12;
+export const LANDING = 0.18;
 /** Speed a leap leaves the floor with; it rises lighter than it falls. */
-const LEAP = 285;
+export const LEAP = 285;
 /** Ground covered by one full cycle of the legs (the feet stay where they step). */
 const STRIDE = { walk: 48, run: 78 };
 /** Above this speed they run. */
@@ -369,13 +369,13 @@ function makeAtk(s: FState, kind: AtkKind, combo: number): Atk {
   if (kind === 'light') {
     const c = touch(s, combo % 2);
     // A long weapon takes longer to come around, and to come back when it misses.
-    return { ...base, kind, startup: (0.07 + Math.max(0, c.reach - 46) * 0.0024) * quick, active: 0.08, recover: (0.13 + Math.max(0, c.reach - 46) * 0.0042) * quick * (kit?.trait === 'flow' ? 0.7 : 1), ...c, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
+    return { ...base, kind, startup: (0.07 + Math.max(0, c.reach - 46) * 0.0024) * quick, active: 0.08, recover: (0.13 + Math.max(0, c.reach - 46) * 0.0056) * quick * (kit?.trait === 'flow' ? 0.7 : 1), ...c, dmg: 4 + str * 0.6, push: kit?.trait === 'tide' ? 40 : 24 };
   }
   // Each fighter's heavy blow has its own trait (see moves.ts).
   const mod = movesOf(s.f.id).mod;
   const a: Atk = { ...base, kind, mod, startup: 0.19 * quick, active: 0.1, recover: 0.27 * quick, ...touch(s, 2), dmg: 8 + str * 1.2, push: s.f.id === 'sansao' ? 130 : 80 };
   a.startup += Math.max(0, a.reach - 46) * 0.0018;
-  a.recover += Math.max(0, a.reach - 46) * 0.0045;
+  a.recover += Math.max(0, a.reach - 46) * 0.0062;
   // Who walks through the blows of others pays for it when missing.
   if (mod === 'armor') a.recover += 0.09;
   if (mod === 'reach') a.startup *= 1.1;
@@ -655,7 +655,7 @@ export class Fight {
     // Too far to matter: only the weight goes forward.
     // Inside a string the feet follow the foe the last blow pushed.
     const step = stepIn(a.reach, a.combo > 0);
-    const move = gap > far + step ? 5 : clamp(gap - clamp(gap, a.reach * 0.72, far), -26, step);
+    const move = gap > far + step ? 5 : clamp(gap - clamp(gap, Math.max(a.reach * 0.72, a.reach - 7), far), -26, step);
     // Legs, not a slide: a longer step takes the blow a moment more.
     a.startup = Math.max(a.startup, Math.abs(move) / 320);
     a.slide = (s.face * move) / Math.max(0.05, a.startup);
@@ -768,7 +768,7 @@ export class Fight {
         }
         // Weight: speed is gained and lost in a few steps, and a little can be corrected in the air.
         if (ground) {
-          const want = dir * sp * (dir === -s.face ? 0.8 : 1) * (s.landT > 0 ? 0.35 : 1);
+          const want = dir * sp * (dir === -s.face ? 0.8 : 1) * (s.landT > LANDING * 0.45 ? 0.35 : 1);
           s.vx += clamp(want - s.vx, -1300 * dt, 1300 * dt);
         } else if (dir) s.vx += clamp(dir * sp - s.vx, -380 * dt, 380 * dt);
         break;
@@ -793,7 +793,7 @@ export class Fight {
           this.emit(a.kind === 'heavy' ? 'hswing' : 'swing', s);
         }
         // Lunging blows cover ground while winding up.
-        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = (o.x - s.x) * s.face > a.reach * 0.66 || (o.x - s.x) * s.face < 0 ? s.face * 250 : 0;
+        if (a.mod === 'lunge' && s.t < a.startup + a.active * 0.5) s.vx = (o.x - s.x) * s.face > Math.max(a.reach * 0.66, a.reach - 8) || (o.x - s.x) * s.face < 0 ? s.face * 250 : 0;
         else if (ground && !a.close && s.t < a.startup) s.vx = a.slide;
         // The closing blow runs after a foe the string pushed away.
         if (a.close && !a.hit && s.t < a.startup) {
@@ -942,14 +942,23 @@ export class Fight {
   /** Bodies do not overlap: push them apart. */
   private separate(dt: number) {
     const { a, b } = this;
-    if (Math.abs(a.y - b.y) >= 30) return;
-    const min = 12.5 * (a.size + b.size);
+    // Who is thrown by a blow flies clear of who gave it, and not through them.
+    const flying = (s: FState) => s.y < FLOOR - 2 && (s.mode === 'hurt' || s.mode === 'down' || s.mode === 'ko');
+    const thrown = flying(a) !== flying(b);
+    if (Math.abs(a.y - b.y) >= (thrown ? 62 : 30)) return;
+    const min = (thrown ? 17 : 12.5) * (a.size + b.size);
     const dx = b.x - a.x;
     const over = min - Math.abs(dx);
     if (over <= 0) return;
     const d = dx > 0 || (dx === 0 && a.face > 0) ? 1 : -1;
     // Never in one jump: whoever ends up on top of the other is moved aside in a few frames. Who lies on the floor stays there.
     const lying = (s: FState) => s.mode === 'down' || s.mode === 'ko';
+    if (thrown) {
+      const s = flying(a) ? a : b;
+      const x = s.x + (s === a ? -d : d) * Math.min(over, 200 * dt);
+      s.x = clamp(x, 18, this.w - 18);
+      if (s.x === x) return;
+    }
     const push = Math.min(over, 260 * dt) / (lying(a) || lying(b) ? 1 : 2);
     if (!lying(a) || lying(b)) a.x = clamp(a.x - d * push, 18, this.w - 18);
     if (!lying(b) || lying(a)) b.x = clamp(b.x + d * push, 18, this.w - 18);
@@ -963,6 +972,8 @@ export class Fight {
     const at = a.at + FLOOR - s.y;
     if (at < FLOOR - o.y - 3) return;
     a.hit = true;
+    // The rush ends on the body it meets.
+    if (a.close || a.mod === 'lunge') s.vx *= 0.3;
     const third = a.combo >= 2;
     const heavy = a.kind === 'heavy';
     const mult = a.close && a.combo >= 3 ? 1.2 : third ? 1.5 : 1;

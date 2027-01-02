@@ -6,11 +6,12 @@
 import { FLOOR, LANDING, SQUAT, type Fight, type FState, type Shot, type Spark, type Strike } from '../engine';
 import type { StageId } from '../fighters';
 import { frameOf } from '../draw';
-import { EXTRA_DEFS, type ExtraName } from '../px/anims';
+import { ANIM_DEFS, EXTRA_DEFS, type AnimName, type ExtraName } from '../px/anims';
 import { movesOf, type FxStyle } from '../moves';
 import { CINE, CINE_FREEZE, CINE_WIND, kitOf, skillOf } from '../kits';
 import { ArenaGL, FX, PART, type Cam, type Light, type Shot3D } from './gl';
 import { forget, loadSheet, picture, type Frame, type Sheet3D } from './assets';
+import { between, pace, type Skel } from './morph';
 import { PLACES } from './places';
 import { PROPS, type Prop } from './props';
 import { ULTS, type Act, type Stagehand } from './ults';
@@ -41,6 +42,16 @@ const WATER: RGB = [0.5, 0.85, 1];
 /** Width of the pictures of the places. */
 const WIDE = 480;
 
+/** What to draw of a fighter in this frame: two pictures, how much of the second, and the pose both are bent into. */
+interface Posed {
+  sheet: Sheet3D;
+  a: Frame;
+  b?: Frame;
+  mix: number;
+  pose?: Skel;
+  l: ReturnType<typeof frameOf>;
+  at: number;
+}
 interface Mem {
   /** Last positions, for the blur and the afterimages. */
   px: number;
@@ -56,9 +67,17 @@ interface Mem {
   since: number;
   cur?: Frame;
   from?: Frame;
+  i: number;
+  posed?: Posed;
+  /** The pose shown when the last change of animation began. */
+  was?: Skel;
   /** Speed followed a beat late: what the body still feels of the last move. */
   lag: number;
   bend: [number, number, number];
+  /** Cloth and hair: where they are, how fast they swing, and the neck they hang from. */
+  sway: [number, number, number, number];
+  swingV: [number, number];
+  neck?: [number, number];
 }
 
 /** Who else appears in a supreme (small sheets with only the poses it needs). */
@@ -413,7 +432,7 @@ export class FightScene implements Stagehand {
 
   private rec(s: FState): Mem {
     let m = this.mem.get(s);
-    if (!m) this.mem.set(s, (m = { px: s.x, py: s.y, ghosts: [], swing: null, air: false, step: 0, mode: s.mode, t: 0, anim: '', since: -9, lag: 0, bend: [0, 0, 0] }));
+    if (!m) this.mem.set(s, (m = { px: s.x, py: s.y, ghosts: [], swing: null, air: false, step: 0, mode: s.mode, t: 0, anim: '', since: -9, lag: 0, bend: [0, 0, 0], i: 0, sway: [0, 0, 0.4, 0], swingV: [0, 0] }));
     return m;
   }
 
@@ -435,7 +454,9 @@ export class FightScene implements Stagehand {
     m.t = t;
   }
 
-  private pose(f: Fight, s: FState, t: number) {
+  private tmp: Skel = new Float32Array(38);
+
+  private pose(f: Fight, s: FState, t: number): Posed {
     const sheet = this.sheets.get(s.f.id)!;
     const l = frameOf(s, t, f);
     const like = l.anim in EXTRA_DEFS ? EXTRA_DEFS[l.anim as ExtraName].like : 'idle';
@@ -443,20 +464,50 @@ export class FightScene implements Stagehand {
     const a = list[Math.min(list.length - 1, l.i)];
     const b: Frame | undefined = l.j === undefined ? undefined : list[Math.min(list.length - 1, l.j)];
     const m = this.rec(s);
-    if (l.anim !== m.anim) {
+    if (m.posed && m.posed.at === t) return m.posed;
+    const bones = sheet.bones;
+    const loop = l.anim in EXTRA_DEFS ? EXTRA_DEFS[l.anim as ExtraName].loop : ANIM_DEFS[l.anim as AnimName].loop;
+    // Another move, or the same one again from its start.
+    if (l.anim !== m.anim || (!loop && l.i < m.i)) {
       m.from = m.cur;
+      if (m.posed?.pose) (m.was ??= new Float32Array(m.posed.pose.length)).set(m.posed.pose);
       m.anim = l.anim;
       m.since = t;
     }
-    // One animation melts into the next: at once when a blow lands, softer between calm moves.
-    const e = (t - m.since) / (s.mode === 'hurt' || s.mode === 'attack' || s.mode === 'ko' || s.hitT < 0.05 ? 0.045 : 0.09);
-    if (m.from && m.from !== a && e < 1) return { sheet, a: m.from, b: a, mix: ease(e), l };
-    // Blend only the last part of each frame: smooth, without turning the pose into a ghost.
-    const calm = l.anim === 'idle' || l.anim === 'walk' || l.anim === 'win' || l.anim === 'ult' || l.anim === 'dizzy';
-    const w = calm ? 0.6 : s.mode === 'hurt' || s.mode === 'down' || s.mode === 'attack' ? 0.24 : 0.42;
-    const mix = b && b !== a ? ease(((l.mix ?? 0) - (1 - w)) / w) : 0;
-    m.cur = b && mix > 0.5 ? b : a;
-    return { sheet, a, b, mix, l };
+    m.i = l.i;
+    // One move runs into the next: at once when a blow lands, softer between calm ones.
+    const sharp = s.mode === 'hurt' || s.mode === 'attack' || s.mode === 'ko' || s.hitT < 0.05;
+    const out: Posed = (m.posed ??= { sheet, a, mix: 0, l, at: t });
+    Object.assign(out, { sheet, l, at: t, a, b, mix: 0 });
+    let go = b && b !== a ? (l.mix ?? 0) : 0;
+    const sa = bones?.get(a);
+    if (sa) {
+      // The bones are always on their way, so the movement never stops between two pictures; the
+      // picture itself changes around the middle, when both are bent into the same pose.
+      const sb = (b && bones!.get(b)) ?? sa;
+      go = pace(sa, sb, go);
+      const pose = between(sa, sb, go, (out.pose ??= new Float32Array(sa.length)));
+      const e = (t - m.since) / (sharp ? 0.06 : 0.13);
+      const near = b && go > 0.5 ? b : a;
+      if (m.from && m.was && e < 1) {
+        const k = pace(m.was, pose, ease(e));
+        between(m.was, pose, k, this.tmp);
+        pose.set(this.tmp);
+        out.a = m.from;
+        out.b = near;
+        out.mix = clamp(ease((k - 0.2) / 0.6), 0.02, 1);
+        if (out.mix > 0.5) m.cur = near;
+      } else {
+        out.mix = ease((go - 0.32) / 0.36);
+        m.cur = near;
+      }
+      return out;
+    }
+    const e = (t - m.since) / (sharp ? 0.045 : 0.09);
+    if (m.from && m.from !== a && e < 1) return Object.assign(out, { a: m.from, b: a, mix: ease(e) });
+    out.mix = ease((go - 0.55) / 0.45);
+    m.cur = b && out.mix > 0.5 ? b : a;
+    return out;
   }
 
   /**
@@ -485,13 +536,35 @@ export class FightScene implements Stagehand {
     // The blow given: the weight goes through it, and the body stops with the fist.
     if (s.mode === 'attack' && s.atk && f.hitstop > 0) head += (s.atk.kind === 'heavy' ? 2.4 : 1.2) + Math.sin(t * 150) * 0.35;
     if (s.mode === 'free' || s.mode === 'attack' || s.mode === 'hurt') {
-      if (s.squat > 0) tall -= 0.09 * Math.sin((1 - s.squat / SQUAT) * 1.57);
-      else if (s.y < FLOOR - 1) tall += clamp(Math.abs(s.vy) / 300, 0, 1) * 0.05;
-      else if (s.landT > 0) tall -= 0.1 * Math.sin((s.landT / LANDING) * 3.14);
+      if (s.squat > 0) tall -= 0.05 * Math.sin((1 - s.squat / SQUAT) * 1.57);
+      else if (s.y < FLOOR - 1) {
+        tall += clamp(Math.abs(s.vy) / 300, 0, 1) * 0.04;
+        // A leap forward leads with the chest; backwards, with the hips.
+        if (s.mode === 'free') head += clamp(s.vx * 0.045, -6, 6) * s.face;
+      }
+      else if (s.landT > 0) tall -= 0.05 * Math.sin((s.landT / LANDING) * 3.14);
     }
     if ((s.mode === 'down' || s.mode === 'ko') && s.y > FLOOR - 3 && s.t < 0.45 && s.t >= 0.29) tall -= 0.1 * Math.sin(((s.t - 0.29) / 0.16) * 3.14);
     // Weight: head and shoulders follow the feet a beat late, in starts, stops and turns.
     if (f.hitstop <= 0) m.lag += (s.vx - m.lag) * (1 - Math.exp(-dt * 11));
+    // Cloth and hair hang from the body: they stay behind when it goes, and swing past when it stops.
+    if (f.hitstop <= 0 && dt > 0) {
+      const p = m.posed?.pose;
+      const nx = p ? p[2] : 0;
+      const ny = p ? p[3] : 0;
+      const k = Math.min(dt, 0.033);
+      const ux = s.vx * s.face + clamp((nx - (m.neck?.[0] ?? nx)) / k, -160, 160) * 0.6;
+      const uy = s.vy + clamp((ny - (m.neck?.[1] ?? ny)) / k, -160, 160) * 0.6;
+      (m.neck ??= [0, 0])[0] = nx;
+      m.neck[1] = ny;
+      const to = [clamp(-ux * 0.03, -6, 6) * z, clamp(-uy * 0.016, -4, 4) * z];
+      for (const i of [0, 1] as const) {
+        m.swingV[i] += ((to[i] - m.sway[i]) * 130 - m.swingV[i] * 9) * k;
+        m.sway[i] = clamp(m.sway[i] + m.swingV[i] * k, -8 * z, 8 * z);
+      }
+      m.sway[2] = (0.35 + Math.min(1.1, Math.hypot(ux, uy) * 0.005)) * z;
+      m.sway[3] = t * 5.5;
+    }
     const up = s.mode === 'free' || s.mode === 'block' || s.mode === 'attack' || s.mode === 'win';
     if (up) head += clamp((m.lag - s.vx) * 0.045, -5, 5) * s.face;
     // At rest each one breathes and shifts their weight in their own time: light people quick, heavy ones slow and deep, and hard when hurt.
@@ -509,7 +582,7 @@ export class FightScene implements Stagehand {
 
   private shadow(f: Fight, s: FState, t: number, mirror: number, sun: [number, number]) {
     const p = this.pose(f, s, t);
-    const base: Omit<Shot3D, 'mode'> = { sheet: p.sheet, a: p.a, b: p.b, mix: p.mix, x: s.x, y: s.y, face: s.face, size: s.size, bend: this.rec(s).bend };
+    const base: Omit<Shot3D, 'mode'> = { sheet: p.sheet, a: p.a, b: p.b, mix: p.mix, pose: p.pose, sway: this.rec(s).sway, x: s.x, y: s.y, face: s.face, size: s.size, bend: this.rec(s).bend };
     this.gl.body({ ...base, mode: 1, alpha: 0.5 * clamp(1 - (FLOOR - s.y) / 130, 0.25, 1), sun });
     if (mirror > 0) this.gl.body({ ...base, mode: 2, alpha: mirror });
     // Contact: a darker pool right under the feet.
@@ -527,7 +600,7 @@ export class FightScene implements Stagehand {
     m.px = s.x;
     m.py = s.y;
     const v = Math.hypot(vx, vy);
-    const fast = s.mode === 'dodge' || s.mode === 'ko' || s.thrownT > 0 || (s.mode === 'special' && v > 170) || (s.mode === 'attack' && v > 150);
+    const fast = s.mode === 'dodge' || (s.mode === 'special' && v > 170) || (s.mode === 'attack' && v > 150);
     // Afterimages of rushes, dives and dodges.
     if (fast && v < 2400 && (!m.ghosts.length || t - m.ghosts[m.ghosts.length - 1].at > 0.03)) m.ghosts.push({ l: p.l, x: s.x, y: s.y, face: s.face, at: t });
     while (m.ghosts.length && (t - m.ghosts[0].at > 0.18 || m.ghosts.length > 5)) m.ghosts.shift();
@@ -544,6 +617,8 @@ export class FightScene implements Stagehand {
     else if (s.mode === 'attack' && s.atk && s.t > s.atk.startup * 0.7 && s.t < s.atk.startup + s.atk.active) blur = [-(s.atk.kind === 'heavy' ? 3 : 1.8), 0.8];
     blur = [clamp(blur[0], -6, 6), clamp(blur[1], -5, 5)];
     const lift = 1 - dark * (caster ? 0.05 : 0.45);
+    // Struck: lit up by the blow along the edges, with its own colours (white over it would wash it out).
+    const hit = clamp(s.flash / 0.12, 0, 1);
     const status: RGB = s.dot > 0 ? (s.dotKind === 'burn' ? [1.2, 0.5, 0.15] : [0.35, 0.9, 0.15]) : [0, 0, 0];
     const armor = s.armorT > 0 ? 0.8 + 0.4 * Math.sin(t * 24) : 0;
     const low = kitOf(s.f.id)?.trait === 'fury' && s.hp > 0 && s.hp < s.max * 0.3 ? 0.5 + 0.3 * Math.sin(t * 6) : 0;
@@ -558,16 +633,18 @@ export class FightScene implements Stagehand {
       a: p.a,
       b: p.b,
       mix: p.mix,
+      pose: p.pose,
+      sway: m.sway,
       x: s.x,
       bend: m.bend,
       y: s.y,
       face: s.face,
       size: s.size,
       alpha: (s.mode === 'dodge' && s.inv > 0 ? 0.62 : 1) * vanish,
-      flash: s.flash > 0 ? clamp(s.flash / 0.12, 0, 1) * 0.08 : 1 - vanish,
-      flashC: vanish < 1 ? glow : [1, 0.96, 0.88],
-      tint: mul(tint, lift),
-      rim: [rim[0] * 1.3 + extra[0] + aura[0], rim[1] * 1.3 + extra[1] + aura[1], rim[2] * 1.3 + extra[2] + aura[2]],
+      flash: 1 - vanish,
+      flashC: glow,
+      tint: mul(tint, lift * (1 + hit * 0.45)),
+      rim: [rim[0] * 1.3 + extra[0] + aura[0] + hit * 1.1, rim[1] * 1.3 + extra[1] + aura[1] + hit, rim[2] * 1.3 + extra[2] + aura[2] + hit * 0.8],
       blur,
     });
   }

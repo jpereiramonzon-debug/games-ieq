@@ -426,6 +426,10 @@ class Fighter:
             if h[i]>h[1-i]: hi=m
             else: lo=m
         return {**q,k:q[k]*hi}
+    def stand(s,name,i,q):
+        """Plant the feet in the frames of a move where they carry the weight."""
+        fly=('run','walk','fall','dodge','death','air','airhit','sweep','fallf')
+        return q if name in fly or (name=='jump' and i) or (name=='getup' and i<2) else s.plant(q)
     def frame(s,q,dt=1/30,settle=1,render=True):
         """Set every piece for a pose; the cloth advances `settle` steps."""
         M=s.solve(q); low=9

@@ -17,7 +17,7 @@ def main():
         out=f'{FR}/{id}'; os.makedirs(out,exist_ok=True); F.PPU=P
         sc=stage(W*P,H_*P,OX*P,OY*P,spp); t0=time.time(); c=0
         for name,ps in an.items():
-            if name not in('run','walk','jump','fall','dodge','death','land','air','airhit','stagger','sweep','fallf','getup','hurtl'): ps=[f.plant(q) for q in ps]
+            ps=[f.stand(name,i,q) for i,q in enumerate(ps)]
             if want and name not in want: continue
             sel=want.get(name) or range(len(ps)); 
             if all(os.path.exists(f'{out}/{name}_{i}_n.png') for i in sel) and (SK or not want): continue

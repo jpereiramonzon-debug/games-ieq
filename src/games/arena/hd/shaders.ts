@@ -15,6 +15,8 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f)
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
 `;
 export const LIGHTS = 6;
+/** Bones of a fighter (see morph.ts). */
+export const BONES = 13;
 const LIGHT = `
 uniform vec4 uL[${LIGHTS}];  // x, y, radius, strength
 uniform vec3 uLc[${LIGHTS}];
@@ -26,23 +28,66 @@ uniform vec4 uBox;   // x0, y0, x1, y1 around the foot point, arena units
 uniform vec4 uAt;    // foot x, y, face, floor line
 uniform highp int uMode;   // 0 body, 1 shadow on the floor, 2 reflection
 uniform vec2 uSun;   // shadow: lean and flattening
-out vec2 vL; out vec2 vW;
+uniform vec4 uBend;  // push at the head, at the hips, stretch, height of the body
+uniform vec4 uBone[${BONES * 3}]; // joint to joint: as shown, then in the first and in the second picture
+uniform float uReach[${BONES}]; // how far the body goes around each bone
+uniform float uSoft[${BONES}]; // and how loosely it follows it
+uniform float uMorph; // 1 when the pictures have bones
+uniform float uArm;  // 1 when the weapon swings wide: it is then drawn apart, over the body
+uniform vec4 uSway;  // what cloth and hair still feel of the movement: x, y; ripple: size and phase
+out vec2 vL; out vec2 vW; out vec2 vA; out vec2 vB; out vec2 vP; out vec4 vSound;
+float away = 0., legs = 0.; // from the nearest limb; how much of a point belongs to the legs and what hangs around them
+// Where a point of the bent body was before it bent: the feet stay, the rest gives way.
+vec2 rest(vec2 p) {
+  float h = clamp(-p.y / uBend.w, 0., 1.15);
+  p.x -= uBend.x * h * h + uBend.y * sin(min(h, 1.) * 3.1416);
+  return vec2(p.x * (1. + uBend.z * .6), p.y / (1. + uBend.z));
+}
+vec2 along(vec4 s, float c, float e, float v) {
+  vec2 d = s.zw - s.xy; d /= max(length(d), .01);
+  return mix(s.xy, s.zw, c) + d * e + vec2(-d.y, d.x) * v;
+}
+// Each point goes where the bones around it say it was when the picture was taken.
+vec4 follow(vec2 p) {
+  vec2 a = vec2(0.), b = vec2(0.); float sum = 1e-6; away = 1e3; legs = 0.;
+  for (int i = 0; i < ${BONES}; i++) {
+    vec4 s = uBone[i]; vec2 d = s.zw - s.xy; float l = length(d);
+    if (l < .5) continue;
+    d /= l; vec2 r = p - s.xy; float u = dot(r, d), v = d.x * r.y - d.y * r.x, c = clamp(u, 0., l);
+    float n = length(vec2(u - c, v)), near = max(0., n - uReach[i] * .7), w = smoothstep(.5, 4., l) * (i < 2 ? 2.5 : 1.) / pow(uSoft[i] + near * near, 1.6);
+    if (i == 12) w *= (1. - smoothstep(2., 6., n)) * (1. - uArm); // a weapon carries nothing but itself
+    away = min(away, n - uReach[i]); sum += w; if (i > 5 && i < 12) legs += w;
+    a += w * (along(uBone[i + ${BONES}], c / l, u - c, v) - p);
+    b += w * (along(uBone[i + ${BONES * 2}], c / l, u - c, v) - p);
+  }
+  legs /= sum;
+  // Away from the bones there is cloth, hair or wing: it comes a beat late, in waves.
+  vec2 late = (uSway.xy + uSway.z * sin(uSway.w + p.y * .16 + p.x * .1) * vec2(1., .25)) * smoothstep(0., 12., away);
+  return vec4(p + a / sum - late, p + b / sum - late);
+}
+// A limb that goes far folds the picture over itself, and its old place would show as a second limb: how whole it still is.
+float sound(vec2 dx, vec2 dy) { return max(.004, smoothstep(.1, .6, dx.x * dy.y - dx.y * dy.x) * smoothstep(3., 1.6, max(length(dx), length(dy)))); }
 void main() {
   vL = mix(uBox.xy, uBox.zw, aP);
+  vec2 p = rest(vL); vA = vB = vP = p; vSound = vec4(1.);
+  if (uMorph > 0.) {
+    vec4 x = follow(p + vec2(1., 0.)), y = follow(p + vec2(0., 1.)), c = follow(p); x -= c; y -= c;
+    vA = c.xy; vB = c.zw; float in_ = 1. - smoothstep(-1., 2., away);
+    vSound = vec4(sound(x.xy, y.xy), sound(x.zw, y.zw), max(in_, smoothstep(.45, .7, legs)), in_);
+  }
   vec2 w = vec2(uAt.x + vL.x * uAt.z, uAt.y + vL.y);
   if (uMode == 1) { float h = uAt.w - w.y; w = vec2(w.x + h * uSun.x, uAt.w + 1.5 - h * uSun.y); }
   if (uMode == 2) w.y = 2. * uAt.w - w.y + 1.;
   vW = w; gl_Position = toClip(w);
 }`;
 export const SPRITE_FS = `${HEAD}${LIGHT}
-in vec2 vL; in vec2 vW; out vec4 o;
+in vec2 vL; in vec2 vW; in vec2 vA; in vec2 vB; in vec2 vP; in vec4 vSound; out vec4 o;
 uniform sampler2D uC, uN, uC2, uN2;
 uniform vec4 uF, uF2; // frame in the page (0..1)
 uniform vec4 uO, uO2; // where it sits, arena units
 uniform vec4 uAt;
 uniform float uMix, uAlpha, uFlash, uExpo;
 uniform vec2 uBlur;
-uniform vec4 uBend; // push at the head, at the hips, stretch, height of the body
 uniform vec3 uTint, uRim, uFlashC;
 uniform highp int uMode;
 vec4 at(sampler2D s, vec4 f, vec4 b, vec2 p) {
@@ -50,30 +95,43 @@ vec4 at(sampler2D s, vec4 f, vec4 b, vec2 p) {
   if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) return vec4(0.);
   return textureLod(s, f.xy + q * f.zw, 0.);
 }
-// Where a point of the bent body was before it bent: the feet stay, the rest gives way.
-vec2 rest(vec2 p) {
-  float h = clamp(-p.y / uBend.w, 0., 1.15);
-  p.x -= uBend.x * h * h + uBend.y * sin(min(h, 1.) * 3.1416);
-  return vec2(p.x * (1. + uBend.z * .6), p.y / (1. + uBend.z));
+uniform float uArm;
+uniform vec4 uHeld[3]; // the weapon from end to end: as shown, in the first and in the second picture
+float off(vec2 p, vec4 s) { vec2 d = s.zw - s.xy, r = p - s.xy; return length(r - d * clamp(dot(r, d) / max(dot(d, d), .01), -.03, 1.03)); }
+vec2 held(vec2 p, vec4 s) { // where a point of the weapon was in a picture
+  vec2 d = uHeld[0].zw - uHeld[0].xy, e = s.zw - s.xy, r = p - uHeld[0].xy; float l = max(length(d), .01); d /= l;
+  float u = dot(r, d), c = clamp(u, 0., l); e /= max(length(e), .01);
+  return mix(s.xy, s.zw, c / l) + e * (u - c) + vec2(-e.y, e.x) * (d.x * r.y - d.y * r.x);
 }
-vec4 col(vec2 p) { vec4 a = at(uC, uF, uO, p); return uMix > 0. ? mix(a, at(uC2, uF2, uO2, p), uMix) : a; }
+float gMix; // how much of the second picture here: where one is folded, the other shows
+vec4 col(vec2 d) { vec4 a = at(uC, uF, uO, vA + d); return uMix > 0. ? mix(a, at(uC2, uF2, uO2, vB + d), gMix) : a; }
 void main() {
-  vec2 L0 = rest(vL);
+  float kA = (1. - uMix) * vSound.x, kB = uMix * vSound.y;
+  float bare = 1.;
+  if (uArm > 0.) { // the body is taken from the picture where no weapon covers it
+    float a = smoothstep(1.5, 2.8, off(vA, uHeld[1])), b = smoothstep(1.5, 2.8, off(vB, uHeld[2]));
+    kA *= max(.004, a); kB *= max(.004, b); bare = max(vSound.w, mix(a, b, kB / max(1e-5, kA + kB)));
+  } gMix = kB / max(1e-5, kA + kB);
+  float whole = bare * max(vSound.z, smoothstep(.004, .1, kA + kB)); // outside the body, what is folded in both is not there
   if (uMode == 1) { // soft planar shadow
     float a = 0.; float h = clamp(-vL.y / 80., 0., 1.); float s = .7 + h * 3.2;
-    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += col(L0 + vec2(i, j) * s).a;
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) a += col(vec2(i, j) * s).a;
     o = vec4(0., 0., 0., a / 9. * uAlpha * (1. - h * .75)); return;
   }
-  vec4 c = col(L0);
+  vec4 c = col(vec2(0.));
+  if (uArm > 0.) {
+    float k = uArm * (1. - smoothstep(1.6, 2.6, off(vP, uHeld[0])));
+    if (k > 0.) { vec4 w = mix(at(uC, uF, uO, held(vP, uHeld[1])), at(uC2, uF2, uO2, held(vP, uHeld[2])), step(.5, uMix)) * k; c = w + c * (1. - w.a); whole = max(whole, w.a); }
+  }
   if (dot(uBlur, uBlur) > .01) { // motion blur along the movement
     vec4 s = c * 1.5; float w = 1.5;
-    for (int i = 1; i < 7; i++) { float k = float(i) / 6.; float g = 1. - k * .8; s += col(L0 + uBlur * k) * g; w += g; }
+    for (int i = 1; i < 7; i++) { float k = float(i) / 6.; float g = 1. - k * .8; s += col(uBlur * k) * g; w += g; }
     c = mix(c, s / w, .75);
     c += (s / w) * (1. - c.a) * .55;
   }
   if (c.a < .004) discard;
   if (uMode == 2) { float h = clamp(-vL.y / 74., 0., 1.); o = c * uAlpha * (1. - h) * (1. - h); return; }
-  vec4 n = uMix > .5 ? at(uN2, uF2, uO2, L0) : at(uN, uF, uO, L0);
+  vec4 n = gMix > .5 ? at(uN2, uF2, uO2, vB) : at(uN, uF, uO, vA);
   vec3 N = vec3((n.x * 2. - 1.) * uAt.z, n.y * 2. - 1., 0.); N.z = sqrt(max(.05, 1. - dot(N.xy, N.xy))); N = normalize(N);
   float gloss = n.z;
   vec3 base = c.rgb / max(c.a, .001); base *= base; // to linear, roughly
@@ -93,7 +151,7 @@ void main() {
   lit += uRim * edge * .9 * take + base * smoothstep(.9, 1., n.z) * 2.2;
   lit += spec * mix(.16, 1., take);
   lit = mix(lit * uExpo, uFlashC * 1.6, uFlash);
-  o = vec4(lit, 1.) * c.a * uAlpha;
+  o = vec4(lit, 1.) * c.a * uAlpha * whole;
 }`;
 
 export const STAGE_VS = `${HEAD}${CAM}

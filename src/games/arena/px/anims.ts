@@ -19,9 +19,9 @@ export const ANIM_DEFS: Record<AnimName, AnimDef> = {
   idle: { frames: 8, fps: 8, loop: true },
   walk: { frames: 10, fps: 13, loop: true },
   run: { frames: 10, fps: 18, loop: true },
-  jump: { frames: 3, fps: 12, loop: false },
+  jump: { frames: 6, fps: 12, loop: false },
   fall: { frames: 2, fps: 8, loop: true },
-  land: { frames: 3, fps: 16, loop: false },
+  land: { frames: 4, fps: 16, loop: false },
   attack: { frames: 7, fps: 24, loop: false },
   heavy: { frames: 8, fps: 18, loop: false },
   power: { frames: 8, fps: 13, loop: false },
@@ -182,19 +182,35 @@ export function buildAnims(s: FigSpec, power: PowerStyle, moves?: { light: Light
       tilt: 0.1,
     });
   });
+  // The leap, as a body does it: folds with the arms behind, drives up, gathers the knees at the top,
+  // looks for the floor with the feet and gives way on it. The guard never opens for long.
+  const armed0 = pole || sword || small;
+  const robe = s.skirt === 'robe' ? 0.82 : 1;
+  /** Arms of each moment: who carries a weapon moves it around its own guard. */
+  const arms = (f: number, ef: number, b: number, eb: number, w = 0): Key => ({
+    aF: armed0 ? stance.aF + (f - 0.6) * 0.5 : f,
+    eF: armed0 ? stance.eF + (ef - 1.7) * 0.3 : ef,
+    wpn: stance.wpn + w,
+    aB: s.shield ? stance.aB + (b - 0.5) * 0.5 : b,
+    eB: s.shield ? stance.eB + (eb - 1.7) * 0.3 : eb,
+  });
   anims.jump = [
-    k({ lean: 0.3, kF: 1.1, kB: 1.0, lF: 0.7, lB: -0.1, aF: stance.aF - 0.3, aB: 0.2, wind: 0.3 }),
-    k({ lean: 0.05, lF: 0.15, kF: 0.05, lB: -0.25, kB: 0.1, aF: pole ? 1.4 : 2.6, eF: pole ? 0.8 : 0.4, aB: 1.6, eB: 0.6, wind: -0.8, expr: 'shout' }),
-    k({ lean: 0.15, lF: 1.25, kF: 2.0, lB: 0.4, kB: 1.8, aF: pole ? 1.0 : 1.4, eF: 1.4, aB: 1.0, eB: 1.6, wind: -1 }),
+    k({ lean: 0.42, lF: 0.9, kF: 1.5, lB: -0.12, kB: 1.3, ...arms(-0.35, 1.0, -0.55, 1.0, -0.3), tilt: 0.1, wind: 0.1 }),
+    k({ lean: 0.24, lF: 0.34, kF: 0.36, lB: -0.48, kB: 0.3, ...arms(0.75, 1.6, 0.5, 1.5, 0.05), tilt: -0.12, wind: -0.2 }),
+    k({ lean: 0.1, lF: 0.42, kF: 0.6, lB: -0.5, kB: 0.5, ...arms(1.05, 1.75, 0.75, 1.75, 0.2), tilt: -0.16, wind: -0.8 }),
+    k({ lean: 0.14, lF: 0.98 * robe, kF: 1.4 * robe, lB: -0.18, kB: 1.05 * robe, ...arms(0.9, 1.9, 0.65, 1.9, 0.15), tilt: -0.06, wind: -1 }),
+    k({ lean: 0.26, lF: 1.25 * robe, kF: 1.95 * robe, lB: 0.42 * robe, kB: 1.75 * robe, ...arms(0.62, 1.85, 0.45, 1.95), tilt: 0.04, wind: -0.5 }),
+    k({ lean: 0.2, lF: 1.12 * robe, kF: 1.55 * robe, lB: 0.12, kB: 1.45 * robe, ...arms(0.7, 1.6, 0.3, 1.7, -0.05), tilt: 0.08, wind: -0.35 }),
   ];
   anims.fall = [
-    k({ lean: 0.0, lF: 0.6, kF: 0.6, lB: -0.2, kB: 0.4, aF: 1.6, eF: 0.4, aB: 1.9, eB: 0.4, wind: 1, expr: 'neutral' }),
-    k({ lean: -0.05, lF: 0.55, kF: 0.5, lB: -0.25, kB: 0.35, aF: 1.75, eF: 0.3, aB: 2.0, eB: 0.3, wind: 0.8, expr: 'neutral' }),
+    k({ lean: 0.12, lF: 0.84, kF: 0.95, lB: -0.14, kB: 0.95, ...arms(0.95, 1.25, 0.2, 1.35, 0.05), tilt: 0.12, wind: -0.5 }),
+    k({ lean: 0.08, lF: 0.52, kF: 0.4, lB: -0.28, kB: 0.42, ...arms(1.1, 1.05, 0.5, 1.15, 0.12), tilt: 0.16, wind: -0.7 }),
   ];
   anims.land = [
-    k({ lean: 0.45, lF: 0.9, kF: 1.7, lB: -0.2, kB: 1.4, aF: stance.aF - 0.2, aB: 0.3, eB: 1.2, y: 0, wind: 0.8 }),
-    k({ lean: 0.3, lF: 0.6, kF: 1.0, lB: -0.35, kB: 0.8, wind: 0.4 }),
-    k({}),
+    k({ lean: 0.26, lF: 0.62, kF: 0.85, lB: -0.3, kB: 0.75, ...arms(0.75, 1.1, 0.35, 1.3, 0.05), tilt: 0.14, wind: -0.4 }),
+    k({ lean: 0.5, lF: 0.98, kF: 1.8, lB: -0.2, kB: 1.5, ...arms(0.05, 1.05, 0.0, 1.3, -0.28), tilt: 0.06, wind: 0.12 }),
+    k({ lean: 0.34, lF: 0.72, kF: 1.15, lB: -0.34, kB: 0.9, ...arms(0.3, 1.6, 0.2, 1.8, -0.1), wind: 0.1 }),
+    k({ lean: 0.17, lF: 0.46, kF: 0.48, lB: -0.41, kB: 0.32, ...arms(0.48, 1.95, 0.3, 2.1, -0.03) }),
   ];
 
   // Light and heavy blows in each fighter's own style (see moves.ts).

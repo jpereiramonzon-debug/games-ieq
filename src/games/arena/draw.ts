@@ -3,7 +3,7 @@
  * particles animated on top), the fighters with their sprites, wings and auras, and every effect.
  */
 import { drawStageHD } from './stages';
-import { FLOOR, type Fight, type FState, DOWN_FLY, DOWN_LIE, DOWN_UP, FALL, LANDING, REACT, RUN } from './engine';
+import { FLOOR, type Fight, type FState, DOWN_FLY, DOWN_LIE, DOWN_UP, FALL, LANDING, LEAP, REACT, RUN } from './engine';
 import type { Fighter, StageId } from './fighters';
 import { ensureAnim, type PixelSheetMeta } from './px/sheet';
 import { ANIM_DEFS, EXTRA_DEFS, PHASES, animDef, type AnimName, type AnyAnim, type ExtraName } from './px/anims';
@@ -166,8 +166,11 @@ export function frameOf(s: FState, t: number, f?: Fight): Look {
       return at('win', s.anim);
     default:
       if (s.squat > 0) return { anim: 'jump', i: 0 };
-      if (air) return s.vy < -190 ? { anim: 'jump', i: 1 } : s.vy < 90 ? place('jump', 1 + (s.vy + 190) / 90) : place('fall', (s.vy - 90) / 140);
-      if (s.landT > 0) return along('land', 1 - s.landT / LANDING);
+      // The leap follows the speed of the body, so each moment has its pose whatever the height: push, rise,
+      // knees gathered at the top, legs looking for the floor.
+      if (air) return s.vy < 90 ? place('jump', 1 + Math.max(0, s.vy + LEAP) / ((LEAP + 90) / 4)) : place('fall', (s.vy - 90) / 130);
+      // The knees give at once and rise slowly.
+      if (s.landT > 0) return place('land', Math.pow(1 - s.landT / LANDING, 0.7) * 3);
       // The legs move by the ground covered, so the feet never skate.
       if (Math.abs(s.vx) > 8) return Math.abs(s.vx) > RUN ? { anim: 'run', i: Math.floor(s.step * 10) % 10, j: Math.floor(s.step * 10 + 1) % 10, mix: (s.step * 10) % 1 } : { anim: 'walk', i: Math.floor(s.step * 10) % 10, j: Math.floor(s.step * 10 + 1) % 10, mix: (s.step * 10) % 1 };
       return at('idle', s.anim);

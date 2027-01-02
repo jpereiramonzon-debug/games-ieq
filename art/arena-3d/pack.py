@@ -5,7 +5,7 @@ from PIL import Image
 SRC=5; PPU=4.4; PG=2048;   # frames/: 5 px a unit, packed at 4.4; frames7/ (when it exists): 7 px, packed at BIG (moves) or STILL (poses that stay on the screen)
 BIG=5.; STILL=6.; STILLS=('idle','block','win'); OUT='/home/user/games-ieq/public/media/arena/hd'
 HEAD={}
-REDO=('jump','fall','air','hurtl','stagger','airhit','dizzy','sweep','fallf','getup')
+REDO=('jump','fall','land','air','hurtl','stagger','airhit','dizzy','sweep','fallf','getup')
 def find(id,a,i):
     if a in REDO: return f'framesr/{id}',5,PPU
     d=f'frames7/{id}'
@@ -41,7 +41,8 @@ def pack(id):
         H=min(PG,(y+rh+7)//8*8); C=Image.new('RGBA',(PG,H)); N=Image.new('RGB',(PG,H),(128,128,60)); p=len(pages)
         for (a,i,c,m,ox,oy,pp),x,y in P: C.paste(c,(x,y)); N.paste(m,(x,y)); A.setdefault(a,{})[i]=[p,x,y,c.width,c.height,round(ox,1),round(oy,1)]+([pp] if pp!=PPU else [])
         C.save(f'{o}/c{p}.webp',quality=82,alpha_quality=88,method=5); N.resize((PG//2,H//2),Image.BOX).save(f'{o}/n{p}.webp',quality=74,method=5); pages.append([PG,H]); n0=n1
-    json.dump(dict(ppu=PPU,size=pages,anims={a:[v[i] for i in sorted(v)] for a,v in A.items()}),open(f'{o}/atlas.json','w'),separators=(',',':'))
+    extra={} if mini else dict(bones={a:v for a,v in json.load(open(f'bones/{id}.json')).items() if a in A},**{k:bool(v) if k=='shield' else v for k,v in json.load(open('poses.json'))[id]['fig'].items() if k in('shield','skirt') and v})
+    json.dump(dict(ppu=PPU,size=pages,anims={a:[v[i] for i in sorted(v)] for a,v in A.items()},**extra),open(f'{o}/atlas.json','w'),separators=(',',':'))
     if mini: print(out,len(pages)); return
     d=f'frames/{id}'; k=2.7/SRC; W=round(92*2.7); S=Image.new('RGBA',(W*8,W*2))
     for r,(a,m) in enumerate((('idle',8),('win',4),('power',1))):
